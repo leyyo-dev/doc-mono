@@ -206,22 +206,24 @@ describe('[1.1] document', () => {
     const answer = (
       doc['paths']?.['/orders']?.['get']?.['responses'] as Record<string, Record<string, unknown>>
     )['200'];
-    expect(answer?.['headers']).toBeUndefined();
-    const ref = (answer?.['content'] as Record<string, { schema: { $ref: string } }>)[
-      'application/json'
-    ]?.schema.$ref;
+    expect(answer).toEqual({
+      description: 'A page of records',
+      content: {
+        'application/json': {
+          schema: { $ref: '#/components/schemas/leyyo.http.HttpList_com.test.openapi.Order' },
+        },
+      },
+    });
     const schemas = doc['components']?.['schemas'] ?? {};
-    const list = schemas[ref?.replace('#/components/schemas/', '') ?? ''];
-    expect(list).toMatchObject({
+    expect(schemas['leyyo.http.HttpList_com.test.openapi.Order']).toMatchObject({
       type: 'object',
       properties: {
         items: { type: 'array', items: { $ref: '#/components/schemas/com.test.openapi.Order' } },
-        pagination: { $ref: expect.stringContaining('HttpPagination') as unknown },
+        pagination: { $ref: '#/components/schemas/leyyo.http.HttpPagination' },
       },
       required: ['items', 'pagination'],
     });
-    const pagination = Object.entries(schemas).find(([name]) => name.includes('HttpPagination'));
-    expect(pagination?.[1]).toMatchObject({
+    expect(schemas['leyyo.http.HttpPagination']).toMatchObject({
       properties: { limit: {}, offset: {}, total: {}, more: {} },
     });
   });

@@ -47,6 +47,5 @@ Waiting for leyyo/core; `schema.ts` reads the hooks through a local type until t
 
 - Done: a list answer is `{ items, pagination }` (the global `pag` rule); leyyo/server 4.1.10
   sends it so, and `HttpList` and `HttpPagination` are DTOs the document describes like any other.
-- Waiting for leyyo/server-mono: FQNs for `HttpList` and `HttpPagination` (e.g.
-  `leyyo.http.HttpList`), so their schema names are stable; now they get the synthetic names of
-  leyyo/core (`HttpPagination_6`).
+- Their schemas are `leyyo.http.HttpList_<item>` and `leyyo.http.HttpPagination` (FQNs since
+  leyyo/server 4.1.11).
