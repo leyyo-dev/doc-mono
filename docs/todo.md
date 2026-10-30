@@ -23,8 +23,6 @@ Waiting for leyyo/core; `schema.ts` reads the hooks through a local type until t
 - Later phase, when GraphQL comes: the same named properties under `graphql`, for the GraphQL
   schema (SDL), e.g. a non-null type, a custom scalar or a directive for a limit. Same merge.
 - Types describe themselves the same way (`TypeDef`), with the schemas of their generic arguments.
-- Make `classOfNode` public, then drop the `registry.classesBy(Field)` lookup of classes without
-  an FQN (it misses mapped-type classes such as `PartialType`).
 - Then: tests for the built-in types (`integer`, `text`, `date`, `Map`, `Record`, enums,
   literals) and the built-in validators (`Port`, `Url`, `Email`, `Host`).
 

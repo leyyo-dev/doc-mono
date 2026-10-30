@@ -113,6 +113,17 @@ describe('[1.1] doc decorators', () => {
     expect(docOf(CustomerDto, 'city').deprecated).toBe('use address');
     expect(docOf(AddressDto, 'zip')).toEqual({ examples: [], tags: [] });
   });
+
+  it('[1.1.3] a subclass that gives examples of a field replaces the parent ones', () => {
+    class TownDto extends AddressDto {
+      @Example('Bodrum')
+      @Field('text')
+      override city = '';
+    }
+    class PlainAddressDto extends AddressDto {}
+    expect(docOf(TownDto, 'city').examples).toEqual(['Bodrum']);
+    expect(docOf(PlainAddressDto, 'city').examples).toEqual(['Istanbul', 'Ankara']);
+  });
 });
 
 describe('[1.2] schema', () => {

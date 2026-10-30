@@ -26,8 +26,8 @@ const exampleDef = builtin('leyyo.doc.Example', () =>
     fqn: 'leyyo.doc.Example',
     targets: ['field', 'accessor'],
     repeat: 'multiple',
-    // With `override`, each @Example would hide the ones before it on the same field.
-    inherit: 'inherit',
+    // A subclass's examples of a field replace the parent's.
+    inherit: 'override',
     category: DOC_CATEGORY,
   }),
 );

@@ -1,12 +1,9 @@
 import {
-  classNode,
+  classOfNode,
   DeveloperError,
-  Field,
   fieldsOf,
-  findByFqn,
   formatType,
   genericsOf,
-  registry,
   resolveType,
   substituteType,
   toNode,
@@ -65,7 +62,6 @@ export class SchemaBuilder {
   private readonly _refPrefix: string;
   private readonly _defs: Record<string, JsonSchema> = {};
   private readonly _building = new Set<string>();
-  private readonly _classes = new Map<string, AnyClass>();
 
   constructor(options: SchemaBuilderOptions = {}) {
     this._refPrefix = options.refPrefix ?? '#/$defs/';
@@ -78,9 +74,6 @@ export class SchemaBuilder {
 
   /** The schema of a type: a type expression, a type node or a class. */
   of(type: TypeInput): JsonSchema {
-    if (typeof type === 'function') {
-      this._remember(type);
-    }
     return this._node(toNode(type));
   }
 
@@ -90,7 +83,6 @@ export class SchemaBuilder {
    * such as the parameters and the body of an HTTP request.
    */
   fields(cls: AnyClass, args: readonly TypeNode[] = []): readonly FieldSchema[] {
-    this._remember(cls);
     const bindings = this._bindingsOf(cls, args);
     return fieldsOf(cls).map((spec) => {
       const node = bindings.size === 0 ? spec.node : substituteType(spec.node, bindings);
@@ -140,7 +132,7 @@ export class SchemaBuilder {
   }
 
   private _ref(node: TypeNode & { readonly kind: 'ref' }): JsonSchema {
-    const cls = this._classOf(node.name);
+    const cls = classOfNode(node) as AnyClass | undefined;
     if (cls !== undefined) {
       return this._classRef(cls, node);
     }
@@ -218,26 +210,6 @@ export class SchemaBuilder {
       }
     });
     return bindings;
-  }
-
-  /** The class a type name stands for: its FQN, or the name leyyo/core gave a class without one. */
-  private _classOf(name: string): AnyClass | undefined {
-    const byFqn = findByFqn(name);
-    if (typeof byFqn === 'function') {
-      return byFqn as AnyClass;
-    }
-    // Classes without an FQN are known by the names `classNode` gave them (`OrderDto$3`); the
-    // DTOs among them carry `@Field`, the others were given to this builder.
-    if (name.includes('$') && !this._classes.has(name)) {
-      for (const cls of registry.classesBy(registry.get(Field))) {
-        this._remember(cls);
-      }
-    }
-    return this._classes.get(name);
-  }
-
-  private _remember(cls: AnyClass): void {
-    this._classes.set(classNode(cls).name, cls);
   }
 }
 
