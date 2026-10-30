@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  definePipe,
   defineType,
   defineValidator,
   DeveloperError,
@@ -10,7 +11,9 @@ import {
   generic,
   packageGuard,
   Pii,
+  Port,
   provider,
+  Secret,
   type ProviderFactory,
   systemInfo,
   type TypeDef,
@@ -45,18 +48,18 @@ function thrown(fn: () => unknown): DeveloperError {
 }
 
 // A type and a validator that describe themselves, as leyyo/core's own will.
-const ibanType: TypeDef & { readonly schema: () => JsonSchema } = {
+const ibanType: TypeDef = {
   name: 'com.test.doc.Iban',
   apply: (value) => value,
-  schema: () => ({ type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' }),
+  properties: { 'json-schema': () => ({ type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' }) },
 };
 defineType(ibanType);
 
-const maxLengthSpec: ValidatorSpec<number> & { readonly schema: (max: unknown) => JsonSchema } = {
+const maxLengthSpec: ValidatorSpec<number> = {
   fqn: 'com.test.doc.MaxLength',
   message: 'At most {{max}} characters',
   check: (value, max) => (typeof value === 'string' && value.length > max ? { max } : undefined),
-  schema: (max) => ({ maxLength: max }),
+  properties: { 'json-schema': (max) => ({ maxLength: max }) },
 };
 const MaxLength = defineValidator(maxLengthSpec);
 
@@ -182,10 +185,12 @@ describe('[1.2] schema', () => {
       type: 'object',
       properties: {
         city: {
+          type: 'string',
+          minLength: 1,
           description: 'The city, as the post writes it',
           examples: ['Istanbul', 'Ankara'],
         },
-        zip: {},
+        zip: { type: 'string', minLength: 1 },
       },
       required: ['city'],
     });
@@ -228,14 +233,113 @@ describe('[1.2] schema', () => {
       'leyyo.doc.read-write-conflict',
     );
   });
+
+  it('[1.2.8] built-in types describe themselves; collections add their arguments', () => {
+    const b = new SchemaBuilder();
+    expect(b.of('Set<text>')).toEqual({
+      type: 'array',
+      uniqueItems: true,
+      items: { type: 'string', minLength: 1 },
+    });
+    expect(b.of('Map<string, integer>')).toEqual({
+      type: 'object',
+      additionalProperties: { type: 'integer' },
+    });
+    expect(b.of("Record<'en' | 'tr', text>")).toEqual({
+      type: 'object',
+      propertyNames: { enum: ['en', 'tr'] },
+      additionalProperties: { type: 'string', minLength: 1 },
+    });
+    expect(b.of('date')).toEqual({ type: 'string', format: 'date-time' });
+  });
+
+  it('[1.2.9] scoped rules go into items, propertyNames and additionalProperties', () => {
+    class Labels {
+      @Field('text[] | null') @MaxLength.items(8) tags!: string[] | null;
+      @Field('Record<string, string>')
+      @MaxLength.keys(3)
+      @MaxLength.values(20)
+      names!: Record<string, string>;
+      @Field('integer') @Port() port!: number;
+    }
+    const [tags, names, port] = new SchemaBuilder().fields(Labels);
+    expect(tags?.schema).toEqual({
+      anyOf: [
+        { type: 'array', items: { type: 'string', minLength: 1, maxLength: 8 } },
+        { const: null },
+      ],
+    });
+    expect(names?.schema).toEqual({
+      type: 'object',
+      propertyNames: { maxLength: 3 },
+      additionalProperties: { type: 'string', maxLength: 20 },
+    });
+    expect(port?.schema).toEqual({ type: 'integer', minimum: 1, maximum: 65535 });
+  });
+
+  it('[1.2.10] the same keyword twice goes into allOf; rules without keywords are listed', () => {
+    const Prefix = defineValidator<string>({
+      fqn: 'com.test.doc.Prefix',
+      message: 'Must start with {{prefix}}',
+      check: () => undefined,
+      properties: { 'json-schema': (prefix) => ({ pattern: `^${prefix}` }) },
+    });
+    const Suffix = defineValidator<string>({
+      fqn: 'com.test.doc.Suffix',
+      message: 'Must end with {{suffix}}',
+      check: () => undefined,
+      properties: { 'json-schema': (suffix) => ({ pattern: `${suffix}$` }) },
+    });
+    const Words = defineValidator<number>({
+      fqn: 'com.test.doc.MaxWords',
+      message: 'At most {{max}} words',
+      check: () => undefined,
+    });
+    class Code {
+      @Field('text') @Prefix('A') @Suffix('Z') @Words(3) code!: string;
+    }
+    expect(new SchemaBuilder().fields(Code)[0]?.schema).toEqual({
+      type: 'string',
+      minLength: 1,
+      pattern: '^A',
+      allOf: [{ pattern: 'Z$' }],
+      'x-leyyo-rules': [{ rule: 'com.test.doc.MaxWords', options: 3 }],
+    });
+  });
+
+  it('[1.2.11] pipes speak for their side: a default makes an input field optional', () => {
+    const Fallback = definePipe<string>({
+      fqn: 'com.test.doc.Fallback',
+      mode: 'beforeCast',
+      transform: (value, fallback) => value ?? fallback,
+      properties: {
+        'json-schema': (fallback, ctx) =>
+          ctx.direction === 'input' ? { default: fallback } : undefined,
+      },
+    });
+    class Query {
+      @Field('text') @Fallback('en') language!: string;
+      @Field('text') @Secret() token!: string;
+    }
+    const input = new SchemaBuilder().fields(Query);
+    expect(input.map((f) => [f.name, f.isRequired])).toEqual([
+      ['language', false],
+      ['token', true],
+    ]);
+    expect(input[0]?.schema).toMatchObject({ default: 'en' });
+    expect(input[1]?.schema).toMatchObject({ writeOnly: true, 'x-pii': true });
+    const output = new SchemaBuilder({ direction: 'output' }).fields(Query);
+    expect(output[0]?.schema).not.toHaveProperty('default');
+    expect(output[0]?.isRequired).toBe(true);
+  });
 });
 
 // A validator that says a field is only sent, never read.
-const readOnlySpec: ValidatorSpec<undefined> & { readonly schema: () => JsonSchema } = {
+const readOnlySpec: ValidatorSpec<undefined> = {
   fqn: 'com.test.doc.ServerSet',
   message: 'Set by the server',
   check: () => undefined,
-  schema: () => ({ readOnly: true, description: 'Set by the server' }),
+  properties: { 'json-schema': () => ({ readOnly: true, description: 'Set by the server' }) },
 };
 const ServerSet = defineValidator(readOnlySpec);
 

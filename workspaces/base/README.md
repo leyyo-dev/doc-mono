@@ -67,8 +67,18 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
 
 - Classes are written once and referred to (`$ref`); a generic class gets one definition per set
   of arguments (`HttpList<OrderDto>` → `leyyo.http.HttpList_OrderDto`).
-- A field whose type allows `undefined` is optional; the others are `required`.
-- Types and validators describe themselves through their `schema` (leyyo/core).
+- A field whose type allows `undefined` is optional; the others are `required`. On the input
+  side a field with a `default` (`@Default` of `@leyyo/rule-pipe`) is optional too.
+- Types, validators and pipes describe themselves through their named property `json-schema`
+  (leyyo/core 4.1.15): `Set<text>` is `{ type: 'array', uniqueItems: true, items: ... }`,
+  `@Port()` adds `minimum: 1, maximum: 65535`.
+- A keyword a rule gives wins over the field's own; the same keyword from two rules (two
+  `pattern`s) goes into `allOf`. A validator without keywords (`@MaxWords(50)`) is listed in
+  `x-leyyo-rules: [{ rule, options }]`.
+- Scoped rules go where their part is: `@MinLength.items(3)` into `items`, `.keys(...)` into
+  `propertyNames`, `.values(...)` into `additionalProperties`.
+- `direction: 'output'` describes what a client gets back; the default is `input`. Pipes add
+  keywords only on their own side.
 - `@Pii` and `@Secret` add `x-pii`; `@Exclude` and `@Secret` make a field `writeOnly`.
 
 ## Providers

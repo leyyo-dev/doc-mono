@@ -1,33 +1,27 @@
 # Todo
 
-## Schema hooks of leyyo/core
+## Named properties of leyyo/core
 
-Waiting for leyyo/core; `schema.ts` reads the hooks through a local type until then.
+Done with leyyo/core 4.1.15: types, validators and pipes give their `json-schema` part;
+`schema.ts` adds the schemas of the arguments of `Array`, `List`, `Set`, `Map` and `Record`, and
+merges the rules' parts by scope (`items`, `propertyNames`, `additionalProperties`). The rules of
+leyyo/rule-mono give theirs since 4.1.14 (the mapping is in `mfu-mapping.md`).
 
-- Validators (and pipes) carry named properties, one set per consumer, asked by name:
-  `def.getNamedProperties('open-api', options, ctx)` gives the keywords of that decorator for
-  that consumer (`@MinItems(5)` → `{ minItems: 5 }`), `undefined` when it has none for the name.
-  What each one gives is decided inside the decorator; the document only knows the base keywords
-  itself (like NestJS) and never a list of decorators. The keywords of every earlier mfu validator
-  and pipe are in `mfu-mapping.md`.
-  - Open: the name. OpenAPI 3.1 and AsyncAPI both use JSON Schema, so `json-schema` would serve
-    both; `open-api` only when OpenAPI needs something of its own.
-  - `ctx` carries the field's type and the direction (input or answer): `NotEmpty` is `minLength`
-    on a string and `minItems` on an array; pipes such as `CropMax` only touch the answer.
-  - Another package may add a name to an existing decorator (a GraphQL package adding `graphql`
-    to the core validators), so a name is not tied to the package that defined the decorator.
-- Done: the validators are merged last; `readOnly` and `writeOnly` together (a validator against
-  `@Exclude` / `@Secret`) is the developer error `leyyo.doc.read-write-conflict`.
-- Merge: a keyword the validator gives wins over the one the type or the field already has; a
-  keyword the validator does not give keeps the field's own value.
+- Merge: a keyword a rule gives wins over the field's own; the same keyword from two rules goes
+  into `allOf`; a validator without keywords goes into `x-leyyo-rules`. `readOnly` and
+  `writeOnly` together are the developer error `leyyo.doc.read-write-conflict`.
+- Open: a class whose input and answer differ needs two definitions. `SchemaBuilder` takes a
+  `direction`, but the OpenAPI document uses one builder (`input`) for requests and answers;
+  answers need their own definitions (`OrderDto` and `OrderDto.Response`) when a pipe or a
+  default makes them differ.
 - Later phase, when GraphQL comes: the same named properties under `graphql`, for the GraphQL
-  schema (SDL), e.g. a non-null type, a custom scalar or a directive for a limit. Same merge.
-- Types describe themselves the same way (`TypeDef`), with the schemas of their generic arguments.
-- Then: tests for the built-in types (`integer`, `text`, `date`, `Map`, `Record`, enums,
-  literals) and the built-in validators (`Port`, `Url`, `Email`, `Host`).
+  schema (SDL). Same merge.
+- Then: tests for the built-in validators (`Url`, `Email`, `Host`).
 
 ## Keys of records and maps
 
+- Done: `Record<LanguageCode, text>` writes `propertyNames` from the key type; `@Rule.keys(...)`
+  adds to it.
 - Rules on the property names of an object: `Record<LanguageCode, string>` (product names by
   language, `{ en: 'Apple', tr: 'Elma' }`) is an object whose keys are a literal (or an enum) and
   whose values are strings:

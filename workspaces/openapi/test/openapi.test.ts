@@ -266,7 +266,12 @@ describe('[1.1] document', () => {
     });
     expect(doc['paths']?.['/health']?.['get']).toEqual({
       operationId: 'HealthController.ping',
-      responses: { 200: { description: 'Done', content: { 'application/json': { schema: {} } } } },
+      responses: {
+        200: {
+          description: 'Done',
+          content: { 'application/json': { schema: { type: 'string', minLength: 1 } } },
+        },
+      },
     });
     expect(doc['components']?.['schemas']?.[ERROR_SCHEMA]).toMatchObject({
       required: ['name', 'message', 'params'],

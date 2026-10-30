@@ -5,10 +5,16 @@ import {
   formatType,
   genericsOf,
   resolveType,
+  scopeNodeOf,
   substituteType,
   toNode,
   type AnyClass,
+  type FieldPipe,
   type FieldSpec,
+  type FieldValidator,
+  type PropertyDirection,
+  type RuleScope,
+  type TypeDef,
   type TypeInput,
   type TypeNode,
 } from '@leyyo/core';
@@ -20,19 +26,18 @@ export type JsonSchema = Readonly<Record<string, unknown>>;
 /** The dialect `schemaOf` writes; OpenAPI 3.1 uses the same. */
 export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
 
-/**
- * How a type describes itself: `schema` of a type definition of leyyo/core, called with the
- * schemas of its generic arguments (`Map<string, OrderDto>` → two schemas).
- */
-type TypeSchemaHook = (args: readonly JsonSchema[]) => JsonSchema;
-
-/** How a validator describes its limits: `schema` of a validator of leyyo/core (`@Port` → `{ minimum: 1, maximum: 65535 }`). */
-type ValidatorSchemaHook = (options: unknown) => JsonSchema;
+/** The named property of types, validators and pipes that this package reads. */
+const PROPERTY = 'json-schema';
 
 /** Options of a `SchemaBuilder`. */
 export interface SchemaBuilderOptions {
   /** Prefix of the references to classes: `#/$defs/` by default, `#/components/schemas/` in OpenAPI. */
   readonly refPrefix?: string;
+  /**
+   * Which side the schemas describe: what a client sends (`input`, the default) or what it gets
+   * back (`output`). Pipes change the shape of a value only on their own side.
+   */
+  readonly direction?: PropertyDirection;
 }
 
 /** One field of a DTO class as a schema, with what the document needs besides it. */
@@ -52,6 +57,79 @@ const SECRET = 'leyyo.core.Secret';
 const isOptionalMember = (node: TypeNode): boolean =>
   node.kind === 'ref' && node.name === 'undefined';
 
+const COLLECTIONS = ['Array', 'List', 'Set'];
+const KEYED = ['Map', 'Record'];
+
+/** Where the rules of a scope go in the schema of a field. */
+const SCOPE_KEYWORDS: Readonly<Record<Exclude<RuleScope, 'self'>, string>> = {
+  items: 'items',
+  keys: 'propertyNames',
+  values: 'additionalProperties',
+};
+
+/** The JSON type of the values a scope's keyword belongs to. */
+const SCOPE_TYPES: Readonly<Record<Exclude<RuleScope, 'self'>, string>> = {
+  items: 'array',
+  keys: 'object',
+  values: 'object',
+};
+
+/** What the rules of one place in a schema say: their keywords, and the rules without any. */
+interface RuleParts {
+  readonly parts: JsonSchema[];
+  readonly unwritten: JsonSchema[];
+}
+
+/** Whether a value can be written in JSON as it is: no dates, bigints, classes or functions. */
+function isJsonValue(value: unknown): boolean {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+    return true;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+  if (Array.isArray(value)) {
+    return value.every(isJsonValue);
+  }
+  if (typeof value !== 'object') {
+    return false;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  return (proto === null || proto === Object.prototype) && Object.values(value).every(isJsonValue);
+}
+
+/**
+ * The keywords of the rules on top of a schema, in the order the rules are written. A keyword a
+ * rule gives wins over the schema's own; when two rules give the same one (two `pattern`s), the
+ * later goes into `allOf`, so both hold. `allOf` always adds up. Rules without keywords are
+ * listed in `x-leyyo-rules` by their FQN, with their options when JSON can write them.
+ */
+function mergeRules(schema: JsonSchema, rules: RuleParts): JsonSchema {
+  const merged: Record<string, unknown> = { ...schema };
+  const fromRules = new Set<string>();
+  const own: unknown = schema['allOf'];
+  const allOf: unknown[] = Array.isArray(own) ? [...(own as unknown[])] : [];
+  for (const part of rules.parts) {
+    for (const [key, value] of Object.entries(part)) {
+      if (key === 'allOf' && Array.isArray(value)) {
+        allOf.push(...(value as unknown[]));
+      } else if (fromRules.has(key)) {
+        allOf.push({ [key]: value });
+      } else {
+        merged[key] = value;
+        fromRules.add(key);
+      }
+    }
+  }
+  if (allOf.length > 0) {
+    merged['allOf'] = allOf;
+  }
+  if (rules.unwritten.length > 0) {
+    merged['x-leyyo-rules'] = rules.unwritten;
+  }
+  return merged;
+}
+
 /**
  * Turns types and DTO classes into JSON Schema. Classes become definitions, collected in `defs`
  * and referred to by name, so a class used many times (or by itself) is written once; generic
@@ -60,11 +138,13 @@ const isOptionalMember = (node: TypeNode): boolean =>
  */
 export class SchemaBuilder {
   private readonly _refPrefix: string;
+  private readonly _direction: PropertyDirection;
   private readonly _defs: Record<string, JsonSchema> = {};
   private readonly _building = new Set<string>();
 
   constructor(options: SchemaBuilderOptions = {}) {
     this._refPrefix = options.refPrefix ?? '#/$defs/';
+    this._direction = options.direction ?? 'input';
   }
 
   /** The definitions of the classes met so far, by name. */
@@ -86,10 +166,14 @@ export class SchemaBuilder {
     const bindings = this._bindingsOf(cls, args);
     return fieldsOf(cls).map((spec) => {
       const node = bindings.size === 0 ? spec.node : substituteType(spec.node, bindings);
-      const isRequired = !(node.kind === 'union' && node.items.some(isOptionalMember));
+      const schema = this._field(cls, spec, node);
+      // A client may leave out a field with a default.
+      const hasDefault = this._direction === 'input' && 'default' in schema;
+      const isRequired =
+        !hasDefault && !(node.kind === 'union' && node.items.some(isOptionalMember));
       return {
         name: spec.name,
-        schema: this._field(cls, spec, node),
+        schema,
         isRequired,
         node,
         spec,
@@ -136,14 +220,34 @@ export class SchemaBuilder {
     if (cls !== undefined) {
       return this._classRef(cls, node);
     }
-    let hook: TypeSchemaHook | undefined;
+    let def: TypeDef;
     try {
-      hook = (resolveType(node.name) as { readonly schema?: TypeSchemaHook }).schema;
+      def = resolveType(node.name);
     } catch {
       // An unknown name (an unbound type parameter) says nothing about its values.
       return {};
     }
-    return hook?.(node.args.map((a) => this._node(a))) ?? {};
+    const own = def.properties?.[PROPERTY]?.(node.args, { direction: this._direction }) ?? {};
+    return { ...own, ...this._argsOf(node) };
+  }
+
+  /** The schemas of the generic arguments of the built-in collections. */
+  private _argsOf(node: TypeNode & { readonly kind: 'ref' }): JsonSchema {
+    const [first, second] = node.args;
+    if (COLLECTIONS.includes(node.name) && first !== undefined) {
+      return { items: this._node(first) };
+    }
+    if (!KEYED.includes(node.name) || first === undefined || second === undefined) {
+      return {};
+    }
+    const keys = this._node(first);
+    // Keys of JSON objects are texts anyway.
+    const isAnyText =
+      Object.keys(keys).length === 0 || JSON.stringify(keys) === '{"type":"string"}';
+    return {
+      ...(isAnyText ? {} : { propertyNames: keys }),
+      additionalProperties: this._node(second),
+    };
   }
 
   private _classRef(cls: AnyClass, node: TypeNode & { readonly kind: 'ref' }): JsonSchema {
@@ -172,24 +276,27 @@ export class SchemaBuilder {
   }
 
   private _field(cls: AnyClass, spec: FieldSpec, node: TypeNode): JsonSchema {
-    const limits = spec.validators.map(
-      (v) => (v.spec as { readonly schema?: ValidatorSchemaHook }).schema?.(v.options) ?? {},
-    );
     const logPipes = (spec.pipes.get('log') ?? []).map((p) => p.spec.fqn);
     const isSecret = logPipes.includes(SECRET);
     const doc = docOf(cls, spec.name);
-    // What a validator says wins over the field's own keywords, so the validators come last.
-    const schema = Object.assign(
-      {},
-      this._node(node),
-      doc.description === undefined ? {} : { description: doc.description },
-      doc.examples.length === 0 ? {} : { examples: doc.examples },
-      doc.deprecated === undefined ? {} : { deprecated: true },
+    const rules = this._rulesOf(cls, spec, node);
+    const own: JsonSchema = {
+      ...this._node(node),
+      ...(doc.description === undefined ? {} : { description: doc.description }),
+      ...(doc.examples.length === 0 ? {} : { examples: doc.examples }),
+      ...(doc.deprecated === undefined ? {} : { deprecated: true }),
       // Read from input, never sent out.
-      spec.exclude || isSecret ? { writeOnly: true } : {},
-      logPipes.includes(PII) || isSecret ? { 'x-pii': true } : {},
-      ...limits,
-    ) as JsonSchema;
+      ...(spec.exclude ? { writeOnly: true } : {}),
+      ...(logPipes.includes(PII) || isSecret ? { 'x-pii': true } : {}),
+    };
+    // What a rule says wins over the field's own keywords, so the rules come last.
+    let schema = mergeRules(own, rules.get('self') ?? { parts: [], unwritten: [] });
+    for (const scope of ['items', 'keys', 'values'] as const) {
+      const parts = rules.get(scope);
+      if (parts !== undefined) {
+        schema = this._scoped(schema, scope, parts);
+      }
+    }
     if (schema['readOnly'] === true && schema['writeOnly'] === true) {
       throw new DeveloperError(
         'leyyo.doc.read-write-conflict',
@@ -198,6 +305,69 @@ export class SchemaBuilder {
       );
     }
     return schema;
+  }
+
+  /**
+   * The `json-schema` parts of the validators and pipes of a field, by scope. A validator without
+   * one is listed by name; a pipe without one only corrects values and is left out.
+   */
+  private _rulesOf(cls: AnyClass, spec: FieldSpec, node: TypeNode): Map<RuleScope, RuleParts> {
+    const byScope = new Map<RuleScope, RuleParts>();
+    const add = (rule: FieldValidator | FieldPipe, isValidator: boolean): void => {
+      const seen = scopeNodeOf(node, rule.scope);
+      if (seen === undefined) {
+        return;
+      }
+      const part = rule.spec.properties?.[PROPERTY]?.(rule.options, {
+        direction: this._direction,
+        owner: cls,
+        field: spec.name,
+        scope: rule.scope,
+        node: seen,
+      });
+      const entry = byScope.get(rule.scope) ?? { parts: [], unwritten: [] };
+      byScope.set(rule.scope, entry);
+      if (part !== undefined) {
+        entry.parts.push(part);
+      } else if (isValidator) {
+        const { options } = rule;
+        entry.unwritten.push({
+          rule: rule.spec.fqn,
+          ...(options !== undefined && isJsonValue(options) ? { options } : {}),
+        });
+      }
+    };
+    spec.validators.forEach((v) => {
+      add(v, true);
+    });
+    [...spec.pipes.values()].flat().forEach((p) => {
+      add(p, false);
+    });
+    return byScope;
+  }
+
+  /**
+   * The rules of a scope merged into the place of the schema it names (`items`,
+   * `propertyNames`, `additionalProperties`); in a nullable field, into the member that has it.
+   */
+  private _scoped(
+    schema: JsonSchema,
+    scope: Exclude<RuleScope, 'self'>,
+    rules: RuleParts,
+  ): JsonSchema {
+    const keyword = SCOPE_KEYWORDS[scope];
+    const anyOf = schema['anyOf'];
+    if (Array.isArray(anyOf)) {
+      return {
+        ...schema,
+        anyOf: (anyOf as JsonSchema[]).map((member) =>
+          member['type'] === SCOPE_TYPES[scope] ? this._scoped(member, scope, rules) : member,
+        ),
+      };
+    }
+    const inner = schema[keyword];
+    const target = typeof inner === 'object' && inner !== null ? (inner as JsonSchema) : {};
+    return { ...schema, [keyword]: mergeRules(target, rules) };
   }
 
   private _bindingsOf(cls: AnyClass, args: readonly TypeNode[]): ReadonlyMap<string, TypeNode> {
