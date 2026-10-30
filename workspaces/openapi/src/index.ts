@@ -2,6 +2,10 @@
 import '@leyyo/server';
 import '@leyyo/doc';
 
+import { packageGuard } from '@leyyo/core';
+
+packageGuard.register('@leyyo/doc-openapi');
+
 export {
   ERROR_SCHEMA,
   OPENAPI_VERSION,

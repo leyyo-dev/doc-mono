@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   defineType,
   defineValidator,
@@ -8,10 +8,11 @@ import {
   Field,
   Fqn,
   generic,
+  packageGuard,
   Pii,
   provider,
-  systemInfo,
   type ProviderFactory,
+  systemInfo,
   type TypeDef,
   type ValidatorSpec,
 } from '@leyyo/core';
@@ -301,5 +302,23 @@ describe('[1.3] api-doc area', () => {
     expect(thrown(() => TestDocProvider.create('twice').doc({}).doc({})).code).toBe(
       'leyyo.core.provider.repeated-option',
     );
+  });
+});
+
+describe('[1.4] package', () => {
+  it('[1.4.1] sets its key on globalThis under the shared symbol', () => {
+    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/doc/registry')]).toBe(true);
+    expect(packageGuard.has('@leyyo/doc')).toBe(true);
+  });
+
+  it('[1.4.2] importing it again throws the duplicate error with its name', async () => {
+    vi.resetModules();
+    packageGuard.$testReset('@leyyo/core');
+    const error = await import('@leyyo/doc').then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
+    expect((error as DeveloperError).params['packageName']).toBe('@leyyo/doc');
   });
 });

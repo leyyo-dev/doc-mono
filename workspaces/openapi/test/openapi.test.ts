@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BaseError,
   Container,
@@ -9,6 +9,7 @@ import {
   Input,
   Lifecycle,
   Output,
+  packageGuard,
   provider,
   Registry,
 } from '@leyyo/core';
@@ -323,5 +324,27 @@ describe('[1.2] serving', () => {
     }
     expect(error).toBeInstanceOf(DeveloperError);
     expect((error as DeveloperError).code).toBe('leyyo.doc.no-server');
+  });
+});
+
+describe('[1.3] package', () => {
+  it('[1.3.1] sets its key on globalThis under the shared symbol', () => {
+    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/doc-openapi/registry')]).toBe(
+      true,
+    );
+    expect(packageGuard.has('@leyyo/doc-openapi')).toBe(true);
+  });
+
+  it('[1.3.2] importing it again throws the duplicate error with its name', async () => {
+    vi.resetModules();
+    for (const name of ['@leyyo/core', '@leyyo/server', '@leyyo/doc']) {
+      packageGuard.$testReset(name);
+    }
+    const error = await import('@leyyo/doc-openapi').then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
+    expect((error as DeveloperError).params['packageName']).toBe('@leyyo/doc-openapi');
   });
 });
