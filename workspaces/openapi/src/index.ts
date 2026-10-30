@@ -12,7 +12,6 @@ export {
   OpenApiHost,
   OpenApiProvider,
   OpenApiSetup,
-  PAGINATION_SCHEMA,
   type OpenApiOptions,
   type OpenApiSetupOptions,
 } from './openapi.ts';

@@ -45,8 +45,8 @@ Waiting for leyyo/core; `schema.ts` reads the hooks through a local type until t
 
 ## List answers
 
-- Decided: a list answer is always `{ items, pagination }` (the global `pag` rule), never a plain
-  array with `Total-Count` / `Result-Offset` headers. The document already writes the envelope,
-  with `leyyo.http.Pagination` as a shared schema.
-- Waiting for leyyo/server-mono: `HttpList` still sends the array and the headers; until it
-  changes, the document and the server disagree on list routes.
+- Done: a list answer is `{ items, pagination }` (the global `pag` rule); leyyo/server 4.1.10
+  sends it so, and `HttpList` and `HttpPagination` are DTOs the document describes like any other.
+- Waiting for leyyo/server-mono: FQNs for `HttpList` and `HttpPagination` (e.g.
+  `leyyo.http.HttpList`), so their schema names are stable; now they get the synthetic names of
+  leyyo/core (`HttpPagination_6`).

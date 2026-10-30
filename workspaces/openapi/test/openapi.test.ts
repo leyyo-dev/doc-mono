@@ -14,13 +14,7 @@ import {
   Registry,
 } from '@leyyo/core';
 import { Deprecated, Description, Summary, Tag } from '@leyyo/doc';
-import {
-  ERROR_SCHEMA,
-  OPENAPI_VERSION,
-  OpenApiHost,
-  OpenApiProvider,
-  PAGINATION_SCHEMA,
-} from '@leyyo/doc-openapi';
+import { ERROR_SCHEMA, OPENAPI_VERSION, OpenApiHost, OpenApiProvider } from '@leyyo/doc-openapi';
 import {
   contract,
   Controller,
@@ -209,30 +203,25 @@ describe('[1.1] document', () => {
 
   it('[1.1.3] a list answers with items and pagination, without paging headers', () => {
     const doc = document();
-    const list = doc['paths']?.['/orders']?.['get'] ?? {};
-    expect(list['responses']).toMatchObject({
-      200: {
-        content: {
-          'application/json': {
-            schema: {
-              type: 'object',
-              properties: {
-                items: {
-                  type: 'array',
-                  items: { $ref: '#/components/schemas/com.test.openapi.Order' },
-                },
-                pagination: { $ref: `#/components/schemas/${PAGINATION_SCHEMA}` },
-              },
-              required: ['items', 'pagination'],
-            },
-          },
-        },
+    const answer = (
+      doc['paths']?.['/orders']?.['get']?.['responses'] as Record<string, Record<string, unknown>>
+    )['200'];
+    expect(answer?.['headers']).toBeUndefined();
+    const ref = (answer?.['content'] as Record<string, { schema: { $ref: string } }>)[
+      'application/json'
+    ]?.schema.$ref;
+    const schemas = doc['components']?.['schemas'] ?? {};
+    const list = schemas[ref?.replace('#/components/schemas/', '') ?? ''];
+    expect(list).toMatchObject({
+      type: 'object',
+      properties: {
+        items: { type: 'array', items: { $ref: '#/components/schemas/com.test.openapi.Order' } },
+        pagination: { $ref: expect.stringContaining('HttpPagination') as unknown },
       },
+      required: ['items', 'pagination'],
     });
-    expect(
-      (list['responses'] as Record<string, Record<string, unknown>>)['200']?.['headers'],
-    ).toBeUndefined();
-    expect(doc['components']?.['schemas']?.[PAGINATION_SCHEMA]).toMatchObject({
+    const pagination = Object.entries(schemas).find(([name]) => name.includes('HttpPagination'));
+    expect(pagination?.[1]).toMatchObject({
       properties: { limit: {}, offset: {}, total: {}, more: {} },
     });
   });

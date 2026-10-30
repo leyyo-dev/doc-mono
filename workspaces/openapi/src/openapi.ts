@@ -71,9 +71,6 @@ export const OPENAPI_VERSION = '3.1.0';
 /** Name of the schema of error answers in `components.schemas`. */
 export const ERROR_SCHEMA = 'leyyo.http.Error';
 
-/** Name of the schema of the paging info of list answers in `components.schemas`. */
-export const PAGINATION_SCHEMA = 'leyyo.http.Pagination';
-
 const REF_PREFIX = '#/components/schemas/';
 
 /** Methods whose input comes from the query by default; the others read the body. */
@@ -90,21 +87,6 @@ const ERROR_BODY: JsonSchema = {
     correlationId: { type: 'string' },
   },
   required: ['name', 'message', 'params'],
-};
-
-/** How a list answer (`HttpList`) was cut, as the server writes it. */
-const PAGINATION_BODY: JsonSchema = {
-  type: 'object',
-  properties: {
-    limit: { type: 'integer', minimum: 0, description: 'The limit the call really used.' },
-    offset: { type: 'integer', minimum: 0, description: 'The offset the call really used.' },
-    total: {
-      type: 'integer',
-      minimum: 0,
-      description: 'The number of all records that match the filters.',
-    },
-    more: { type: 'boolean', description: 'More records follow; for lists that do not count.' },
-  },
 };
 
 /** An error answer of one status: the errors that give it. */
@@ -175,7 +157,6 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         schemas: {
           ...builder.defs,
           [ERROR_SCHEMA]: ERROR_BODY,
-          [PAGINATION_SCHEMA]: PAGINATION_BODY,
         },
         ...(o.securitySchemes === undefined ? {} : { securitySchemes: o.securitySchemes }),
       },
@@ -263,21 +244,11 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     if (route.output === undefined) {
       return { [String(status)]: { description: 'Done' } };
     }
-    const item = listItemOf(route.output);
-    const schema =
-      item === undefined
-        ? builder.of(route.output)
-        : {
-            type: 'object',
-            properties: {
-              items: { type: 'array', items: builder.of(item) },
-              pagination: { $ref: `${REF_PREFIX}${PAGINATION_SCHEMA}` },
-            },
-            required: ['items', 'pagination'],
-          };
+    // HttpList is a DTO like any other: `{ items, pagination }`.
+    const schema = builder.of(route.output);
     return {
       [String(status)]: {
-        description: item === undefined ? 'Done' : 'A page of records',
+        description: isList(route.output) ? 'A page of records' : 'Done',
         content: { 'application/json': { schema } },
       },
     };
@@ -321,9 +292,9 @@ function statusOf(error: ErrorClass): number {
   return typeof status === 'number' ? status : 500;
 }
 
-/** The item type of `HttpList<T>`, sent as `{ items, pagination }`. */
-function listItemOf(node: TypeNode): TypeNode | undefined {
-  return node.kind === 'ref' && node.name === classNode(HttpList).name ? node.args[0] : undefined;
+/** Whether a type is `HttpList<T>`, a page of records. */
+function isList(node: TypeNode): boolean {
+  return node.kind === 'ref' && node.name === classNode(HttpList).name;
 }
 
 /** A file of a multipart form, or a list of them. */

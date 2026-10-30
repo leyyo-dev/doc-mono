@@ -59,8 +59,8 @@ OpenApiProvider.create()
 - Fields of the input are parameters (`path`, `query`, `header`) or the body, as the server reads
   them; an `@Upload` field makes the body a `multipart/form-data` form.
 - The answer's status follows the server: `@Status`, otherwise 201 for `POST`, 204 without
-  `@Output`, 200 for the rest. `HttpList<T>` is `{ items, pagination }`, the paging
-  info in the shared `leyyo.http.Pagination` schema (`limit`, `offset`, `total`, `more`); never
+  `@Output`, 200 for the rest. `HttpList<T>` is a DTO of leyyo/server like any other:
+  `{ items, pagination }`, with `limit`, `offset`, `total` and `more` in `pagination`; never
   in headers.
 - `@Throws` errors are grouped by their status, with the error body (`leyyo.http.Error`); a route
   with an input also answers 422.

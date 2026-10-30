@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-openapi",
-  "version": "4.1.11",
+  "version": "4.1.12",
   "description": "The OpenAPI 3.1 provider of the Leyyo api-doc area: builds the document of the HTTP routes and serves it",
   "keywords": [
     "leyyo",
@@ -62,12 +62,12 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^4.1.14",
-    "@leyyo/server": "^4.1.9",
+    "@leyyo/server": "^4.1.10",
     "@leyyo/doc": "*"
   },
   "devDependencies": {
     "@leyyo/core": "^4.1.14",
-    "@leyyo/server": "^4.1.9",
+    "@leyyo/server": "^4.1.10",
     "@leyyo/doc": "*"
   }
 }
