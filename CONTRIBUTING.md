@@ -1,0 +1,39 @@
+# Contributing
+
+Leyyo monorepo of the API documents (the leyyo `prv` and `mon` rules). The base package of the
+`api-doc` area, `@leyyo/doc` (the area, the doc decorators and the JSON Schema of types and
+DTOs), lives in `workspaces/base`; every provider lives in `workspaces/{role}` and is published as
+`@leyyo/doc-{role}` (`workspaces/openapi` is `@leyyo/doc-openapi`). The root `workspaces` field
+lists them in build order. `commands/` holds shared scripts copied verbatim; never edit them.
+
+## Dependencies
+
+- `@leyyo/core` comes from the registry (leyyo/common-mono publishes it), `@leyyo/server` too
+  (leyyo/server-mono). They and `@leyyo/doc` are peer dependencies of every provider, and dev
+  dependencies for its own tests; `@leyyo/doc` is linked from `workspaces/base` (`"*"`).
+- Inside this repository packages resolve to their source through the `@leyyo/doc-mono`
+  condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.
+  Every Leyyo monorepo has its own condition, so packages of another one resolve to their `dist/`.
+
+## Code
+
+The code rules of leyyo/common-mono's `CONTRIBUTING.md` apply here as they are: English, JSDoc on
+every export, `.ts` extensions in relative imports, `import type`, full strictness, no `any`,
+standard TC39 decorators, `@leyyo/core` imported first.
+
+- "Define once": the schema comes from what runs (`@Field`, validators, `@Pii`, `@Exclude`); the
+  doc decorators (`@Summary`, `@Description`, `@Example`, `@Deprecated`, `@Tag`, category `doc`)
+  only add what types cannot say and never change what runs.
+
+## Tests
+
+- Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
+  (`[1.1.2] ...`).
+- Test runs are quiet: console output shows only for failing tests, and test workers write
+  nothing to stdout (`vitest.setup.ts`).
+
+## Before committing
+
+`npm run check` must pass. Every commit raises the version, the same in every workspace: run
+`npm run version:bump`. The pre-commit hook refuses a commit whose version is not greater than the
+one in `HEAD`.

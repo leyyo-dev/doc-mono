@@ -1,0 +1,70 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+       ░██
+       ░██
+ ░████████ ░███████  ░███████
+░██    ░██░██    ░██░██    ░██
+░██    ░██░██    ░██░██
+░██   ░███░██    ░██░██    ░██
+ ░█████░██ ░███████  ░███████
+
+                                                            ░██
+
+ ░███████ ░████████  ░███████ ░████████  ░██████  ░████████ ░██
+░██    ░██░██    ░██░██    ░██░██    ░██      ░██ ░██    ░██░██
+░██    ░██░██    ░██░█████████░██    ░██ ░███████ ░██    ░██░██
+░██    ░██░███   ░██░██       ░██    ░██░██   ░██ ░███   ░██░██
+ ░███████ ░██░█████  ░███████ ░██    ░██ ░█████░██░██░█████ ░██
+          ░██                                     ░██
+          ░██                                     ░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 doc
+🟩 openapi
+🟩 swagger
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/doc-openapi
+
+The OpenAPI 3.1 document of the Leyyo HTTP routes: the paths of every controller with their
+parameters, bodies, answers and errors, the DTOs as JSON Schema and what the doc decorators of
+`@leyyo/doc` add.
+
+```bash
+npm install @leyyo/doc-openapi @leyyo/doc @leyyo/server @leyyo/core
+```
+
+```ts
+import { OpenApiProvider } from '@leyyo/doc-openapi';
+
+OpenApiProvider.create()
+  .openapi({
+    servers: [{ url: 'https://api.example.com' }],
+    securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
+    security: [{ bearer: [] }],
+  })
+  .doc({ path: '/openapi.json' })
+  .attach();
+```
+
+- Paths are below the context path of the HTTP server: `/orders-api/orders/{orderId}`.
+- Fields of the input are parameters (`path`, `query`, `header`) or the body, as the server reads
+  them; an `@Upload` field makes the body a `multipart/form-data` form.
+- The answer's status follows the server: `@Status`, otherwise 201 for `POST`, 204 without
+  `@Output`, 200 for the rest. `HttpList<T>` is `{ items, pagination }`, the paging
+  info in the shared `leyyo.http.Pagination` schema (`limit`, `offset`, `total`, `more`); never
+  in headers.
+- `@Throws` errors are grouped by their status, with the error body (`leyyo.http.Error`); a route
+  with an input also answers 422.
+- With a `path`, `OpenApiHost` (added to the container next to `HttpServerHost`) serves the
+  document; it is built at the first request. `document()` builds it at any time.
+- `.openapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
+  `securitySchemes`, `security`, `tags`, `externalDocs`. `native` is `undefined`.

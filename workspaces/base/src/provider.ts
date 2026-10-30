@@ -1,0 +1,74 @@
+import { DeveloperError, provider, Provider, ProviderSetup, systemInfo } from '@leyyo/core';
+
+/** Leyyo options of every API document (`.doc(...)`). */
+export interface ApiDocOptions {
+  /**
+   * Where the document is served, below the context path: `/openapi.json`. Not served by
+   * default; `document()` still builds it.
+   */
+  readonly path?: string;
+  /** The name of the API; the application's package name by default. */
+  readonly title?: string;
+  /** The version of the API; the application's package version by default. */
+  readonly version?: string;
+  /** A longer text of the API; Markdown is allowed. */
+  readonly description?: string;
+}
+
+/** Options an API document setup collects, by setup method. */
+export interface ApiDocSetupOptions {
+  readonly doc?: ApiDocOptions;
+}
+
+/** The setup of an API document: `.doc(...)`, the format's own method, `.attach()`. */
+export class ApiDocSetup<
+  P extends ApiDocProvider,
+  O extends ApiDocSetupOptions = ApiDocSetupOptions,
+> extends ProviderSetup<P, O> {
+  /** The options every API document takes. */
+  doc(options: ApiDocOptions): this {
+    return this.set('doc', options);
+  }
+}
+
+const PATH = /^(\/[A-Za-z0-9._~-]+)+$/;
+
+/**
+ * Describes the API of the application in a format of its own (OpenAPI for HTTP, later AsyncAPI
+ * for events): it builds the document from the contracts, the DTOs and the doc decorators, and
+ * may serve it. The area holds several, one per format, named after it by default.
+ */
+export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
+  readonly area = 'api-doc';
+  /** Where the document is served; `undefined`: not served. */
+  readonly path: string | undefined;
+  readonly title: string;
+  readonly version: string;
+  readonly description: string | undefined;
+  /** The media type of the document, e.g. `application/json`. */
+  abstract readonly mediaType: string;
+
+  /**
+   * Takes the format, the name and the options every API document shares.
+   * @throws {DeveloperError} `leyyo.doc.invalid-path`.
+   */
+  protected constructor(tech: string, name: string | undefined, options: ApiDocOptions = {}) {
+    super(tech, name);
+    if (options.path !== undefined && !PATH.test(options.path)) {
+      throw new DeveloperError(
+        'leyyo.doc.invalid-path',
+        `The path of an API document is such as '/openapi.json', not '${options.path}'`,
+        { path: options.path },
+      );
+    }
+    this.path = options.path;
+    this.title = options.title ?? systemInfo.serviceName ?? 'api';
+    this.version = options.version ?? systemInfo.version ?? '0.0.0';
+    this.description = options.description;
+  }
+
+  /** Builds the document from what is defined now. */
+  abstract document(): Readonly<Record<string, unknown>>;
+}
+
+provider.defineArea<ApiDocProvider>({ area: 'api-doc', base: ApiDocProvider, multiple: true });

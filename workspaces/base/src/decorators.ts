@@ -1,0 +1,107 @@
+import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
+
+/** Category of the doc decorators: they describe, they never change what runs. */
+export const DOC_CATEGORY = 'doc';
+
+registry.defineCategory(DOC_CATEGORY);
+
+const summaryDef = builtin('leyyo.doc.Summary', () =>
+  registry.define<string>({
+    fqn: 'leyyo.doc.Summary',
+    targets: ['method'],
+    category: DOC_CATEGORY,
+  }),
+);
+
+const descriptionDef = builtin('leyyo.doc.Description', () =>
+  registry.define<string>({
+    fqn: 'leyyo.doc.Description',
+    targets: ['class', 'method', 'field', 'accessor'],
+    category: DOC_CATEGORY,
+  }),
+);
+
+const exampleDef = builtin('leyyo.doc.Example', () =>
+  registry.define<{ readonly value: unknown }>({
+    fqn: 'leyyo.doc.Example',
+    targets: ['field', 'accessor'],
+    repeat: 'multiple',
+    // With `override`, each @Example would hide the ones before it on the same field.
+    inherit: 'inherit',
+    category: DOC_CATEGORY,
+  }),
+);
+
+const deprecatedDef = builtin('leyyo.doc.Deprecated', () =>
+  registry.define<string | undefined>({
+    fqn: 'leyyo.doc.Deprecated',
+    targets: ['class', 'method', 'field', 'accessor'],
+    category: DOC_CATEGORY,
+  }),
+);
+
+const tagDef = builtin('leyyo.doc.Tag', () =>
+  registry.define<readonly string[]>({
+    fqn: 'leyyo.doc.Tag',
+    targets: ['class', 'method'],
+    category: DOC_CATEGORY,
+  }),
+);
+
+/** A one-line summary of an endpoint: `@Summary('Lists the orders of the caller')`. */
+export const Summary = summaryDef.factory((text: string) => summaryDef.decorate(text));
+
+/** A longer text of a class, an endpoint or a field; Markdown is allowed. */
+export const Description = descriptionDef.factory((text: string) => descriptionDef.decorate(text));
+
+/** An example value of a field; repeat it for several: `@Example('TR') @Example('DE')`. */
+export const Example = exampleDef.factory((value: unknown) => exampleDef.decorate({ value }));
+
+/** Marks a class, an endpoint or a field as deprecated, optionally with what to use instead. */
+export const Deprecated = deprecatedDef.factory((reason?: string) =>
+  deprecatedDef.decorate(reason),
+);
+
+/** Groups endpoints in the document: on a class for all its endpoints, on a method for one. */
+export const Tag = tagDef.factory((...names: string[]) => tagDef.decorate(names));
+
+/** What the doc decorators say about a class or one of its members. */
+export interface DocInfo {
+  readonly summary?: string;
+  readonly description?: string;
+  readonly examples: readonly unknown[];
+  /** `true`, or the reason given to `@Deprecated`. */
+  readonly deprecated?: string | true;
+  readonly tags: readonly string[];
+}
+
+function optionsOf<O>(
+  cls: AnyClass,
+  def: DecoratorDef<O>,
+  member: string | undefined,
+): readonly O[] {
+  return registry
+    .decoratorsOf(cls, { def })
+    .filter((e) => e.member === member)
+    .map((e) => e.options as O);
+}
+
+/**
+ * What the doc decorators say about a class (`member` left out) or one of its members; empty
+ * when they say nothing.
+ */
+export function docOf(cls: AnyClass, member?: string): DocInfo {
+  const [summary] = optionsOf(cls, summaryDef, member);
+  const [description] = optionsOf(cls, descriptionDef, member);
+  const deprecated = optionsOf(cls, deprecatedDef, member);
+  return {
+    ...(summary === undefined ? {} : { summary }),
+    ...(description === undefined ? {} : { description }),
+    // TC39 applies the decorators of one member bottom-up; examples keep their written order.
+    examples: optionsOf(cls, exampleDef, member)
+      .map((o) => o.value)
+      .reverse(),
+    ...(deprecated.length === 0 ? {} : { deprecated: deprecated[0] ?? true }),
+    tags: optionsOf(cls, tagDef, member).flat(),
+  };
+}

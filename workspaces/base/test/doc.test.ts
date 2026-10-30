@@ -1,0 +1,294 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  defineType,
+  defineValidator,
+  DeveloperError,
+  Dto,
+  Exclude,
+  Field,
+  Fqn,
+  generic,
+  Pii,
+  provider,
+  systemInfo,
+  type ProviderFactory,
+  type TypeDef,
+  type ValidatorSpec,
+} from '@leyyo/core';
+import {
+  ApiDocProvider,
+  ApiDocSetup,
+  Deprecated,
+  Description,
+  docOf,
+  Example,
+  JSON_SCHEMA_DIALECT,
+  SchemaBuilder,
+  schemaOf,
+  Summary,
+  Tag,
+  type ApiDocSetupOptions,
+  type JsonSchema,
+} from '@leyyo/doc';
+
+function thrown(fn: () => unknown): DeveloperError {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof DeveloperError) {
+      return e;
+    }
+    throw e;
+  }
+  throw new DeveloperError('test.nothing-thrown', 'Nothing was thrown');
+}
+
+// A type and a validator that describe themselves, as leyyo/core's own will.
+const ibanType: TypeDef & { readonly schema: () => JsonSchema } = {
+  name: 'com.test.doc.Iban',
+  apply: (value) => value,
+  schema: () => ({ type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' }),
+};
+defineType(ibanType);
+
+const maxLengthSpec: ValidatorSpec<number> & { readonly schema: (max: unknown) => JsonSchema } = {
+  fqn: 'com.test.doc.MaxLength',
+  message: 'At most {{max}} characters',
+  check: (value, max) => (typeof value === 'string' && value.length > max ? { max } : undefined),
+  schema: (max) => ({ maxLength: max }),
+};
+const MaxLength = defineValidator(maxLengthSpec);
+
+class AddressDto {
+  @Description('The city, as the post writes it')
+  @Example('Istanbul')
+  @Example('Ankara')
+  @Field('text')
+  city!: string;
+
+  @Field('text | undefined') zip?: string;
+}
+
+@Fqn('com.test.doc.Customer')
+@Description('Someone who orders')
+class CustomerDto {
+  @Field('text') @MaxLength(40) @Pii() name!: string;
+  @Field('com.test.doc.Iban | undefined') iban?: string;
+  @Field(AddressDto) address!: AddressDto;
+  @Field('text') @Exclude() password!: string;
+  @Deprecated('use address') @Field('text | undefined') city?: string;
+  @Field('com.test.doc.Customer | undefined') referrer?: CustomerDto;
+}
+
+@Dto({ params: ['T'] })
+class PageDto<T> {
+  @Field('T[]') items: T[] = [];
+  @Field('integer') total = 0;
+}
+
+class Tagged {
+  @Summary('Lists the orders')
+  @Description('Only the caller’s orders')
+  @Deprecated()
+  @Tag('orders', 'reports')
+  list(): void {
+    // A member to decorate.
+  }
+}
+
+describe('[1.1] doc decorators', () => {
+  it('[1.1.1] docOf reads what the decorators say about a member', () => {
+    expect(docOf(Tagged, 'list')).toEqual({
+      summary: 'Lists the orders',
+      description: 'Only the caller’s orders',
+      examples: [],
+      deprecated: true,
+      tags: ['orders', 'reports'],
+    });
+  });
+
+  it('[1.1.2] docOf of a class, of fields and of something without doc', () => {
+    expect(docOf(CustomerDto).description).toBe('Someone who orders');
+    expect(docOf(AddressDto, 'city').examples).toEqual(['Istanbul', 'Ankara']);
+    expect(docOf(CustomerDto, 'city').deprecated).toBe('use address');
+    expect(docOf(AddressDto, 'zip')).toEqual({ examples: [], tags: [] });
+  });
+});
+
+describe('[1.2] schema', () => {
+  it('[1.2.1] literals, arrays, tuples, unions and intersections', () => {
+    const b = new SchemaBuilder();
+    expect(b.of("'draft' | 'active'")).toEqual({ enum: ['draft', 'active'] });
+    expect(b.of('[com.test.doc.Iban, 1]')).toEqual({
+      type: 'array',
+      prefixItems: [{ type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' }, { const: 1 }],
+      minItems: 2,
+      maxItems: 2,
+    });
+    expect(b.of('com.test.doc.Iban[] | null')).toEqual({
+      anyOf: [
+        { type: 'array', items: { type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' } },
+        { const: null },
+      ],
+    });
+    expect(b.of('com.test.doc.Iban | undefined')).toEqual({
+      type: 'string',
+      pattern: '^[A-Z]{2}[0-9]{2}',
+    });
+    expect(b.of('com.test.doc.Iban & unknown')).toEqual({
+      allOf: [{ type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' }, {}],
+    });
+    expect(b.of('Unbound')).toEqual({});
+  });
+
+  it('[1.2.2] a DTO becomes a definition with its fields, limits, doc and personal data', () => {
+    const schema = schemaOf(CustomerDto);
+    expect(schema).toMatchObject({
+      $schema: JSON_SCHEMA_DIALECT,
+      $ref: '#/$defs/com.test.doc.Customer',
+    });
+    const defs = schema['$defs'] as Record<string, JsonSchema>;
+    expect(defs['com.test.doc.Customer']).toMatchObject({
+      type: 'object',
+      description: 'Someone who orders',
+      required: ['name', 'address', 'password'],
+      properties: {
+        name: { maxLength: 40, 'x-pii': true },
+        iban: { type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' },
+        password: { writeOnly: true },
+        city: { deprecated: true },
+        // A class that refers to itself is written once.
+        referrer: { $ref: '#/$defs/com.test.doc.Customer' },
+      },
+    });
+  });
+
+  it('[1.2.3] a nested class without an FQN is found by the name leyyo/core gave it', () => {
+    const defs = schemaOf(CustomerDto)['$defs'] as Record<string, JsonSchema>;
+    const [address] = Object.entries(defs).filter(([name]) => name.startsWith('AddressDto'));
+    expect(address?.[1]).toEqual({
+      type: 'object',
+      properties: {
+        city: {
+          description: 'The city, as the post writes it',
+          examples: ['Istanbul', 'Ankara'],
+        },
+        zip: {},
+      },
+      required: ['city'],
+    });
+  });
+
+  it('[1.2.4] a generic DTO gets one definition per set of arguments', () => {
+    const b = new SchemaBuilder({ refPrefix: '#/components/schemas/' });
+    const ref = b.of(generic(PageDto, AddressDto));
+    const [name] = Object.keys(b.defs).filter((n) => n.startsWith('PageDto'));
+    expect(name).toMatch(/^PageDto_\d+_AddressDto_\d+$/);
+    expect(ref).toEqual({ $ref: `#/components/schemas/${name ?? ''}` });
+    const page = b.defs[name ?? ''];
+    expect(page?.['properties']).toMatchObject({
+      items: { type: 'array', items: { $ref: expect.stringMatching(/AddressDto/) as unknown } },
+    });
+  });
+
+  it('[1.2.5] fields lists the fields of a class with whether they are required', () => {
+    const fields = new SchemaBuilder().fields(AddressDto);
+    expect(fields.map((f) => [f.name, f.isRequired])).toEqual([
+      ['city', true],
+      ['zip', false],
+    ]);
+  });
+  it('[1.2.6] a validator wins over the keywords of the field', () => {
+    class Stamped {
+      @Description('When it was made') @ServerSet() @Field('text') createdAt!: string;
+      @Field('com.test.doc.Iban') @MaxLength(4) iban!: string;
+    }
+    const fields = new SchemaBuilder().fields(Stamped);
+    expect(fields[0]?.schema).toMatchObject({ readOnly: true, description: 'Set by the server' });
+    expect(fields[1]?.schema).toMatchObject({ type: 'string', maxLength: 4 });
+  });
+
+  it('[1.2.7] read-only and write-only at once is a developer error', () => {
+    class Broken {
+      @ServerSet() @Exclude() @Field('text') token!: string;
+    }
+    expect(thrown(() => new SchemaBuilder().fields(Broken)).code).toBe(
+      'leyyo.doc.read-write-conflict',
+    );
+  });
+});
+
+// A validator that says a field is only sent, never read.
+const readOnlySpec: ValidatorSpec<undefined> & { readonly schema: () => JsonSchema } = {
+  fqn: 'com.test.doc.ServerSet',
+  message: 'Set by the server',
+  check: () => undefined,
+  schema: () => ({ readOnly: true, description: 'Set by the server' }),
+};
+const ServerSet = defineValidator(readOnlySpec);
+
+interface TestDocOptions extends ApiDocSetupOptions {
+  readonly test?: { readonly flag: boolean };
+}
+
+class TestDocSetup extends ApiDocSetup<TestDocProvider, TestDocOptions> {}
+
+class TestDocProvider extends ApiDocProvider<undefined> {
+  readonly native = undefined;
+  readonly mediaType = 'application/json';
+
+  static create(name?: string): TestDocSetup {
+    const factory: ProviderFactory<TestDocProvider, TestDocOptions> = (o, n) =>
+      new TestDocProvider(n, o);
+    return new TestDocSetup(name, factory);
+  }
+
+  protected constructor(name: string | undefined, options: Readonly<TestDocOptions>) {
+    super('test-doc', name, options.doc);
+  }
+
+  document(): Readonly<Record<string, unknown>> {
+    return { title: this.title };
+  }
+}
+
+describe('[1.3] api-doc area', () => {
+  afterEach(() => {
+    provider.$testClear('api-doc');
+    provider.$testForgetPending();
+  });
+
+  it('[1.3.1] a provider takes the options of .doc(...), the application by default', () => {
+    const doc = TestDocProvider.create()
+      .doc({ path: '/doc.json', title: 'Orders', version: '2.0.0', description: 'All orders' })
+      .attach();
+    expect([doc.area, doc.name, doc.path, doc.title, doc.version, doc.description]).toEqual([
+      'api-doc',
+      'test-doc',
+      '/doc.json',
+      'Orders',
+      '2.0.0',
+      'All orders',
+    ]);
+    const plain = TestDocProvider.create('plain').attach();
+    expect([plain.path, plain.title, plain.version]).toEqual([
+      undefined,
+      systemInfo.serviceName ?? 'api',
+      systemInfo.version ?? '0.0.0',
+    ]);
+    expect(provider.get(ApiDocProvider, 'plain')).toBe(plain);
+  });
+
+  it('[1.3.2] the area holds one provider per name; a path must look like one', () => {
+    TestDocProvider.create().attach();
+    expect(thrown(() => TestDocProvider.create().attach()).code).toBe(
+      'leyyo.core.provider.duplicate-name',
+    );
+    expect(
+      thrown(() => TestDocProvider.create('bad').doc({ path: 'doc.json' }).attach()).code,
+    ).toBe('leyyo.doc.invalid-path');
+    expect(thrown(() => TestDocProvider.create('twice').doc({}).doc({})).code).toBe(
+      'leyyo.core.provider.repeated-option',
+    );
+  });
+});
