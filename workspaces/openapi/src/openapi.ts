@@ -20,18 +20,15 @@ import {
   type JsonSchema,
 } from '@leyyo/doc';
 import {
-  Controller,
-  declaredSourcesOf,
   HttpList,
-  HttpServerProvider,
   joinPath,
   routesOf,
-  type ControllerOptions,
+  sourcesOf,
   type ErrorClass,
-  type HttpMethod,
   type HttpRoute,
   type HttpSource,
-} from '@leyyo/server';
+} from '@leyyo/common-http';
+import { Controller, HttpServerProvider, type ControllerOptions } from '@leyyo/server';
 
 /**
  * Options of `.openapi(...)`: parts of the OpenAPI document written as they are. Leyyo writes
@@ -72,9 +69,6 @@ export const OPENAPI_VERSION = '3.1.0';
 export const ERROR_SCHEMA = 'leyyo.http.Error';
 
 const REF_PREFIX = '#/components/schemas/';
-
-/** Methods whose input comes from the query by default; the others read the body. */
-const QUERY_METHODS: readonly HttpMethod[] = ['GET', 'DELETE'];
 
 /** The body of an error answer, as the server writes it. */
 const ERROR_BODY: JsonSchema = {
@@ -195,25 +189,18 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     };
   }
 
-  /** Every field of the input with its source, as the server reads it. */
+  /** Every field of the input with its source, as the server reads it (`sourcesOf`). */
   private _inputOf(
     route: HttpRoute,
     cls: AnyClass,
     builder: SchemaBuilder,
   ): readonly { readonly field: FieldSchema; readonly source: HttpSource; readonly key: string }[] {
-    const declared = declaredSourcesOf(cls);
-    const defaultSource: HttpSource = QUERY_METHODS.includes(route.method) ? 'query' : 'body';
+    const sources = new Map(sourcesOf(route, cls).map((s) => [s.field, s]));
     const args = route.input?.kind === 'ref' ? route.input.args : [];
-    return builder.fields(cls, args).map((field) => {
-      const source = declared.get(field.name);
-      if (source !== undefined) {
-        return { field, source: source.source, key: source.key };
-      }
-      return {
-        field,
-        source: route.params.includes(field.name) ? 'path' : defaultSource,
-        key: field.name,
-      };
+    // Both list the fields of the class; the builder adds their schemas.
+    return builder.fields(cls, args).flatMap((field) => {
+      const source = sources.get(field.name);
+      return source === undefined ? [] : [{ field, source: source.source, key: source.key }];
     });
   }
 

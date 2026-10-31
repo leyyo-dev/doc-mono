@@ -39,7 +39,7 @@ parameters, bodies, answers and errors, the DTOs as JSON Schema and what the doc
 `@leyyo/doc` add.
 
 ```bash
-npm install @leyyo/doc-openapi @leyyo/doc @leyyo/server @leyyo/core
+npm install @leyyo/doc-openapi @leyyo/doc @leyyo/common-http @leyyo/server @leyyo/core
 ```
 
 ```ts
@@ -59,7 +59,7 @@ OpenApiProvider.create()
 - Fields of the input are parameters (`path`, `query`, `header`) or the body, as the server reads
   them; an `@Upload` field makes the body a `multipart/form-data` form.
 - The answer's status follows the server: `@Status`, otherwise 201 for `POST`, 204 without
-  `@Output`, 200 for the rest. `HttpList<T>` is a DTO of leyyo/server like any other:
+  `@Output`, 200 for the rest. `HttpList<T>` is a DTO of `@leyyo/common-http` like any other:
   `{ items, pagination }`, with `limit`, `offset`, `total` and `more` in `pagination`; never
   in headers.
 - `@Throws` errors are grouped by their status, with the error body (`leyyo.http.Error`); a route

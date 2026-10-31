@@ -1,4 +1,5 @@
-// @leyyo/server first: it loads @leyyo/core and the HTTP contract; @leyyo/doc the api-doc area.
+// The HTTP contract first, it loads @leyyo/core; then the server and the api-doc area.
+import '@leyyo/common-http';
 import '@leyyo/server';
 import '@leyyo/doc';
 

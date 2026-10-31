@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-openapi",
-  "version": "4.1.14",
+  "version": "4.1.15",
   "description": "The OpenAPI 3.1 provider of the Leyyo api-doc area: builds the document of the HTTP routes and serves it",
   "keywords": [
     "leyyo",
@@ -61,13 +61,15 @@
     "x:prepublish": "node ../../commands/git-clean.cjs && npm test && npm run build"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.15",
+    "@leyyo/common-http": "^4.1.18",
+    "@leyyo/core": "^4.1.18",
     "@leyyo/doc": "*",
-    "@leyyo/server": "^4.1.11"
+    "@leyyo/server": "^4.1.13"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.15",
+    "@leyyo/common-http": "^4.1.18",
+    "@leyyo/core": "^4.1.18",
     "@leyyo/doc": "*",
-    "@leyyo/server": "^4.1.11"
+    "@leyyo/server": "^4.1.13"
   }
 }

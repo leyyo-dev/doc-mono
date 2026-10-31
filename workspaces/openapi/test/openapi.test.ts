@@ -17,15 +17,11 @@ import { Deprecated, Description, Summary, Tag } from '@leyyo/doc';
 import { ERROR_SCHEMA, OPENAPI_VERSION, OpenApiHost, OpenApiProvider } from '@leyyo/doc-openapi';
 import {
   contract,
-  Controller,
   Delete,
   Get,
   Header,
   HttpApi,
   HttpList,
-  httpServer,
-  HttpServerHost,
-  MemoryHttpProvider,
   PageQuery,
   Path,
   Post,
@@ -33,7 +29,8 @@ import {
   Throws,
   Upload,
   type HttpFile,
-} from '@leyyo/server';
+} from '@leyyo/common-http';
+import { Controller, httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 
 @ErrorDef({ fqn: 'com.test.openapi.OrderLockedError', status: 409, message: 'Order is locked' })
 class OrderLockedError extends BaseError {}
@@ -333,7 +330,7 @@ describe('[1.3] package', () => {
 
   it('[1.3.2] importing it again throws the duplicate error with its name', async () => {
     vi.resetModules();
-    for (const name of ['@leyyo/core', '@leyyo/server', '@leyyo/doc']) {
+    for (const name of ['@leyyo/core', '@leyyo/common-http', '@leyyo/server', '@leyyo/doc']) {
       packageGuard.$testReset(name);
     }
     const error = await import('@leyyo/doc-openapi').then(

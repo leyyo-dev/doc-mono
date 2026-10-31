@@ -8,8 +8,9 @@ lists them in build order. `commands/` holds shared scripts copied verbatim; nev
 
 ## Dependencies
 
-- `@leyyo/core` comes from the registry (leyyo/common-mono publishes it), `@leyyo/server` too
-  (leyyo/server-mono). They and `@leyyo/doc` are peer dependencies of every provider, and dev
+- `@leyyo/core` and `@leyyo/common-http` come from the registry (leyyo/common-mono publishes
+  them), `@leyyo/server` too (leyyo/server-mono). Routes, field sources and lists come from
+  `@leyyo/common-http`; only controllers and the server provider from `@leyyo/server`. They and `@leyyo/doc` are peer dependencies of every provider, and dev
   dependencies for its own tests; `@leyyo/doc` is linked from `workspaces/base` (`"*"`).
 - Inside this repository packages resolve to their source through the `@leyyo/doc-mono`
   condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.
