@@ -39,12 +39,15 @@ server (`@leyyo/server`) in leyyo/server-mono; all are installed from the regist
 
 ## Commands
 
-| Command                     | What it does                                              |
-| --------------------------- | --------------------------------------------------------- |
-| `npm run check`             | typecheck, lint, format check, knip and the tests         |
-| `npm run build`             | builds every workspace into its `dist/`                   |
-| `npm test`                  | runs the tests of every workspace                         |
-| `npm run test:dist`         | runs the tests against the built `dist/` output           |
-| `npm run fix`               | formats and fixes lint problems                           |
-| `npm run version:bump`      | raises the version of every workspace (the last number)   |
-| `npm run publish:verdaccio` | publishes every workspace that is not in the registry yet |
+| Command             | What it does                                      |
+| ------------------- | ------------------------------------------------- |
+| `npm run check`     | typecheck, lint, format check, knip and the tests |
+| `npm run build`     | builds every workspace into its `dist/`           |
+| `npm test`          | runs the tests of every workspace                 |
+| `npm run test:dist` | runs the tests against the built `dist/` output   |
+| `npm run fix`       | formats and fixes lint problems                   |
+
+Versions, commits, publishing and the README banners come from the global leyyo CLI
+(`npm i -g @leyyo/cli-runner`): `leyyo bump` raises the version of every workspace,
+`leyyo commit "<message>"` commits, `leyyo publish` publishes every workspace that is not in the
+registry yet, `leyyo banner` writes the banners. The pre-commit hook runs `leyyo guard`.
