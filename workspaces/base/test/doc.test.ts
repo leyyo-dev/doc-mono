@@ -5,10 +5,12 @@ import {
   defineValidator,
   DeveloperError,
   Dto,
+  Email,
   Exclude,
   Field,
   Fqn,
   generic,
+  Host,
   packageGuard,
   Pii,
   Port,
@@ -16,6 +18,7 @@ import {
   Secret,
   type ProviderFactory,
   systemInfo,
+  Url,
   type TypeDef,
   type ValidatorSpec,
 } from '@leyyo/core';
@@ -331,6 +334,26 @@ describe('[1.2] schema', () => {
     const output = new SchemaBuilder({ direction: 'output' }).fields(Query);
     expect(output[0]?.schema).not.toHaveProperty('default');
     expect(output[0]?.isRequired).toBe(true);
+  });
+
+  it('[1.2.12] urls, emails and hosts of leyyo/core keep what their validators check', () => {
+    class Contact {
+      @Field('string') @Url() site!: string;
+      @Field('string') @Url({ protocols: ['https', 'git+ssh'] }) repo!: string;
+      @Field('string') @Email() email!: string;
+      @Field('string') @Host() host!: string;
+    }
+    const [site, repo, email, host] = new SchemaBuilder().fields(Contact);
+    expect(site?.schema).toEqual({ type: 'string', format: 'uri' });
+    expect(repo?.schema).toEqual({ type: 'string', format: 'uri', pattern: '^(https|git\\+ssh):' });
+    expect(email?.schema).toEqual({ type: 'string', format: 'email' });
+    expect(host?.schema).toEqual({
+      type: 'string',
+      anyOf: [{ format: 'hostname' }, { format: 'ipv4' }, { format: 'ipv6' }],
+    });
+    const pattern = new RegExp(String(repo?.schema['pattern']), 'u');
+    expect(['https://a.example', 'git+ssh://host/repo'].every((v) => pattern.test(v))).toBe(true);
+    expect(pattern.test('http://a.example')).toBe(false);
   });
 });
 

@@ -16,7 +16,8 @@ leyyo/rule-mono give theirs since 4.1.14 (the mapping is in `mfu-mapping.md`).
   default makes them differ.
 - Later phase, when GraphQL comes: the same named properties under `graphql`, for the GraphQL
   schema (SDL). Same merge.
-- Then: tests for the built-in validators (`Url`, `Email`, `Host`).
+- Done: `Url` (`format: uri`, its protocols as a `pattern`), `Email` (`format: email`) and `Host`
+  (`anyOf` of `hostname`, `ipv4`, `ipv6`) from leyyo/core, checked in the schema tests.
 
 ## Keys of records and maps
 
