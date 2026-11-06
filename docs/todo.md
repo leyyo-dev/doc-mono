@@ -14,8 +14,9 @@ leyyo/rule-mono give theirs since 4.1.14 (the mapping is in `mfu-mapping.md`).
   `direction`, but the OpenAPI document uses one builder (`input`) for requests and answers;
   answers need their own definitions (`OrderDto` and `OrderDto.Response`) when a pipe or a
   default makes them differ.
-- Later phase, when GraphQL comes: the same named properties under `graphql`, for the GraphQL
-  schema (SDL). Same merge.
+- GraphQL: no `graphql` named properties. leyyo/graphql-mono reads each field's schema from
+  `SchemaBuilder` (by side) and shows it in the SDL (decided 2026-11-06, its `docs/design.md`,
+  "Rules and documents").
 - Done: `Url` (`format: uri`, its protocols as a `pattern`), `Email` (`format: email`) and `Host`
   (`anyOf` of `hostname`, `ipv4`, `ipv6`) from leyyo/core, checked in the schema tests.
 
