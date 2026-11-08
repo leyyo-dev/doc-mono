@@ -123,7 +123,9 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     const paths: Record<string, Record<string, unknown>> = {};
     for (const cls of controllers ?? registry.classesBy(registry.get(Controller))) {
       const [host] = registry.decoratorsOf(cls, { def: registry.get(Controller) });
-      const basePath = (host?.options as ControllerOptions | undefined)?.path ?? '';
+      const given = (host?.options as ControllerOptions | undefined)?.path ?? '';
+      const read = typeof given === 'function' ? given() : given;
+      const basePath = read === '' || read.startsWith('/') ? read : `/${read}`;
       for (const route of routesOf(cls, basePath)) {
         const path = joinPath(contextPath, route.path).replaceAll(/:([^/]+)/g, '{$1}');
         paths[path] = {
