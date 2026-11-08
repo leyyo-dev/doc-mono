@@ -39,3 +39,17 @@ standard TC39 decorators, `@leyyo/core` imported first.
 `npm run check` must pass. Every commit raises the version, the same in every workspace:
 `leyyo commit "<message>"` raises the build number when needed, or `leyyo bump` by hand. The pre-commit hook refuses a commit whose version is not greater than the
 one in `HEAD`.
+
+## Notes from the todo (2026-11-09)
+
+- Merging the `json-schema` parts of the rules: a keyword a rule gives wins over the field's own;
+  the same keyword from two rules goes into `allOf`; a validator without keywords goes into
+  `x-leyyo-rules`. `readOnly` and `writeOnly` together are the developer error
+  `leyyo.doc.read-write-conflict`. The mapping of leyyo/rule-mono's rules is in
+  `docs/mfu-mapping.md`.
+- GraphQL: no `graphql` named properties. leyyo/graphql-mono reads each field's schema from
+  `SchemaBuilder` (by side) and shows it in the SDL (decided 2026-11-06, its `docs/design.md`,
+  "Rules and documents").
+- List answers are `{ items, pagination }` (the global `pag` rule); `HttpList` and
+  `HttpPagination` are DTOs the document describes like any other. Their schemas are
+  `leyyo.http.HttpList_<item>` and `leyyo.http.HttpPagination` (FQNs since leyyo/server 4.1.11).
