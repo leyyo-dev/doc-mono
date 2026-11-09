@@ -317,7 +317,11 @@ export class OpenApiHost {
       throw setupError(
         'leyyo.doc.no-server',
         'An API document has a path but there is no HTTP server; attach one, or leave the path out',
-        { docs: docs.map((d) => d.label) },
+        {
+          docs: docs.map((d) => d.label),
+          hint: 'A document with a path is served as a GET route of the HTTP server; without a server it cannot be served.',
+          fix: "Attach an HTTP server at startup (e.g. NodeHttpProvider.create().http({ port: 8040 }).attach() of @leyyo/server-node), or leave the path out: .doc({ title: 'orders' }).",
+        },
       );
     }
     for (const doc of docs) {

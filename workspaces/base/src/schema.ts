@@ -301,7 +301,12 @@ export class SchemaBuilder {
       throw new DeveloperError(
         'leyyo.doc.read-write-conflict',
         `${cls.name}.${spec.name} is both read-only and write-only (a validator against @Exclude or @Secret)`,
-        { owner: cls.name, field: spec.name },
+        {
+          owner: cls.name,
+          field: spec.name,
+          hint: '@Exclude and @Secret make a field write-only (read from the input, never sent out); a validator whose schema says readOnly says the opposite.',
+          fix: `Decide which way ${cls.name}.${spec.name} goes: drop @Exclude / @Secret when it is only sent out, or drop the read-only validator when it is only read from the input.`,
+        },
       );
     }
     return schema;

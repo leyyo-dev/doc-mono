@@ -58,7 +58,11 @@ export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
       throw new DeveloperError(
         'leyyo.doc.invalid-path',
         `The path of an API document is such as '/openapi.json', not '${options.path}'`,
-        { path: options.path },
+        {
+          path: options.path,
+          hint: 'The document is served at this path below the context path of the HTTP server; it is one or more URL segments that start with /.',
+          fix: "Give a path such as .doc({ path: '/openapi.json' }), or leave path out to build the document without serving it.",
+        },
       );
     }
     this.path = options.path;
