@@ -271,7 +271,7 @@ describe('[1.1] document', () => {
       },
     });
     expect(doc['components']?.['schemas']?.[ERROR_SCHEMA]).toMatchObject({
-      required: ['name', 'message', 'params'],
+      required: ['name', 'message', 'params', 'time'],
     });
     expect(doc['components']?.['schemas']?.['com.test.openapi.Order']).toMatchObject({
       properties: { title: { description: 'What the order is about' } },

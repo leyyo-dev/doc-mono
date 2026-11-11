@@ -70,17 +70,42 @@ export const ERROR_SCHEMA = 'leyyo.http.Error';
 
 const REF_PREFIX = '#/components/schemas/';
 
-/** The body of an error answer, as the server writes it. */
+/** The fields of one error of an answer: its name, message and params (`ErrorItem`). */
+const ERROR_ITEM_FIELDS: Record<string, JsonSchema> = {
+  name: {
+    type: 'string',
+    description: 'The FQN of the error, or its class name without one; tells errors apart.',
+  },
+  message: { type: 'string', description: "In the caller's language." },
+  params: { type: 'object' },
+};
+
+/** One error of an answer (`ErrorItem` of `@leyyo/core`). */
+const ERROR_ITEM: JsonSchema = {
+  type: 'object',
+  properties: ERROR_ITEM_FIELDS,
+  required: ['name', 'message', 'params'],
+};
+
+/** The body of an error answer, as the server writes it (`ErrorResponse` of `@leyyo/core`). */
 const ERROR_BODY: JsonSchema = {
   type: 'object',
   properties: {
-    name: { type: 'string', description: 'The class of the error; tells errors apart.' },
-    message: { type: 'string' },
-    params: { type: 'object' },
-    items: { type: 'array', items: { $ref: `${REF_PREFIX}${ERROR_SCHEMA}` } },
-    correlationId: { type: 'string' },
+    ...ERROR_ITEM_FIELDS,
+    items: {
+      type: 'array',
+      description: 'The errors of a multiple error, one level.',
+      items: ERROR_ITEM,
+    },
+    time: { type: 'integer', description: 'When the answer was made, UTC epoch milliseconds.' },
+    correlation: { type: 'string', description: 'The correlation id of the call.' },
+    services: {
+      type: 'array',
+      description: 'The services the error went through: the first threw it, the last answered.',
+      items: { type: 'string' },
+    },
   },
-  required: ['name', 'message', 'params'],
+  required: ['name', 'message', 'params', 'time'],
 };
 
 /** An error answer of one status: the errors that give it. */
