@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-swagger-ui",
-  "version": "4.1.33",
+  "version": "4.1.34",
   "description": "Swagger UI for the OpenAPI documents of the Leyyo api-doc area: the page and its files, served next to the documents",
   "keywords": [
     "leyyo",
