@@ -84,6 +84,15 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   builder apart from those of another one of the same document.
 - `@Pii` and `@Secret` add `x-pii`; `@Exclude` and `@Secret` make a field `writeOnly`.
 
+## Hub
+
+`apiDocHub.join()` registers the `api-doc` area on the hub of `@leyyo/core`: at start every API
+document of the service (OpenAPI, AsyncAPI) goes upstream as `api-doc.declared`
+(`{ service, documents: [{ name, tech, mediaType, path, document }] }`), so the central
+application shows the routes and the events of every service in one place, and who writes and
+who reads a topic across them. Nothing goes up without a document; a large document needs a hub
+transport that takes its size.
+
 ## Providers
 
 A provider extends `ApiDocProvider` and its setup `ApiDocSetup` (`.doc({ path, title, version,

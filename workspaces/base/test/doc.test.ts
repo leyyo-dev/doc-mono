@@ -11,6 +11,7 @@ import {
   Fqn,
   generic,
   Host,
+  hub,
   packageGuard,
   Pii,
   Port,
@@ -24,6 +25,7 @@ import {
 } from '@leyyo/core';
 import {
   ApiDocProvider,
+  apiDocHub,
   ApiDocSetup,
   Deprecated,
   Description,
@@ -465,6 +467,43 @@ describe('[1.3] api-doc area', () => {
     expect(thrown(() => TestDocProvider.create('twice').doc({}).doc({})).code).toBe(
       'leyyo.core.provider.repeated-option',
     );
+  });
+});
+
+describe('[1.5] hub', () => {
+  it('[1.5.1] declares every API document of the service upstream, nothing without one', () => {
+    const area = apiDocHub.area();
+    expect(area.name).toBe('api-doc');
+    expect(area.declare?.()).toBeUndefined();
+    TestDocProvider.create('hub-doc').doc({ path: '/infra/test.json', title: 'Orders' }).attach();
+    try {
+      expect(area.declare?.()).toMatchObject({
+        documents: [
+          {
+            name: 'hub-doc',
+            tech: 'test-doc',
+            mediaType: 'application/json',
+            path: '/infra/test.json',
+            document: { title: 'Orders' },
+          },
+        ],
+      });
+    } finally {
+      provider.$testClear('api-doc');
+      provider.$testForgetPending();
+    }
+  });
+
+  it('[1.5.2] joins the hub once', () => {
+    const area = vi.spyOn(hub, 'area').mockImplementation(() => undefined);
+    try {
+      apiDocHub.join();
+      apiDocHub.join();
+      expect(area).toHaveBeenCalledTimes(1);
+    } finally {
+      area.mockRestore();
+      apiDocHub.$testReset();
+    }
   });
 });
 

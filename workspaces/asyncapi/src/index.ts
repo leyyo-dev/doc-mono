@@ -13,6 +13,7 @@ export {
   AsyncApiHost,
   AsyncApiProvider,
   AsyncApiSetup,
+  type AsyncApiArea,
   type AsyncApiOptions,
   type AsyncApiSetupOptions,
 } from './asyncapi.ts';

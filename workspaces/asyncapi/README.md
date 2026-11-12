@@ -34,9 +34,10 @@
 
 # @leyyo/doc-asyncapi
 
-The AsyncAPI 3.0 document of the Leyyo event contracts: the producers and listeners of
-leyyo/broker-mono, their topics, messages and payloads, the DTOs as JSON Schema and what the doc
-decorators of `@leyyo/doc` add.
+The AsyncAPI 3.0 document of the Leyyo event contracts: the senders and readers of the messaging
+areas (leyyo/broker-mono, queue-mono, pubsub-mono, mqtt-mono) and the message types of the
+WebSocket server (leyyo/websocket-mono), their payloads as JSON Schema and what the doc decorators
+of `@leyyo/doc` add.
 
 ```bash
 npm install @leyyo/doc-asyncapi @leyyo/doc @leyyo/common-http @leyyo/server @leyyo/core
@@ -46,27 +47,50 @@ npm install @leyyo/doc-asyncapi @leyyo/doc @leyyo/common-http @leyyo/server @ley
 import { AsyncApiProvider } from '@leyyo/doc-asyncapi';
 
 AsyncApiProvider.create()
-  .asyncapi({ servers: { kafka: { host: 'kafka:9092', protocol: 'kafka' } } })
+  .asyncapi({
+    servers: { kafka: { host: 'kafka:9092', protocol: 'kafka' } },
+    protocols: { broker: 'kafka', mqtt: 'mqtt' },
+  })
   .attach(); // served at /infra/asyncapi.json; add AsyncApiHost to the container
 ```
 
-- A channel per topic. Every `@Publish` method of a `@Producer` is a `send` operation
-  (`OrderProducer.created`), every topic an `@OnEvent` method of a `@Listener` handles a `receive`
-  operation, its consumer group in `x-leyyo-group` (`<service>.<purpose>`, `.<instance>` for a
-  broadcast group).
-- A message per topic and `dataVersion` (`orders.order-created`, `orders.order-created.v2`, with
-  `x-leyyo-data-version`): the `@Input` DTO as its payload, the headers the broker writes
-  (`correlation-id`, `data-version`, `content-type`). A listener reads every version and is
+| Area   | Sends (`send`)                     | Reads (`receive`)              | Channel                             |
+| ------ | ---------------------------------- | ------------------------------ | ----------------------------------- |
+| broker | `@Producer` / `@Publish`           | `@Listener` / `@OnEvent`       | the topic: `orders.order-created`   |
+| queue  | `@Dispatcher` / `@Enqueue`         | `@Worker` / `@OnJob`           | `queue.emails.send-welcome`         |
+| pubsub | `@Publisher` / `@Emit`             | `@Subscriber` / `@OnChannel`   | `pubsub.prices.price-changed`       |
+| mqtt   | `@MqttPublisher` / `@PublishTopic` | `@MqttSubscriber` / `@OnTopic` | `mqtt.devices__deviceId__commands`  |
+| ws     | (not declared)                     | `@WsController` / `@OnMessage` | `ws`, the path of the `ws` provider |
+
+- A channel per target, its address the target as written (`devices/{deviceId}/commands`, with
+  `{deviceId}` in `parameters`; `devices/+/telemetry` as a filter). A sending method is a `send`
+  operation (`OrderProducer.created`), every target a reading method handles a `receive`
+  operation; its group in `x-leyyo-group` where it has one (a broker listener's
+  `<service>.<purpose>`, `.<instance>` for a broadcast group; an MQTT shared subscription). The
+  workers of a queue and the subscribers of a channel have none.
+- A message per target and `dataVersion` (`orders.order-created`, `orders.order-created.v2`, with
+  `x-leyyo-data-version`): the `@Input` DTO as its payload, the headers the areas write
+  (`correlation-id`, `data-version`, `content-type`). A reader takes every version and is
   described by the first.
-- Dead letter topics (`<topic>.dlq`) and Leyyo's own (`leyyo.*`) are left out.
-- The decorators are read from the registry by their FQNs, so leyyo/broker-mono is not a
-  dependency; a topic given by its policy is written by its name.
+- The WebSocket server is one channel, `ws`, at the path of its provider below the context path
+  (`/orders-api/ws`, `x-leyyo-library` `ws` or `socket.io`). Every `@OnMessage` type is a `receive`
+  operation with its `@Input` DTO and, with `@Output`, a `reply`; `x-leyyo-message-type` names the
+  type. Socket.IO is written the same way, its events being the message types. Rooms are joined in
+  code and the messages a server sends out (`toRoom`) are not declared, so neither is in the
+  document.
+- `protocols` turns on the bindings of an area, since the document cannot tell the driver of a
+  connection: `kafka` writes the `groupId` of a reader, `mqtt` the `qos` and `retain` of a topic;
+  the `ws` channel gets the `ws` binding when its provider is `ws`.
+- Dead letter targets (`<target>.dlq`) and Leyyo's own (`leyyo.*`) are left out.
+- The decorators are read from the registry by their FQNs, so none of those packages is a
+  dependency; a target given by its policy is written by its name.
 - `AsyncApiHost` (in the container next to `HttpServerHost`) serves the document at
   `/infra/asyncapi.json` below the context path (`ASYNCAPI_DEFAULT_PATH`), next to the probes, so
   the rule in front of a service that closes `/infra` closes it too; it runs no checks of the
   application. `.doc({ path })` serves it elsewhere, `.doc({ path: false })` only builds it;
   `document()` builds it at any time. `@leyyo/doc-asyncapi-ui` shows it in a page at
-  `/infra/asyncapi`.
-- `.asyncapi(...)` takes the parts Leyyo does not write: more of `info`, `servers` (with the
-  protocol of the broker), `defaultContentType` (`application/json`). `native` is `undefined`.
+  `/infra/asyncapi`, and `apiDocHub` of `@leyyo/doc` sends it upstream.
+- `.asyncapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
+  `defaultContentType` (`application/json`), `protocols`. `native` is `undefined`.
+- gRPC is not part of it: its document comes from the `.proto` files (leyyo/grpc-mono).
 - The tests check the document with the AsyncAPI parser (`@asyncapi/parser`).

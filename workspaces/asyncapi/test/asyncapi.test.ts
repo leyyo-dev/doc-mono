@@ -7,12 +7,17 @@ import {
   Fqn,
   Input,
   Lifecycle,
+  Output,
   packageGuard,
   provider,
   Registry,
 } from '@leyyo/core';
 import { Description, Summary } from '@leyyo/doc';
 import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
+import { Dispatcher, Enqueue, enqueued, OnJob, Worker } from '@leyyo/queue';
+import { Emit, emitted, OnChannel, Publisher, Subscriber } from '@leyyo/pubsub';
+import { MqttPublisher, MqttSubscriber, OnTopic, PublishTopic, publishedTopic } from '@leyyo/mqtt';
+import { OnMessage, WsController } from '@leyyo/websocket';
 import {
   ASYNCAPI_DEFAULT_PATH,
   ASYNCAPI_VERSION,
@@ -73,6 +78,87 @@ class CacheListener {
     return Promise.resolve();
   }
 }
+
+@Fqn('com.test.asyncapi.Welcome')
+class WelcomeDto {
+  @Field('text') email!: string;
+}
+
+@Dispatcher()
+class MailDispatcher {
+  @Enqueue('emails.send-welcome')
+  @Input(WelcomeDto)
+  sendWelcome(data: WelcomeDto): Promise<string> {
+    return enqueued(data);
+  }
+}
+
+@Worker()
+class MailWorker {
+  @OnJob('emails.send-welcome')
+  @Input(WelcomeDto)
+  send(data: WelcomeDto): Promise<void> {
+    received.push(data as unknown as OrderCreatedDto);
+    return Promise.resolve();
+  }
+}
+
+@Publisher()
+class PricePublisher {
+  @Emit('prices.price-changed')
+  changed(data: { sku: string }): Promise<void> {
+    return emitted(data);
+  }
+}
+
+@Subscriber()
+class PriceSubscriber {
+  @OnChannel('prices.price-changed')
+  changed(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+@MqttPublisher()
+class CommandPublisher {
+  @PublishTopic('devices/{deviceId}/commands', { qos: 1, retain: true })
+  command(data: { action: string }): Promise<void> {
+    return publishedTopic(data);
+  }
+}
+
+@MqttSubscriber()
+class TelemetrySubscriber {
+  @OnTopic('devices/+/telemetry', { qos: 1, group: 'telemetry' })
+  telemetry(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+@Fqn('com.test.asyncapi.CreateOrder')
+class CreateOrderDto {
+  @Field('text') title!: string;
+}
+
+@WsController()
+class OrderSocket {
+  @OnMessage('orders.create')
+  @Input(CreateOrderDto)
+  @Output(OrderCreatedDto)
+  create(input: CreateOrderDto): Promise<OrderCreatedDto> {
+    return Promise.resolve({ orderId: input.title, total: 0 });
+  }
+}
+
+const others = [
+  MailDispatcher,
+  MailWorker,
+  PricePublisher,
+  PriceSubscriber,
+  CommandPublisher,
+  TelemetrySubscriber,
+  OrderSocket,
+];
 
 type Doc = Record<string, Record<string, Record<string, unknown>>>;
 
@@ -153,6 +239,82 @@ describe('[1.1] document', () => {
     expect(Object.keys(doc['operations'] ?? {})).toEqual(
       expect.arrayContaining(['OrderProducer.created', 'CacheListener.clear']),
     );
+  });
+});
+
+describe('[1.4] other areas', () => {
+  const doc = (): Doc =>
+    AsyncApiProvider.create()
+      .asyncapi({ protocols: { broker: 'kafka', mqtt: 'mqtt' } })
+      .attach()
+      .document([...classes, ...others]) as Doc;
+
+  it('[1.4.1] queues, pub/sub channels and MQTT topics are channels of their area', () => {
+    const d = doc();
+    expect(Object.keys(d['channels'] ?? {}).sort()).toEqual([
+      'mqtt.devices___telemetry',
+      'mqtt.devices__deviceId__commands',
+      'orders.order-cancelled',
+      'orders.order-created',
+      'pubsub.prices.price-changed',
+      'queue.emails.send-welcome',
+      'ws',
+    ]);
+    expect(d['channels']?.['mqtt.devices__deviceId__commands']).toMatchObject({
+      address: 'devices/{deviceId}/commands',
+      parameters: { deviceId: {} },
+    });
+    expect(d['operations']?.['MailDispatcher.sendWelcome']).toMatchObject({
+      action: 'send',
+      channel: { $ref: '#/channels/queue.emails.send-welcome' },
+    });
+    expect(d['operations']?.['MailWorker.send']).toMatchObject({ action: 'receive' });
+    expect(d['operations']?.['MailWorker.send']).not.toHaveProperty('x-leyyo-group');
+    expect(d['operations']?.['PriceSubscriber.changed']).toMatchObject({ action: 'receive' });
+    expect(d['components']?.['messages']?.['queue.emails.send-welcome']).toMatchObject({
+      payload: { $ref: '#/components/schemas/com.test.asyncapi.Welcome' },
+    });
+  });
+
+  it('[1.4.2] bindings follow the protocols: Kafka groups, MQTT qos and retain, ws', () => {
+    const d = doc();
+    expect(d['operations']?.['OrderBillingListener.created']).toMatchObject({
+      bindings: { kafka: { groupId: { enum: [expect.stringMatching(/\.order-billing$/)] } } },
+    });
+    expect(d['operations']?.['CommandPublisher.command']).toMatchObject({
+      bindings: { mqtt: { qos: 1, retain: true } },
+    });
+    expect(d['operations']?.['TelemetrySubscriber.telemetry']).toMatchObject({
+      'x-leyyo-group': 'telemetry',
+      bindings: { mqtt: { qos: 1 } },
+    });
+    // Without protocols nothing is bound.
+    const plain = AsyncApiProvider.create('plain')
+      .attach()
+      .document([...classes, ...others]) as Doc;
+    expect(plain['operations']?.['OrderBillingListener.created']).not.toHaveProperty('bindings');
+  });
+
+  it('[1.4.3] the WebSocket server is a channel; a message type is a receive with its reply', () => {
+    const d = doc();
+    expect(d['channels']?.['ws']).toMatchObject({ address: '/ws' });
+    expect(d['operations']?.['OrderSocket.create']).toMatchObject({
+      action: 'receive',
+      channel: { $ref: '#/channels/ws' },
+      messages: [{ $ref: '#/channels/ws/messages/ws.orders.create' }],
+      reply: { messages: [{ $ref: '#/channels/ws/messages/ws.orders.create.reply' }] },
+      'x-leyyo-message-type': 'orders.create',
+    });
+    expect(d['components']?.['messages']?.['ws.orders.create.reply']).toMatchObject({
+      payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreated' },
+    });
+    expect(d['components']?.['messages']?.['ws.orders.create']).not.toHaveProperty('headers');
+  });
+
+  it('[1.4.4] the document of every area is valid AsyncAPI 3.0', async () => {
+    const { diagnostics } = await new Parser().parse(JSON.stringify(doc()));
+    const isError = (x: { readonly severity: number }): boolean => x.severity === 0;
+    expect(diagnostics.filter(isError)).toEqual([]);
   });
 });
 

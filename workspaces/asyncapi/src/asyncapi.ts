@@ -23,6 +23,9 @@ import {
 import { joinPath } from '@leyyo/common-http';
 import { HttpServerProvider } from '@leyyo/server';
 
+/** The messaging areas the document reads, and the WebSocket server. */
+export type AsyncApiArea = 'broker' | 'queue' | 'pubsub' | 'mqtt' | 'ws';
+
 /**
  * Options of `.asyncapi(...)`: parts of the AsyncAPI document written as they are. Leyyo writes
  * `asyncapi`, `info.title`, `info.version`, `info.description`, `channels`, `operations` and
@@ -38,6 +41,14 @@ export interface AsyncApiOptions {
   readonly servers?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   /** The content type of the payloads; `application/json` by default. */
   readonly defaultContentType?: string;
+  /**
+   * The protocol of each area, for the bindings of its operations: `{ broker: 'kafka', mqtt:
+   * 'mqtt' }`. The document cannot tell the driver of a connection; without a protocol an area is
+   * written without bindings (its group stays in `x-leyyo-group`). Kafka gets the `groupId` of a
+   * reader, MQTT the `qos` and `retain` of a topic; the WebSocket channel gets the `ws` binding
+   * when its provider is `ws`.
+   */
+  readonly protocols?: Readonly<Partial<Record<Exclude<AsyncApiArea, 'ws'>, string>>>;
 }
 
 /** Options an AsyncAPI document setup collects. */
@@ -61,15 +72,10 @@ export const ASYNCAPI_DEFAULT_PATH = '/infra/asyncapi.json';
 
 const SCHEMAS = '#/components/schemas/';
 
-/** The decorators of leyyo/broker-mono, read by their FQNs: the package is not a dependency. */
-const BROKER = {
-  listener: 'leyyo.broker.Listener',
-  onEvent: 'leyyo.broker.OnEvent',
-  producer: 'leyyo.broker.Producer',
-  publish: 'leyyo.broker.Publish',
-};
+/** The versions of the bindings the document writes. */
+const BINDING_VERSIONS = { kafka: '0.5.0', mqtt: '0.2.0', ws: '0.1.0' } as const;
 
-/** The headers the broker writes on every message (`RESERVED_HEADERS` of `@leyyo/broker`). */
+/** The headers the messaging areas write on every message. */
 const HEADERS: JsonSchema = {
   type: 'object',
   properties: {
@@ -79,37 +85,183 @@ const HEADERS: JsonSchema = {
   },
 };
 
-/** One message a topic carries: its payload type and the version of its shape. */
-interface MessageSpec {
-  readonly topic: string;
-  readonly dataVersion: number;
-  readonly type: TypeInput | undefined;
+/** What a sending endpoint names: its target and the version of its payload. */
+interface SendSpec {
+  readonly target: MessagingTarget;
+  readonly dataVersion: number | undefined;
+  readonly qos?: number | undefined;
+  readonly retain?: boolean;
 }
 
-/** What `@Listener` takes, as far as the document needs it. */
-interface ListenerOptions {
-  readonly purpose?: string;
-  readonly isBroadcast?: boolean;
-}
-
-/** Whether a topic belongs in the document: not a dead letter topic, not one of Leyyo's own. */
-function isShown(topic: string): boolean {
-  return !topic.endsWith('.dlq') && !topic.startsWith('leyyo.');
-}
-
-/** The name of a message: the topic, with its version past the first (`orders.order-created.v2`). */
-function messageName(topic: string, dataVersion: number): string {
-  return dataVersion === 1 ? topic : `${topic}.v${String(dataVersion)}`;
+/** What a reading endpoint names: its targets, and the group of its consumer when it has one. */
+interface ReceiveSpec {
+  readonly targets: readonly MessagingTarget[];
+  readonly qos?: number | undefined;
+  readonly group?: string;
 }
 
 /**
- * The AsyncAPI 3.0 document of the event contracts: a channel per topic, a `send` operation for
- * every `@Publish` method of a `@Producer`, a `receive` operation for every topic an `@OnEvent`
- * method of a `@Listener` handles (its consumer group `<service>.<purpose>` in `x-leyyo-group`),
- * and a message per topic and `dataVersion`, the `@Input` DTO as its payload. Dead letter topics
- * (`<topic>.dlq`) and Leyyo's own (`leyyo.*`) are left out. The decorators are read by their
- * FQNs, so leyyo/broker-mono is not a dependency. `AsyncApiProvider.create().attach()` is served
- * by `AsyncApiHost` at `/infra/asyncapi.json` (`ASYNCAPI_DEFAULT_PATH`); `native` is `undefined`.
+ * A messaging area as the document reads it: the FQNs of its decorators (read from the registry,
+ * so the packages are no dependencies) and how their options name the targets.
+ */
+interface AreaSpec {
+  readonly area: Exclude<AsyncApiArea, 'ws'>;
+  readonly sender: string;
+  readonly send: string;
+  readonly sendOf: (options: unknown) => SendSpec;
+  readonly receiver: string;
+  readonly receive: string;
+  /** The targets of a reading endpoint, with the group of its class (`host`). */
+  readonly receiveOf: (options: unknown, host: AnyClass, hostOptions: unknown) => ReceiveSpec;
+}
+
+type Options = Readonly<Record<string, unknown>>;
+const optionsOf = (value: unknown): Options => (value ?? {}) as Options;
+const numberOf = (value: unknown): number | undefined =>
+  typeof value === 'number' ? value : undefined;
+
+/** The service of the groups, `service` without one. */
+const serviceName = (): string => systemInfo.serviceName ?? 'service';
+
+/** The purpose of a listener as the broker derives it (`_purposeOf` of its listeners). */
+const purposeOf = (cls: AnyClass): string =>
+  cls.name
+    .replace(/Listener$/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .toLowerCase();
+
+/** The areas of leyyo/broker-mono, queue-mono, pubsub-mono and mqtt-mono. */
+const AREAS: readonly AreaSpec[] = [
+  {
+    area: 'broker',
+    sender: 'leyyo.broker.Producer',
+    send: 'leyyo.broker.Publish',
+    sendOf: (o) => {
+      const v = optionsOf(o);
+      return { target: v['topic'] as MessagingTarget, dataVersion: numberOf(v['dataVersion']) };
+    },
+    receiver: 'leyyo.broker.Listener',
+    receive: 'leyyo.broker.OnEvent',
+    receiveOf: (o, host, hostOptions) => {
+      const h = optionsOf(hostOptions);
+      const purpose = typeof h['purpose'] === 'string' ? h['purpose'] : purposeOf(host);
+      const instance = h['isBroadcast'] === true ? '.<instance>' : '';
+      return {
+        targets: o as readonly MessagingTarget[],
+        group: `${serviceName()}.${purpose}${instance}`,
+      };
+    },
+  },
+  {
+    area: 'queue',
+    sender: 'leyyo.queue.Dispatcher',
+    send: 'leyyo.queue.Enqueue',
+    sendOf: (o) => {
+      const v = optionsOf(o);
+      return { target: v['queue'] as MessagingTarget, dataVersion: numberOf(v['dataVersion']) };
+    },
+    receiver: 'leyyo.queue.Worker',
+    receive: 'leyyo.queue.OnJob',
+    // The workers of a queue share its jobs: no group of their own.
+    receiveOf: (o) => ({ targets: [optionsOf(o)['queue'] as MessagingTarget] }),
+  },
+  {
+    area: 'pubsub',
+    sender: 'leyyo.pubsub.Publisher',
+    send: 'leyyo.pubsub.Emit',
+    sendOf: (o) => {
+      const v = optionsOf(o);
+      return { target: v['channel'] as MessagingTarget, dataVersion: numberOf(v['dataVersion']) };
+    },
+    receiver: 'leyyo.pubsub.Subscriber',
+    receive: 'leyyo.pubsub.OnChannel',
+    // Every subscriber hears every message of a channel: no group.
+    receiveOf: (o) => ({ targets: o as readonly MessagingTarget[] }),
+  },
+  {
+    area: 'mqtt',
+    sender: 'leyyo.mqtt.MqttPublisher',
+    send: 'leyyo.mqtt.PublishTopic',
+    sendOf: (o) => {
+      const v = optionsOf(o);
+      return {
+        target: v['topic'] as MessagingTarget,
+        dataVersion: numberOf(v['dataVersion']),
+        qos: numberOf(v['qos']),
+        ...(typeof v['retain'] === 'boolean' ? { retain: v['retain'] } : {}),
+      };
+    },
+    receiver: 'leyyo.mqtt.MqttSubscriber',
+    receive: 'leyyo.mqtt.OnTopic',
+    // A shared subscription (`group`) splits the messages among its members.
+    receiveOf: (o) => {
+      const v = optionsOf(o);
+      return {
+        targets: v['filters'] as readonly MessagingTarget[],
+        qos: numberOf(v['qos']),
+        ...(typeof v['group'] === 'string' ? { group: v['group'] } : {}),
+      };
+    },
+  },
+];
+
+/** The decorators of leyyo/websocket-mono. */
+const WS = { controller: 'leyyo.websocket.WsController', message: 'leyyo.websocket.OnMessage' };
+
+/** Whether a target belongs in the document: not a dead letter target, not one of Leyyo's own. */
+function isShown(target: string): boolean {
+  return !target.endsWith('.dlq') && !target.startsWith('leyyo.');
+}
+
+/**
+ * A key of the document from a target: letters, digits, `.`, `-` and `_` only (MQTT's `/`, `+`,
+ * `#` and `{x}` become `_`).
+ */
+function keyOf(target: string): string {
+  return target.replaceAll(/[^A-Za-z0-9._-]/g, '_');
+}
+
+/** The `{name}` parameters of an address: `devices/{deviceId}/telemetry` → `deviceId`. */
+function parametersOf(address: string): string[] {
+  return [...address.matchAll(/\{([A-Za-z0-9_.-]+)\}/g)].map((m) => m[1] ?? '');
+}
+
+/** A channel of the document, collected while the endpoints are read. */
+interface ChannelDraft {
+  readonly address: string;
+  readonly messages: Record<string, unknown>;
+  readonly bindings?: JsonSchema;
+  readonly extra?: JsonSchema;
+}
+
+/** A message of the document: its payload type and the version of its shape. */
+interface MessageDraft {
+  readonly dataVersion: number;
+  readonly type: TypeInput | undefined;
+  readonly hasHeaders: boolean;
+}
+
+/**
+ * The AsyncAPI 3.0 document of the event contracts of the messaging areas and the WebSocket
+ * server:
+ * - leyyo/broker-mono (`@Producer` / `@Publish`, `@Listener` / `@OnEvent`), queue-mono
+ *   (`@Dispatcher` / `@Enqueue`, `@Worker` / `@OnJob`), pubsub-mono (`@Publisher` / `@Emit`,
+ *   `@Subscriber` / `@OnChannel`) and mqtt-mono (`@MqttPublisher` / `@PublishTopic`,
+ *   `@MqttSubscriber` / `@OnTopic`): a channel per target, a `send` operation per sending method,
+ *   a `receive` operation per target a reading method handles (its group in `x-leyyo-group` when
+ *   it has one), a message per target and `dataVersion` with the `@Input` DTO as its payload.
+ *   Broker channels are named by their topic, the others by area and target
+ *   (`queue.emails.send-welcome`, `mqtt.devices__deviceId__telemetry`); dead letter targets and
+ *   Leyyo's own (`leyyo.*`) are left out.
+ * - leyyo/websocket-mono: the path of the `ws` provider is a channel (`ws`), every `@OnMessage`
+ *   type a `receive` operation with its `@Input` DTO, and a `reply` with its `@Output` DTO.
+ *   Socket.IO is written the same way: its events are the message types. Rooms are joined in code
+ *   (`ctx.get(WS_CONNECTION).join(...)`) and messages sent out (`toRoom`) are not declared, so
+ *   neither is in the document.
+ *
+ * The decorators are read from the registry by their FQNs, so none of those packages is a
+ * dependency. `AsyncApiProvider.create().attach()` is served by `AsyncApiHost` at
+ * `/infra/asyncapi.json` (`ASYNCAPI_DEFAULT_PATH`); `native` is `undefined`.
  */
 export class AsyncApiProvider extends ApiDocProvider<undefined> {
   readonly native = undefined;
@@ -129,81 +281,41 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
   }
 
   /**
-   * Builds the document of the producers and listeners (every class with `@Producer` or
-   * `@Listener`, or `classes`).
+   * Builds the document of the classes of every area (every class with one of their host
+   * decorators, or `classes`).
    */
   document(classes?: readonly AnyClass[]): Readonly<Record<string, unknown>> {
     const builder = new SchemaBuilder({ refPrefix: SCHEMAS });
-    const messages = new Map<string, MessageSpec>();
+    const channels = new Map<string, ChannelDraft>();
+    const messages = new Map<string, MessageDraft>();
     const operations: Record<string, JsonSchema> = {};
-    const message = (topic: string, dataVersion: number, type: TypeInput | undefined): string => {
-      const name = messageName(topic, dataVersion);
-      if (!messages.has(name) || messages.get(name)?.type === undefined) {
-        messages.set(name, { topic, dataVersion, type });
+    const all = classes ?? this._classes();
+    const message = (
+      channelId: string,
+      name: string,
+      draft: MessageDraft,
+    ): { readonly $ref: string } => {
+      const known = messages.get(name);
+      if (known?.type === undefined) {
+        messages.set(name, draft);
       }
-      return name;
+      const channel = channels.get(channelId);
+      if (channel !== undefined) {
+        channel.messages[name] = { $ref: `#/components/messages/${name}` };
+      }
+      return { $ref: `#/channels/${channelId}/messages/${name}` };
     };
-    const service = systemInfo.serviceName ?? 'service';
-    for (const cls of classes ?? this._classes()) {
-      const entries = registry.decoratorsOf(cls);
-      const listener = entries.find((e) => e.def.fqn === BROKER.listener);
-      for (const entry of entries) {
-        if (entry.member === undefined) {
-          continue;
-        }
-        const type = this._inputOf(cls, entry.member);
-        const doc = docOf(cls, entry.member);
-        const about = {
-          ...(doc.summary === undefined ? {} : { summary: doc.summary }),
-          ...(doc.description === undefined ? {} : { description: doc.description }),
-          ...(doc.deprecated === undefined ? {} : { deprecated: true }),
-        };
-        if (entry.def.fqn === BROKER.publish) {
-          const spec = entry.options as { topic: MessagingTarget; dataVersion?: number };
-          const topic = messagingPolicyTool.nameOf(spec.topic);
-          if (!isShown(topic)) {
-            continue;
-          }
-          const name = message(topic, spec.dataVersion ?? 1, type);
-          operations[`${cls.name}.${entry.member}`] = {
-            action: 'send',
-            channel: { $ref: `#/channels/${topic}` },
-            messages: [{ $ref: `#/channels/${topic}/messages/${name}` }],
-            ...about,
-          };
-        } else if (entry.def.fqn === BROKER.onEvent && listener !== undefined) {
-          const topics = (entry.options as readonly MessagingTarget[])
-            .map((t) => messagingPolicyTool.nameOf(t))
-            .filter(isShown);
-          const group = this._groupOf(cls, listener, service);
-          for (const topic of topics) {
-            // A listener reads every version of its topic; it is described by the first.
-            const name = message(topic, 1, type);
-            const id =
-              topics.length === 1
-                ? `${cls.name}.${entry.member}`
-                : `${cls.name}.${entry.member}.${topic}`;
-            operations[id] = {
-              action: 'receive',
-              channel: { $ref: `#/channels/${topic}` },
-              messages: [{ $ref: `#/channels/${topic}/messages/${name}` }],
-              'x-leyyo-group': group,
-              ...about,
-            };
-          }
-        }
-      }
+    for (const spec of AREAS) {
+      this._area(spec, all, channels, operations, message);
     }
-    const channels: Record<string, { address: string; messages: Record<string, unknown> }> = {};
+    this._ws(all, channels, operations, message);
     const componentMessages: Record<string, JsonSchema> = {};
-    for (const [name, spec] of [...messages.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-      const channel = (channels[spec.topic] ??= { address: spec.topic, messages: {} });
-      channel.messages[name] = { $ref: `#/components/messages/${name}` };
+    for (const [name, draft] of [...messages.entries()].sort(([a], [b]) => a.localeCompare(b))) {
       componentMessages[name] = {
         name,
-        headers: HEADERS,
-        payload: spec.type === undefined ? {} : builder.of(spec.type),
-        'x-leyyo-data-version': spec.dataVersion,
+        ...(draft.hasHeaders ? { headers: HEADERS } : {}),
+        payload: draft.type === undefined ? {} : builder.of(draft.type),
+        'x-leyyo-data-version': draft.dataVersion,
       };
     }
     const o = this._options;
@@ -217,19 +329,203 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
       },
       defaultContentType: o.defaultContentType ?? 'application/json',
       ...(o.servers === undefined ? {} : { servers: o.servers }),
-      channels: Object.fromEntries(Object.entries(channels).sort(([a], [b]) => a.localeCompare(b))),
+      channels: Object.fromEntries(
+        [...channels.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([id, c]) => [id, this._channel(c)]),
+      ),
       operations,
-      components: {
-        messages: componentMessages,
-        schemas: builder.defs,
-      },
+      components: { messages: componentMessages, schemas: builder.defs },
     };
   }
 
-  /** Every class with `@Producer` or `@Listener`, in the order they were defined. */
+  /** The operations, channels and messages of one messaging area. */
+  private _area(
+    spec: AreaSpec,
+    classes: readonly AnyClass[],
+    channels: Map<string, ChannelDraft>,
+    operations: Record<string, JsonSchema>,
+    message: (channelId: string, name: string, draft: MessageDraft) => { readonly $ref: string },
+  ): void {
+    const protocol = this._options.protocols?.[spec.area];
+    const channelOf = (target: string): string => {
+      const id = spec.area === 'broker' ? keyOf(target) : `${spec.area}.${keyOf(target)}`;
+      if (!channels.has(id)) {
+        channels.set(id, { address: target, messages: {} });
+      }
+      return id;
+    };
+    for (const cls of classes) {
+      const entries = registry.decoratorsOf(cls);
+      const host = (fqn: string): DecoratorEntry | undefined =>
+        entries.find((e) => e.member === undefined && e.def.fqn === fqn);
+      const sender = host(spec.sender);
+      const receiver = host(spec.receiver);
+      for (const entry of entries) {
+        if (entry.member === undefined) {
+          continue;
+        }
+        const type = this._ioOf(cls, entry.member, 'leyyo.core.Input');
+        const about = this._about(cls, entry.member);
+        if (entry.def.fqn === spec.send && sender !== undefined) {
+          const send = spec.sendOf(entry.options);
+          const target = messagingPolicyTool.nameOf(send.target);
+          if (!isShown(target)) {
+            continue;
+          }
+          const id = channelOf(target);
+          const version = send.dataVersion ?? 1;
+          const name = version === 1 ? id : `${id}.v${String(version)}`;
+          const bindings =
+            protocol === 'mqtt' && (send.qos !== undefined || send.retain !== undefined)
+              ? {
+                  mqtt: {
+                    ...(send.qos === undefined ? {} : { qos: send.qos }),
+                    ...(send.retain === undefined ? {} : { retain: send.retain }),
+                    bindingVersion: BINDING_VERSIONS.mqtt,
+                  },
+                }
+              : undefined;
+          operations[`${cls.name}.${entry.member}`] = {
+            action: 'send',
+            channel: { $ref: `#/channels/${id}` },
+            messages: [message(id, name, { dataVersion: version, type, hasHeaders: true })],
+            ...(bindings === undefined ? {} : { bindings }),
+            ...about,
+          };
+        } else if (entry.def.fqn === spec.receive && receiver !== undefined) {
+          const receive = spec.receiveOf(entry.options, cls, receiver.options);
+          const targets = receive.targets.map((t) => messagingPolicyTool.nameOf(t)).filter(isShown);
+          for (const target of targets) {
+            const id = channelOf(target);
+            const bindings = this._receiveBindings(protocol, receive);
+            const opId =
+              targets.length === 1
+                ? `${cls.name}.${entry.member}`
+                : `${cls.name}.${entry.member}.${id}`;
+            operations[opId] = {
+              action: 'receive',
+              channel: { $ref: `#/channels/${id}` },
+              // A reader takes every version of its target; it is described by the first.
+              messages: [message(id, id, { dataVersion: 1, type, hasHeaders: true })],
+              ...(receive.group === undefined ? {} : { 'x-leyyo-group': receive.group }),
+              ...(bindings === undefined ? {} : { bindings }),
+              ...about,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  /** The bindings of a reading operation: Kafka's `groupId`, MQTT's `qos`. */
+  private _receiveBindings(
+    protocol: string | undefined,
+    receive: ReceiveSpec,
+  ): JsonSchema | undefined {
+    if (protocol === 'kafka' && receive.group !== undefined) {
+      return {
+        kafka: {
+          groupId: { type: 'string', enum: [receive.group] },
+          bindingVersion: BINDING_VERSIONS.kafka,
+        },
+      };
+    }
+    if (protocol === 'mqtt' && receive.qos !== undefined) {
+      return { mqtt: { qos: receive.qos, bindingVersion: BINDING_VERSIONS.mqtt } };
+    }
+    return undefined;
+  }
+
+  /** The channel, the operations and the messages of the WebSocket server. */
+  private _ws(
+    classes: readonly AnyClass[],
+    channels: Map<string, ChannelDraft>,
+    operations: Record<string, JsonSchema>,
+    message: (channelId: string, name: string, draft: MessageDraft) => { readonly $ref: string },
+  ): void {
+    const controllers = classes.filter((cls) =>
+      registry.decoratorsOf(cls).some((e) => e.member === undefined && e.def.fqn === WS.controller),
+    );
+    if (controllers.length === 0) {
+      return;
+    }
+    const ws = provider.list().find((p) => p.area === 'ws') as
+      { readonly path?: unknown; readonly library?: unknown } | undefined;
+    const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
+    const address = joinPath(contextPath, typeof ws?.path === 'string' ? ws.path : '/ws');
+    const library = typeof ws?.library === 'string' ? ws.library : undefined;
+    channels.set('ws', {
+      address,
+      messages: {},
+      ...(library === 'ws' ? { bindings: { ws: { bindingVersion: BINDING_VERSIONS.ws } } } : {}),
+      ...(library === undefined ? {} : { extra: { 'x-leyyo-library': library } }),
+    });
+    for (const cls of controllers) {
+      for (const entry of registry.decoratorsOf(cls)) {
+        if (entry.member === undefined || entry.def.fqn !== WS.message) {
+          continue;
+        }
+        const messageType = String(entry.options);
+        const input = this._ioOf(cls, entry.member, 'leyyo.core.Input');
+        const output = this._ioOf(cls, entry.member, 'leyyo.core.Output');
+        const name = `ws.${keyOf(messageType)}`;
+        operations[`${cls.name}.${entry.member}`] = {
+          action: 'receive',
+          channel: { $ref: '#/channels/ws' },
+          messages: [message('ws', name, { dataVersion: 1, type: input, hasHeaders: false })],
+          ...(output === undefined
+            ? {}
+            : {
+                reply: {
+                  channel: { $ref: '#/channels/ws' },
+                  messages: [
+                    message('ws', `${name}.reply`, {
+                      dataVersion: 1,
+                      type: output,
+                      hasHeaders: false,
+                    }),
+                  ],
+                },
+              }),
+          'x-leyyo-message-type': messageType,
+          ...this._about(cls, entry.member),
+        };
+      }
+    }
+  }
+
+  /** A channel as the document writes it: its parameters and bindings with it. */
+  private _channel(c: ChannelDraft): JsonSchema {
+    const parameters = parametersOf(c.address);
+    return {
+      address: c.address,
+      messages: Object.fromEntries(
+        Object.entries(c.messages).sort(([a], [b]) => a.localeCompare(b)),
+      ),
+      ...(parameters.length === 0
+        ? {}
+        : { parameters: Object.fromEntries(parameters.map((p) => [p, {}])) }),
+      ...(c.bindings === undefined ? {} : { bindings: c.bindings }),
+      ...c.extra,
+    };
+  }
+
+  /** The summary, description and deprecation of a member. */
+  private _about(cls: AnyClass, member: string): JsonSchema {
+    const doc = docOf(cls, member);
+    return {
+      ...(doc.summary === undefined ? {} : { summary: doc.summary }),
+      ...(doc.description === undefined ? {} : { description: doc.description }),
+      ...(doc.deprecated === undefined ? {} : { deprecated: true }),
+    };
+  }
+
+  /** Every class with a host decorator of an area, in the order they were defined. */
   private _classes(): AnyClass[] {
     const out: AnyClass[] = [];
-    for (const fqn of [BROKER.producer, BROKER.listener]) {
+    const fqns = [...AREAS.flatMap((a) => [a.sender, a.receiver]), WS.controller];
+    for (const fqn of fqns) {
       const def = registry.find(fqn);
       if (def !== undefined) {
         out.push(...registry.classesBy(def).filter((c) => !out.includes(c)));
@@ -238,30 +534,14 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     return out;
   }
 
-  /** The type of `@Input` of a member, `undefined` without one. */
-  private _inputOf(cls: AnyClass, member: string): TypeInput | undefined {
-    const input = registry.find('leyyo.core.Input');
-    if (input === undefined) {
+  /** The type of `@Input` or `@Output` of a member, `undefined` without one. */
+  private _ioOf(cls: AnyClass, member: string, fqn: string): TypeInput | undefined {
+    const def = registry.find(fqn);
+    if (def === undefined) {
       return undefined;
     }
-    const [entry] = registry.decoratorsOf(cls, { def: input, member });
+    const [entry] = registry.decoratorsOf(cls, { def, member });
     return (entry?.options as { readonly type?: TypeInput } | undefined)?.type;
-  }
-
-  /**
-   * The consumer group of a listener, as the broker names it: `<service>.<purpose>`, the purpose
-   * the class name in kebab-case without `Listener`; a broadcast group adds the instance.
-   */
-  private _groupOf(cls: AnyClass, listener: DecoratorEntry, service: string): string {
-    const options = (listener.options ?? {}) as ListenerOptions;
-    // As the broker derives it (`_purposeOf` of its listeners).
-    const purpose =
-      options.purpose ??
-      cls.name
-        .replace(/Listener$/, '')
-        .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-        .toLowerCase();
-    return `${service}.${purpose}${options.isBroadcast === true ? '.<instance>' : ''}`;
   }
 }
 
