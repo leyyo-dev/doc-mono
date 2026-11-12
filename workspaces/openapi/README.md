@@ -75,5 +75,8 @@ OpenApiProvider.create()
   elsewhere (one read from outside), `.doc({ path: false })` only builds it. It is built at the
   first request; `document()` builds it at any time. `@leyyo/doc-swagger-ui` shows it in a page
   at `/infra/openapi`.
+- `info` comes from `.doc({ title, version, description })`; each one left out has a default:
+  `title` is the application's full package name (`@acme/orders-service`), `version` its package
+  version, `description` the `TITLE` of the config, else the `description` of its package.json.
 - `.openapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
   `securitySchemes`, `security`, `tags`, `externalDocs`. `native` is `undefined`.

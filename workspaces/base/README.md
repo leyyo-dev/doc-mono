@@ -96,4 +96,6 @@ transport that takes its size.
 ## Providers
 
 A provider extends `ApiDocProvider` and its setup `ApiDocSetup` (`.doc({ path, title, version,
-description })`). The area holds several providers, one per format, named after the format.
+description })`); left out, `title` is the application's full package name, `version` its
+package version and `description` the `TITLE` of the config, else its package.json `description`.
+The area holds several providers, one per format, named after the format.

@@ -1,4 +1,12 @@
-import { DeveloperError, provider, Provider, ProviderSetup, systemInfo } from '@leyyo/core';
+import {
+  CommonConfig,
+  config,
+  DeveloperError,
+  provider,
+  Provider,
+  ProviderSetup,
+  systemInfo,
+} from '@leyyo/core';
 
 /** Leyyo options of every API document (`.doc(...)`). */
 export interface ApiDocOptions {
@@ -9,11 +17,14 @@ export interface ApiDocOptions {
    * `false` for a document that is only built (`document()`), never served.
    */
   readonly path?: string | false;
-  /** The name of the API; the application's package name by default. */
+  /** The name of the API; the application's full package name by default (`@acme/orders-service`). */
   readonly title?: string;
   /** The version of the API; the application's package version by default. */
   readonly version?: string;
-  /** A longer text of the API; Markdown is allowed. */
+  /**
+   * A longer text of the API; Markdown is allowed. By default `TITLE` of the config, else the
+   * `description` of the application's package.json.
+   */
   readonly description?: string;
 }
 
@@ -46,7 +57,7 @@ export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
   readonly path: string | undefined;
   readonly title: string;
   readonly version: string;
-  readonly description: string | undefined;
+  private readonly _description: string | undefined;
   /** The media type of the document, e.g. `application/json`. */
   abstract readonly mediaType: string;
 
@@ -78,9 +89,18 @@ export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
       );
     }
     this.path = path;
-    this.title = options.title ?? systemInfo.serviceName ?? 'api';
+    this.title = options.title ?? systemInfo.name ?? 'api';
     this.version = options.version ?? systemInfo.version ?? '0.0.0';
-    this.description = options.description;
+    this._description = options.description;
+  }
+
+  /**
+   * The text of the API: the one of `.doc(...)`, else `TITLE` of the config (read when the document
+   * is built, after the load), else the `description` of the application's package.json.
+   */
+  get description(): string | undefined {
+    const title = config.isLoaded ? config.get(CommonConfig).title : undefined;
+    return this._description ?? title ?? systemInfo.description;
   }
 
   /** Builds the document from what is defined now. */

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  config,
   definePipe,
   defineType,
   defineValidator,
@@ -448,10 +449,11 @@ describe('[1.3] api-doc area', () => {
       'All orders',
     ]);
     const plain = TestDocProvider.create('plain').attach();
-    expect([plain.path, plain.title, plain.version]).toEqual([
+    expect([plain.path, plain.title, plain.version, plain.description]).toEqual([
       undefined,
-      systemInfo.serviceName ?? 'api',
+      systemInfo.name ?? 'api',
       systemInfo.version ?? '0.0.0',
+      systemInfo.description,
     ]);
     expect(provider.get(ApiDocProvider, 'plain')).toBe(plain);
   });
@@ -504,6 +506,21 @@ describe('[1.5] hub', () => {
       area.mockRestore();
       apiDocHub.$testReset();
     }
+  });
+
+  it('[1.3.3] the text comes from .doc(...), else TITLE of the config, else the package', () => {
+    const keys: Record<string, string> = { TITLE: 'Orders service' };
+    config.load({
+      sources: [{ name: 'test', keys: () => Object.keys(keys), get: (key) => keys[key] }],
+    });
+    try {
+      expect(TestDocProvider.create('titled').attach().description).toBe('Orders service');
+      const own = TestDocProvider.create('own').doc({ description: 'Mine' }).attach();
+      expect(own.description).toBe('Mine');
+    } finally {
+      config.$testReset();
+    }
+    expect(TestDocProvider.create('plain').attach().description).toBe(systemInfo.description);
   });
 });
 
