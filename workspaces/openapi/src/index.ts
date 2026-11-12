@@ -10,6 +10,7 @@ packageGuard.register('@leyyo/doc-openapi');
 export {
   ERROR_SCHEMA,
   OPENAPI_VERSION,
+  RESPONSE_SUFFIX,
   OpenApiHost,
   OpenApiProvider,
   OpenApiSetup,

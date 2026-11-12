@@ -1,21 +1,5 @@
 # Todo
 
-## Named properties of leyyo/core
-
-- [1][mid] Give a class whose input and answer differ two definitions. `SchemaBuilder` takes a
-  `direction`, but the OpenAPI document uses one builder (`input`) for requests and answers;
-  answers need their own definitions (`OrderDto` and `OrderDto.Response`) when a pipe or a default
-  makes them differ.
-  - Proposed by the user (2026-11-10): a pipe is written into the schema as an extension,
-    `x-{pipe-name}: value`, so one definition says what the server does to a value. Today a pipe
-    without a `json-schema` part is left out (`_rulesOf` of `SchemaBuilder`), while a validator
-    without one is listed in `x-leyyo-rules` (`{ rule, options }`).
-  - To settle: one keyword per pipe (`x-{pipe-name}`) or a list like the validators'
-    (`x-leyyo-pipes`: `{ pipe, mode, options }`, the pipe by its FQN).
-  - An extension is enough while the pipe keeps the type of the value (trim, lower case). Two
-    definitions stay for what a generator must see: a type a pipe changes, and a field with a
-    default (optional in the input, always there in the answer).
-
 ## Keys of records and maps
 
 - [2][low] Add rules on the property names of an object beyond `Record<LanguageCode, text>`

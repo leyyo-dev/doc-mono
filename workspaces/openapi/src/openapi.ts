@@ -70,6 +70,84 @@ export const ERROR_SCHEMA = 'leyyo.http.Error';
 
 const REF_PREFIX = '#/components/schemas/';
 
+/** The suffix of the definition of an answer that differs from the request's (`OrderDto.Response`). */
+export const RESPONSE_SUFFIX = '.Response';
+
+/** Replaces the `$ref`s of a schema (deeply) by the names `rename` gives; others stay. */
+function renameRefs(value: unknown, rename: (name: string) => string): unknown {
+  if (Array.isArray(value)) {
+    return value.map((v) => renameRefs(v, rename));
+  }
+  if (typeof value !== 'object' || value === null) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, v]) =>
+      key === '$ref' && typeof v === 'string' && v.startsWith(REF_PREFIX)
+        ? [key, REF_PREFIX + rename(v.slice(REF_PREFIX.length))]
+        : [key, renameRefs(v, rename)],
+    ),
+  );
+}
+
+/** The definition names a schema refers to. */
+function refsOf(value: unknown, into = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) {
+    value.forEach((v) => refsOf(v, into));
+  } else if (typeof value === 'object' && value !== null) {
+    for (const [key, v] of Object.entries(value)) {
+      if (key === '$ref' && typeof v === 'string' && v.startsWith(REF_PREFIX)) {
+        into.add(v.slice(REF_PREFIX.length));
+      } else {
+        refsOf(v, into);
+      }
+    }
+  }
+  return into;
+}
+
+/**
+ * The definitions of the requests and the answers as one set: an answer's definition
+ * (`X.Response`) that is the same as the request's (`X`), down to the classes it holds, is
+ * dropped for it; one with no request definition takes the plain name. What stays apart is what a
+ * pipe of a side or a default made differ.
+ * @returns The definitions and how the `$ref`s of the answers are renamed.
+ */
+function unifyDefs(
+  input: Readonly<Record<string, JsonSchema>>,
+  output: Readonly<Record<string, JsonSchema>>,
+): { readonly defs: Record<string, JsonSchema>; readonly rename: (name: string) => string } {
+  const base = (name: string): string =>
+    name.endsWith(RESPONSE_SUFFIX) ? name.slice(0, -RESPONSE_SUFFIX.length) : name;
+  const plain = (schema: JsonSchema): string => JSON.stringify(renameRefs(schema, base));
+  const same = new Set(
+    Object.keys(output).filter((o) => {
+      const request = input[base(o)];
+      return request !== undefined && plain(output[o] ?? {}) === JSON.stringify(request);
+    }),
+  );
+  // The same only when every answer definition it holds is the same too.
+  let isChanged = true;
+  while (isChanged) {
+    isChanged = false;
+    for (const o of same) {
+      if ([...refsOf(output[o])].some((r) => r in output && !same.has(r))) {
+        same.delete(o);
+        isChanged = true;
+      }
+    }
+  }
+  const rename = (name: string): string =>
+    name in output && (same.has(name) || !(base(name) in input)) ? base(name) : name;
+  const defs: Record<string, JsonSchema> = { ...input };
+  for (const [name, schema] of Object.entries(output)) {
+    if (!same.has(name)) {
+      defs[rename(name)] = renameRefs(schema, rename) as JsonSchema;
+    }
+  }
+  return { defs, rename };
+}
+
 /** The fields of one error of an answer: its name, message and params (`ErrorItem`). */
 const ERROR_ITEM_FIELDS: Record<string, JsonSchema> = {
   name: {
@@ -144,6 +222,12 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
    */
   document(controllers?: readonly AnyClass[]): Readonly<Record<string, unknown>> {
     const builder = new SchemaBuilder({ refPrefix: REF_PREFIX });
+    // Answers have builders of their own: pipes of the answer and defaults make them differ.
+    const answers = new SchemaBuilder({
+      refPrefix: REF_PREFIX,
+      direction: 'output',
+      nameSuffix: RESPONSE_SUFFIX,
+    });
     const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
     const paths: Record<string, Record<string, unknown>> = {};
     for (const cls of controllers ?? registry.classesBy(registry.get(Controller))) {
@@ -155,11 +239,12 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         const path = joinPath(contextPath, route.path).replaceAll(/:([^/]+)/g, '{$1}');
         paths[path] = {
           ...paths[path],
-          [route.method.toLowerCase()]: this._operation(cls, route, builder),
+          [route.method.toLowerCase()]: this._operation(cls, route, builder, answers),
         };
       }
     }
     const o = this._options;
+    const { defs, rename } = unifyDefs(builder.defs, answers.defs);
     return {
       openapi: OPENAPI_VERSION,
       jsonSchemaDialect: JSON_SCHEMA_DIALECT,
@@ -173,10 +258,10 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       ...(o.security === undefined ? {} : { security: o.security }),
       ...(o.tags === undefined ? {} : { tags: o.tags }),
       ...(o.externalDocs === undefined ? {} : { externalDocs: o.externalDocs }),
-      paths,
+      paths: renameRefs(paths, rename),
       components: {
         schemas: {
-          ...builder.defs,
+          ...defs,
           [ERROR_SCHEMA]: ERROR_BODY,
         },
         ...(o.securitySchemes === undefined ? {} : { securitySchemes: o.securitySchemes }),
@@ -184,7 +269,12 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     };
   }
 
-  private _operation(cls: AnyClass, route: HttpRoute, builder: SchemaBuilder): JsonSchema {
+  private _operation(
+    cls: AnyClass,
+    route: HttpRoute,
+    builder: SchemaBuilder,
+    answers: SchemaBuilder,
+  ): JsonSchema {
     const classDoc = docOf(cls);
     const doc = docOf(cls, route.member);
     const tags = [...new Set([...classDoc.tags, ...doc.tags])];
@@ -210,7 +300,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       ...(parameters.length === 0 ? {} : { parameters }),
       ...(body.length === 0 ? {} : { requestBody: this._body(body) }),
       responses: {
-        ...this._success(route, builder),
+        ...this._success(route, answers),
         ...this._errors(route),
       },
     };

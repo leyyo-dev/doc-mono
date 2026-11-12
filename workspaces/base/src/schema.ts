@@ -12,6 +12,7 @@ import {
   type FieldPipe,
   type FieldSpec,
   type FieldValidator,
+  type PipeMode,
   type PropertyDirection,
   type RuleScope,
   type TypeDef,
@@ -38,6 +39,11 @@ export interface SchemaBuilderOptions {
    * back (`output`). Pipes change the shape of a value only on their own side.
    */
   readonly direction?: PropertyDirection;
+  /**
+   * Added to the names of the class definitions (`OrderDto.Response`), so the definitions of two
+   * builders (requests and answers of one document) never clash; none by default.
+   */
+  readonly nameSuffix?: string;
 }
 
 /** One field of a DTO class as a schema, with what the document needs besides it. */
@@ -78,7 +84,17 @@ const SCOPE_TYPES: Readonly<Record<Exclude<RuleScope, 'self'>, string>> = {
 interface RuleParts {
   readonly parts: JsonSchema[];
   readonly unwritten: JsonSchema[];
+  /** The pipes of the side without keywords: `{ pipe, mode, options }`. */
+  readonly pipes: JsonSchema[];
 }
+
+/** The pipe modes of each side: what the server does to an input, and to an answer. */
+const PIPE_SIDES: Readonly<Record<PropertyDirection, readonly PipeMode[]>> = {
+  input: ['beforeCast', 'beforeValidate', 'afterValidate'],
+  output: ['response'],
+};
+
+const EMPTY_RULES = (): RuleParts => ({ parts: [], unwritten: [], pipes: [] });
 
 /** Whether a value can be written in JSON as it is: no dates, bigints, classes or functions. */
 function isJsonValue(value: unknown): boolean {
@@ -102,7 +118,9 @@ function isJsonValue(value: unknown): boolean {
  * The keywords of the rules on top of a schema, in the order the rules are written. A keyword a
  * rule gives wins over the schema's own; when two rules give the same one (two `pattern`s), the
  * later goes into `allOf`, so both hold. `allOf` always adds up. Rules without keywords are
- * listed in `x-leyyo-rules` by their FQN, with their options when JSON can write them.
+ * listed in `x-leyyo-rules` by their FQN, with their options when JSON can write them; pipes
+ * without keywords in `x-leyyo-pipes` (`{ pipe, mode, options }`), so the schema says what the
+ * server does to the value (trim, lower case).
  */
 function mergeRules(schema: JsonSchema, rules: RuleParts): JsonSchema {
   const merged: Record<string, unknown> = { ...schema };
@@ -127,6 +145,9 @@ function mergeRules(schema: JsonSchema, rules: RuleParts): JsonSchema {
   if (rules.unwritten.length > 0) {
     merged['x-leyyo-rules'] = rules.unwritten;
   }
+  if (rules.pipes.length > 0) {
+    merged['x-leyyo-pipes'] = rules.pipes;
+  }
   return merged;
 }
 
@@ -139,12 +160,14 @@ function mergeRules(schema: JsonSchema, rules: RuleParts): JsonSchema {
 export class SchemaBuilder {
   private readonly _refPrefix: string;
   private readonly _direction: PropertyDirection;
+  private readonly _nameSuffix: string;
   private readonly _defs: Record<string, JsonSchema> = {};
   private readonly _building = new Set<string>();
 
   constructor(options: SchemaBuilderOptions = {}) {
     this._refPrefix = options.refPrefix ?? '#/$defs/';
     this._direction = options.direction ?? 'input';
+    this._nameSuffix = options.nameSuffix ?? '';
   }
 
   /** The definitions of the classes met so far, by name. */
@@ -253,7 +276,8 @@ export class SchemaBuilder {
   private _classRef(cls: AnyClass, node: TypeNode & { readonly kind: 'ref' }): JsonSchema {
     const name = formatType(node)
       .replaceAll(/[^A-Za-z0-9._-]+/g, '_')
-      .replace(/_+$/, '');
+      .replace(/_+$/, '')
+      .concat(this._nameSuffix);
     if (!(name in this._defs) && !this._building.has(name)) {
       this._building.add(name);
       this._defs[name] = this._object(cls, node.args);
@@ -290,7 +314,7 @@ export class SchemaBuilder {
       ...(logPipes.includes(PII) || isSecret ? { 'x-pii': true } : {}),
     };
     // What a rule says wins over the field's own keywords, so the rules come last.
-    let schema = mergeRules(own, rules.get('self') ?? { parts: [], unwritten: [] });
+    let schema = mergeRules(own, rules.get('self') ?? EMPTY_RULES());
     for (const scope of ['items', 'keys', 'values'] as const) {
       const parts = rules.get(scope);
       if (parts !== undefined) {
@@ -314,11 +338,13 @@ export class SchemaBuilder {
 
   /**
    * The `json-schema` parts of the validators and pipes of a field, by scope. A validator without
-   * one is listed by name; a pipe without one only corrects values and is left out.
+   * one is listed by name (`x-leyyo-rules`); a pipe without one is listed by name and mode
+   * (`x-leyyo-pipes`) when it runs on the side of the builder (`log` pipes never: they change
+   * only what is logged).
    */
   private _rulesOf(cls: AnyClass, spec: FieldSpec, node: TypeNode): Map<RuleScope, RuleParts> {
     const byScope = new Map<RuleScope, RuleParts>();
-    const add = (rule: FieldValidator | FieldPipe, isValidator: boolean): void => {
+    const add = (rule: FieldValidator | FieldPipe, mode: PipeMode | undefined): void => {
       const seen = scopeNodeOf(node, rule.scope);
       if (seen === undefined) {
         return;
@@ -330,24 +356,26 @@ export class SchemaBuilder {
         scope: rule.scope,
         node: seen,
       });
-      const entry = byScope.get(rule.scope) ?? { parts: [], unwritten: [] };
+      const entry = byScope.get(rule.scope) ?? EMPTY_RULES();
       byScope.set(rule.scope, entry);
+      const { options } = rule;
+      const written = options !== undefined && isJsonValue(options) ? { options } : {};
       if (part !== undefined) {
         entry.parts.push(part);
-      } else if (isValidator) {
-        const { options } = rule;
-        entry.unwritten.push({
-          rule: rule.spec.fqn,
-          ...(options !== undefined && isJsonValue(options) ? { options } : {}),
-        });
+      } else if (mode === undefined) {
+        entry.unwritten.push({ rule: rule.spec.fqn, ...written });
+      } else if (PIPE_SIDES[this._direction].includes(mode)) {
+        entry.pipes.push({ pipe: rule.spec.fqn, mode, ...written });
       }
     };
     spec.validators.forEach((v) => {
-      add(v, true);
+      add(v, undefined);
     });
-    [...spec.pipes.values()].flat().forEach((p) => {
-      add(p, false);
-    });
+    for (const [mode, pipes] of spec.pipes) {
+      pipes.forEach((p) => {
+        add(p, mode);
+      });
+    }
     return byScope;
   }
 

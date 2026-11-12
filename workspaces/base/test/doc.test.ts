@@ -355,6 +355,42 @@ describe('[1.2] schema', () => {
     expect(['https://a.example', 'git+ssh://host/repo'].every((v) => pattern.test(v))).toBe(true);
     expect(pattern.test('http://a.example')).toBe(false);
   });
+
+  it('[1.2.13] pipes without keywords are listed in x-leyyo-pipes, on their own side', () => {
+    const Trim = definePipe({
+      fqn: 'com.test.doc.Trim',
+      mode: 'beforeValidate',
+      transform: (value) => (typeof value === 'string' ? value.trim() : value),
+    });
+    const Shorten = definePipe<number>({
+      fqn: 'com.test.doc.Shorten',
+      mode: 'response',
+      transform: (value, max) => (typeof value === 'string' ? value.slice(0, max) : value),
+    });
+    class Note {
+      @Field('text') @Trim() @Shorten(20) text!: string;
+    }
+    expect(new SchemaBuilder().fields(Note)[0]?.schema).toEqual({
+      type: 'string',
+      minLength: 1,
+      'x-leyyo-pipes': [{ pipe: 'com.test.doc.Trim', mode: 'beforeValidate' }],
+    });
+    expect(new SchemaBuilder({ direction: 'output' }).fields(Note)[0]?.schema).toEqual({
+      type: 'string',
+      minLength: 1,
+      'x-leyyo-pipes': [{ pipe: 'com.test.doc.Shorten', mode: 'response', options: 20 }],
+    });
+  });
+
+  it('[1.2.14] nameSuffix names the class definitions of a builder apart', () => {
+    @Fqn('com.test.doc.Part')
+    class Part {
+      @Field('text') name!: string;
+    }
+    const builder = new SchemaBuilder({ nameSuffix: '.Response' });
+    expect(builder.of(Part)).toEqual({ $ref: '#/$defs/com.test.doc.Part.Response' });
+    expect(Object.keys(builder.defs)).toEqual(['com.test.doc.Part.Response']);
+  });
 });
 
 // A validator that says a field is only sent, never read.

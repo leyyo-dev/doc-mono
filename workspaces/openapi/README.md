@@ -62,6 +62,11 @@ OpenApiProvider.create()
   `@Output`, 200 for the rest. `HttpList<T>` is a DTO of `@leyyo/common-http` like any other:
   `{ items, pagination }`, with `limit`, `offset`, `total` and `more` in `pagination`; never
   in headers.
+- Requests and answers have builders of their own (`input` and `output`): a class whose answer
+  differs from its request (a default makes a field optional in the request and always there in
+  the answer; a pipe of one side) gets two definitions, `OrderDto` and `OrderDto.Response`
+  (`RESPONSE_SUFFIX`). A class that is the same on both sides, down to the classes it holds, has
+  one; a class only answered has the plain name.
 - `@Throws` errors are grouped by their status, with the error body (`leyyo.http.Error`); a route
   with an input also answers 422.
 - With a `path`, `OpenApiHost` (added to the container next to `HttpServerHost`) serves the

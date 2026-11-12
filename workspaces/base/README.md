@@ -74,11 +74,14 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   `@Port()` adds `minimum: 1, maximum: 65535`.
 - A keyword a rule gives wins over the field's own; the same keyword from two rules (two
   `pattern`s) goes into `allOf`. A validator without keywords (`@MaxWords(50)`) is listed in
-  `x-leyyo-rules: [{ rule, options }]`.
+  `x-leyyo-rules: [{ rule, options }]`; a pipe without keywords (a trim, a lower case) in
+  `x-leyyo-pipes: [{ pipe, mode, options }]`, only on its own side (the input modes, or
+  `response`; `log` pipes never), so one definition says what the server does to the value.
 - Scoped rules go where their part is: `@MinLength.items(3)` into `items`, `.keys(...)` into
   `propertyNames`, `.values(...)` into `additionalProperties`.
 - `direction: 'output'` describes what a client gets back; the default is `input`. Pipes add
-  keywords only on their own side.
+  keywords only on their own side. `nameSuffix` (`.Response`) names the class definitions of a
+  builder apart from those of another one of the same document.
 - `@Pii` and `@Secret` add `x-pii`; `@Exclude` and `@Secret` make a field `writeOnly`.
 
 ## Providers

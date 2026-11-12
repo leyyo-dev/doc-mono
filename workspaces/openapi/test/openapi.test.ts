@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BaseError,
   Container,
+  definePipe,
   DeveloperError,
   ErrorDef,
   Field,
@@ -14,7 +15,13 @@ import {
   Registry,
 } from '@leyyo/core';
 import { Deprecated, Description, Summary, Tag } from '@leyyo/doc';
-import { ERROR_SCHEMA, OPENAPI_VERSION, OpenApiHost, OpenApiProvider } from '@leyyo/doc-openapi';
+import {
+  ERROR_SCHEMA,
+  OPENAPI_VERSION,
+  OpenApiHost,
+  OpenApiProvider,
+  RESPONSE_SUFFIX,
+} from '@leyyo/doc-openapi';
 import {
   contract,
   Delete,
@@ -282,6 +289,72 @@ describe('[1.1] document', () => {
     MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = OpenApiProvider.create().attach().document([HealthController]) as Doc;
     expect(Object.keys(doc['paths'] ?? {})).toEqual(['/orders-api/health']);
+  });
+
+  it('[1.1.7] a class whose answer differs from its request gets a definition of its own', () => {
+    const Fallback = definePipe<string>({
+      fqn: 'com.test.openapi.Fallback',
+      mode: 'beforeCast',
+      transform: (value, fallback) => value ?? fallback,
+      properties: {
+        'json-schema': (fallback, ctx) =>
+          ctx.direction === 'input' ? { default: fallback } : undefined,
+      },
+    });
+    @Fqn('com.test.openapi.Note')
+    class NoteDto {
+      @Field('text') text!: string;
+      @Field('text') @Fallback('en') language!: string;
+    }
+    @Fqn('com.test.openapi.Label')
+    class LabelDto {
+      @Field('text') name!: string;
+    }
+    @Fqn('com.test.openapi.Wrap')
+    class WrapDto {
+      @Field(NoteDto) note!: NoteDto;
+      @Field(LabelDto) label!: LabelDto;
+    }
+    @HttpApi('/notes')
+    class NoteApi {
+      @Post()
+      @Input(WrapDto)
+      @Output(WrapDto)
+      save(input: WrapDto): Promise<WrapDto> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class NoteController extends NoteApi {}
+    const doc = OpenApiProvider.create().attach().document([NoteController]) as Doc;
+    const schemas = doc['components']?.['schemas'] ?? {};
+    const ref = (name: string): { $ref: string } => ({ $ref: `#/components/schemas/${name}` });
+    const note = 'com.test.openapi.Note';
+    // The default makes the field optional in the request and always there in the answer.
+    expect(schemas[note]).toMatchObject({ required: ['text'] });
+    expect(schemas[note + RESPONSE_SUFFIX]).toMatchObject({ required: ['text', 'language'] });
+    // The same on both sides: one definition; an answer only (the body of a request is written
+    // inline): the plain name.
+    expect(Object.keys(schemas).sort()).toEqual(
+      [
+        'com.test.openapi.Label',
+        note,
+        note + RESPONSE_SUFFIX,
+        'com.test.openapi.Wrap',
+        ERROR_SCHEMA,
+      ].sort(),
+    );
+    expect(schemas['com.test.openapi.Wrap']?.['properties']).toEqual({
+      note: ref(note + RESPONSE_SUFFIX),
+      label: ref('com.test.openapi.Label'),
+    });
+    const post = doc['paths']?.['/notes']?.['post'] as Record<string, Record<string, unknown>>;
+    expect(post['responses']?.['201']).toMatchObject({
+      content: { 'application/json': { schema: ref('com.test.openapi.Wrap') } },
+    });
+    expect(post['requestBody']).toMatchObject({
+      content: { 'application/json': { schema: { properties: { note: ref(note) } } } },
+    });
   });
 });
 
