@@ -1,0 +1,72 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+       ░██
+       ░██
+ ░████████ ░███████  ░███████
+░██    ░██░██    ░██░██    ░██
+░██    ░██░██    ░██░██
+░██   ░███░██    ░██░██    ░██
+ ░█████░██ ░███████  ░███████
+
+                                                                     ░██
+
+ ░██████  ░███████ ░██    ░██░████████  ░███████  ░██████  ░████████ ░██
+      ░██░██       ░██    ░██░██    ░██░██    ░██      ░██ ░██    ░██░██
+ ░███████ ░███████ ░██    ░██░██    ░██░██        ░███████ ░██    ░██░██
+░██   ░██       ░██░██   ░███░██    ░██░██    ░██░██   ░██ ░███   ░██░██
+ ░█████░██░███████  ░█████░██░██    ░██ ░███████  ░█████░██░██░█████ ░██
+                          ░██                              ░██
+                    ░███████                               ░██
+
+          ░██
+
+░██    ░██░██
+░██    ░██░██
+░██    ░██░██
+░██   ░███░██
+ ░█████░██░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 doc
+🟩 asyncapi
+🟩 events
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/doc-asyncapi-ui
+
+The AsyncAPI viewer for the AsyncAPI documents of `@leyyo/doc-asyncapi`: the page and its files,
+served by the HTTP server next to the documents, from the standalone bundle of the npm package
+`@asyncapi/react-component` (it needs no React of the application; never a CDN, some networks
+block them).
+
+```bash
+npm install @leyyo/doc-asyncapi-ui @leyyo/doc-asyncapi @leyyo/doc @leyyo/common-http @leyyo/server @leyyo/core
+```
+
+```ts
+import { AsyncApiHost, AsyncApiProvider } from '@leyyo/doc-asyncapi';
+import { AsyncApiUiHost } from '@leyyo/doc-asyncapi-ui';
+
+AsyncApiProvider.create().attach(); // served at /infra/asyncapi.json
+// In the container: HttpServerHost, AsyncApiHost, AsyncApiUiHost.
+```
+
+- The page is at `/infra/asyncapi` below the context path (`ASYNCAPI_UI_DEFAULT_PATH`), its
+  files below it (`/infra/asyncapi/asyncapi.js`, `asyncapi.css`);
+  `asyncApiUi.configure({ path: '/events' })` moves it before the start.
+- It shows every served AsyncAPI document: one, or several with a picker (by their titles).
+- Its settings are a file of their own (`/infra/asyncapi/init.js`), so the page has no inline
+  script of its own.
+- Like the probes and the metrics, it runs no checks of the application: the rule in front of the
+  service closes all of `/infra`.
+- `AsyncApiUiHost` without an HTTP server is the developer error `leyyo.doc.no-server`; without a
+  served document `leyyo.doc.asyncapi-ui.no-document`; a path that is not one
+  `leyyo.doc.invalid-path`.

@@ -32,11 +32,13 @@ and DTOs (`@leyyo/doc`) and the providers that write a document of a format. The
 (`@leyyo/core`) and the HTTP contract (`@leyyo/common-http`) live in leyyo/common-mono, the HTTP
 server (`@leyyo/server`) in leyyo/server-mono; all are installed from the registry. All workspaces share one version.
 
-| Workspace  | Folder                  | Package                 | What it is                                                             |
-| ---------- | ----------------------- | ----------------------- | ---------------------------------------------------------------------- |
-| base       | `workspaces/base`       | `@leyyo/doc`            | the `api-doc` area, the doc decorators, JSON Schema (`x-be-component`) |
-| openapi    | `workspaces/openapi`    | `@leyyo/doc-openapi`    | the OpenAPI 3.1 document of the HTTP routes (`x-be-component`)         |
-| swagger-ui | `workspaces/swagger-ui` | `@leyyo/doc-swagger-ui` | Swagger UI of the served OpenAPI documents (`x-be-component`)          |
+| Workspace   | Folder                   | Package                  | What it is                                                              |
+| ----------- | ------------------------ | ------------------------ | ----------------------------------------------------------------------- |
+| base        | `workspaces/base`        | `@leyyo/doc`             | the `api-doc` area, the doc decorators, JSON Schema (`x-be-component`)  |
+| openapi     | `workspaces/openapi`     | `@leyyo/doc-openapi`     | the OpenAPI 3.1 document of the HTTP routes (`x-be-component`)          |
+| swagger-ui  | `workspaces/swagger-ui`  | `@leyyo/doc-swagger-ui`  | Swagger UI of the served OpenAPI documents (`x-be-component`)           |
+| asyncapi    | `workspaces/asyncapi`    | `@leyyo/doc-asyncapi`    | the AsyncAPI 3.0 document of the event contracts (`x-be-component`)     |
+| asyncapi-ui | `workspaces/asyncapi-ui` | `@leyyo/doc-asyncapi-ui` | the AsyncAPI viewer of the served AsyncAPI documents (`x-be-component`) |
 
 ## Commands
 

@@ -24,7 +24,9 @@
   "workspaces": [
     "workspaces/base",
     "workspaces/openapi",
-    "workspaces/swagger-ui"
+    "workspaces/swagger-ui",
+    "workspaces/asyncapi",
+    "workspaces/asyncapi-ui"
   ],
   "engines": {
     "node": ">=26"
