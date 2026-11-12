@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-openapi",
-  "version": "4.1.32",
+  "version": "4.1.33",
   "description": "The OpenAPI 3.1 provider of the Leyyo api-doc area: builds the document of the HTTP routes and serves it",
   "keywords": [
     "leyyo",
@@ -65,5 +65,18 @@
     "@leyyo/core": "^4.1.199",
     "@leyyo/doc": "*",
     "@leyyo/server": "^4.1.51"
+  },
+  "leyyo": {
+    "cli": {
+      "entry": "./dist/cli.js",
+      "commands": {
+        "openapi": {
+          "description": "Writes the OpenAPI document of the HTTP routes from the built code, as the server would serve it: [--out <file>] [--context-path <path>] [--title <t>] [--version <v>] [--description <d>]",
+          "covers": [
+            "@leyyo/common-http"
+          ]
+        }
+      }
+    }
   }
 }

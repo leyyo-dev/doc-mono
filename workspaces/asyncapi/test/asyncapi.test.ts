@@ -316,6 +316,16 @@ describe('[1.4] other areas', () => {
     const isError = (x: { readonly severity: number }): boolean => x.severity === 0;
     expect(diagnostics.filter(isError)).toEqual([]);
   });
+
+  it('[1.4.5] service names the start of the groups, instead of the one of the process', () => {
+    const d = AsyncApiProvider.create('named')
+      .asyncapi({ service: 'orders-service' })
+      .attach()
+      .document(classes) as Doc;
+    expect(d['operations']?.['OrderBillingListener.created']).toMatchObject({
+      'x-leyyo-group': 'orders-service.order-billing',
+    });
+  });
 });
 
 describe('[1.2] serving', () => {

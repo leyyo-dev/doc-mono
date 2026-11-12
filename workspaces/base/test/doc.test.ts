@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   config,
@@ -26,6 +29,7 @@ import {
 } from '@leyyo/core';
 import {
   ApiDocProvider,
+  apiDocCli,
   apiDocHub,
   ApiDocSetup,
   Deprecated,
@@ -38,6 +42,7 @@ import {
   Summary,
   Tag,
   type ApiDocSetupOptions,
+  type CliRequest,
   type JsonSchema,
 } from '@leyyo/doc';
 
@@ -521,6 +526,70 @@ describe('[1.5] hub', () => {
       config.$testReset();
     }
     expect(TestDocProvider.create('plain').attach().description).toBe(systemInfo.description);
+  });
+});
+
+describe('[1.6] CLI entries', () => {
+  const requestOf = (args: readonly string[], dir = ''): CliRequest => ({
+    command: 'openapi',
+    args,
+    project: { name: '@acme/orders-service', version: '1.4.2', description: 'Orders' },
+    definitions: [{ kind: 'controller', name: 'X', dir, file: 'src/x.ts' }],
+  });
+
+  it('[1.6.1] the request comes from the leyyo CLI only', () => {
+    vi.stubEnv('LEYYO_CLI_REQUEST', '');
+    try {
+      expect(() => apiDocCli.request()).toThrow(
+        expect.objectContaining({ code: 'leyyo.doc.cli.no-request' }) as Error,
+      );
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-doc-cli-'));
+      const file = path.join(dir, 'request.json');
+      fs.writeFileSync(file, JSON.stringify(requestOf([])));
+      vi.stubEnv('LEYYO_CLI_REQUEST', file);
+      expect(apiDocCli.request().project.name).toBe('@acme/orders-service');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('[1.6.2] flags and the options of .doc(...): the project, each replaced by its flag', () => {
+    const request = requestOf(['--out', 'x.json', '--title=Orders API']);
+    expect(apiDocCli.flag(request, 'out')).toBe('x.json');
+    expect(apiDocCli.flag(request, 'missing')).toBeUndefined();
+    expect(apiDocCli.docOptions(request)).toEqual({
+      path: false,
+      title: 'Orders API',
+      version: '1.4.2',
+      description: 'Orders',
+    });
+  });
+
+  it('[1.6.3] loads the built files of the kinds asked for; a file not built is refused', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-doc-cli-'));
+    const request = requestOf([], dir);
+    await expect(apiDocCli.load(request, ['controller'])).rejects.toThrow(
+      expect.objectContaining({ code: 'leyyo.doc.cli.not-built' }) as Error,
+    );
+    fs.mkdirSync(path.join(dir, 'dist'));
+    fs.writeFileSync(path.join(dir, 'dist', 'x.js'), 'globalThis.leyyoDocCliLoaded = true;\n');
+    expect(await apiDocCli.load(request, ['listener'])).toBe(0);
+    expect(await apiDocCli.load(request, ['controller'])).toBe(1);
+    expect((globalThis as Record<string, unknown>)['leyyoDocCliLoaded']).toBe(true);
+  });
+
+  it('[1.6.4] writes the document to --out, else to stdout', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-doc-cli-'));
+    const out = path.join(dir, 'doc.json');
+    apiDocCli.write(requestOf(['--out', out]), { a: 1 });
+    expect(JSON.parse(fs.readFileSync(out, 'utf8'))).toEqual({ a: 1 });
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      apiDocCli.write(requestOf([]), { b: 2 });
+      expect(String(write.mock.calls[0]?.[0])).toBe('{\n  "b": 2\n}\n');
+    } finally {
+      write.mockRestore();
+    }
   });
 });
 

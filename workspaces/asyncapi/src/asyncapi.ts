@@ -49,6 +49,11 @@ export interface AsyncApiOptions {
    * when its provider is `ws`.
    */
   readonly protocols?: Readonly<Partial<Record<Exclude<AsyncApiArea, 'ws'>, string>>>;
+  /**
+   * The service the consumer groups start with (`<service>.<purpose>`); `systemInfo.serviceName`
+   * by default. The CLI entry gives the project's, since it runs as a process of its own.
+   */
+  readonly service?: string;
 }
 
 /** Options an AsyncAPI document setup collects. */
@@ -111,17 +116,19 @@ interface AreaSpec {
   readonly sendOf: (options: unknown) => SendSpec;
   readonly receiver: string;
   readonly receive: string;
-  /** The targets of a reading endpoint, with the group of its class (`host`). */
-  readonly receiveOf: (options: unknown, host: AnyClass, hostOptions: unknown) => ReceiveSpec;
+  /** The targets of a reading endpoint, with the group of its class (`host`) in the service. */
+  readonly receiveOf: (
+    options: unknown,
+    host: AnyClass,
+    hostOptions: unknown,
+    service: string,
+  ) => ReceiveSpec;
 }
 
 type Options = Readonly<Record<string, unknown>>;
 const optionsOf = (value: unknown): Options => (value ?? {}) as Options;
 const numberOf = (value: unknown): number | undefined =>
   typeof value === 'number' ? value : undefined;
-
-/** The service of the groups, `service` without one. */
-const serviceName = (): string => systemInfo.serviceName ?? 'service';
 
 /** The purpose of a listener as the broker derives it (`_purposeOf` of its listeners). */
 const purposeOf = (cls: AnyClass): string =>
@@ -142,13 +149,13 @@ const AREAS: readonly AreaSpec[] = [
     },
     receiver: 'leyyo.broker.Listener',
     receive: 'leyyo.broker.OnEvent',
-    receiveOf: (o, host, hostOptions) => {
+    receiveOf: (o, host, hostOptions, service) => {
       const h = optionsOf(hostOptions);
       const purpose = typeof h['purpose'] === 'string' ? h['purpose'] : purposeOf(host);
       const instance = h['isBroadcast'] === true ? '.<instance>' : '';
       return {
         targets: o as readonly MessagingTarget[],
-        group: `${serviceName()}.${purpose}${instance}`,
+        group: `${service}.${purpose}${instance}`,
       };
     },
   },
@@ -394,7 +401,12 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
             ...about,
           };
         } else if (entry.def.fqn === spec.receive && receiver !== undefined) {
-          const receive = spec.receiveOf(entry.options, cls, receiver.options);
+          const receive = spec.receiveOf(
+            entry.options,
+            cls,
+            receiver.options,
+            this._options.service ?? systemInfo.serviceName ?? 'service',
+          );
           const targets = receive.targets.map((t) => messagingPolicyTool.nameOf(t)).filter(isShown);
           for (const target of targets) {
             const id = channelOf(target);

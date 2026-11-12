@@ -80,3 +80,9 @@ OpenApiProvider.create()
   version, `description` the `TITLE` of the config, else the `description` of its package.json.
 - `.openapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
   `securitySchemes`, `security`, `tags`, `externalDocs`. `native` is `undefined`.
+- `leyyo openapi [--out <file>] [--context-path <path>]` of the leyyo CLI writes the same
+  document without starting the application: the package declares the command in its
+  package.json (`leyyo.cli`), and the CLI runs its entry (`dist/cli.js`) in the project's folder,
+  which loads the built controllers and builds the document with the code of the server (the
+  leyyo rule `prd.4.2`). `--title`, `--version` and `--description` replace the project's. The
+  project is built first (`npm run build`); a project without this package is told to add it.

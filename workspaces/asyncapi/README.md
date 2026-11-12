@@ -91,6 +91,11 @@ AsyncApiProvider.create()
   `document()` builds it at any time. `@leyyo/doc-asyncapi-ui` shows it in a page at
   `/infra/asyncapi`, and `apiDocHub` of `@leyyo/doc` sends it upstream.
 - `.asyncapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
-  `defaultContentType` (`application/json`), `protocols`. `native` is `undefined`.
+  `defaultContentType` (`application/json`), `protocols`, `service` (the start of the consumer groups, `systemInfo.serviceName` by default). `native` is `undefined`.
+- `leyyo asyncapi [--out <file>]` of the leyyo CLI writes the same document without starting the
+  application: the package declares the command in its package.json (`leyyo.cli`), and the CLI
+  runs its entry (`dist/cli.js`) in the project's folder, which loads the built senders, readers
+  and WebSocket controllers (the leyyo rule `prd.4.2`); the groups start with the project's
+  service (`service` of `.asyncapi(...)`). The project is built first.
 - gRPC is not part of it: its document comes from the `.proto` files (leyyo/grpc-mono).
 - The tests check the document with the AsyncAPI parser (`@asyncapi/parser`).

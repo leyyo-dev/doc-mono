@@ -98,6 +98,18 @@ application shows the routes and the events of every service in one place, and w
 who reads a topic across them. Nothing goes up without a document; a large document needs a hub
 transport that takes its size.
 
+## CLI entries
+
+A documentation package brings its command to the leyyo CLI (the leyyo rule `prd.4.2`): it
+declares it in its package.json (`"leyyo": { "cli": { "entry": "./dist/cli.js", "commands": {
+"openapi": { "description", "covers" } } } }`), and the CLI, which finds it among the project's
+dependencies, runs the entry in a process of its own in the project's folder, so the project's
+`@leyyo/core` holds the registry. `apiDocCli` is what such an entry uses: `request()` (from
+`LEYYO_CLI_REQUEST`: the command, its arguments, the definitions the CLI read from the sources
+and the project's name, version and description), `load(request, kinds)` (imports the built
+files of those definitions), `docOptions(request)`, `flag(request, name)` and `write(request,
+document)`.
+
 ## Providers
 
 A provider extends `ApiDocProvider` and its setup `ApiDocSetup` (`.doc({ path, title, version,

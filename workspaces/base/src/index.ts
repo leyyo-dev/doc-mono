@@ -28,3 +28,4 @@ export {
   type SchemaBuilderOptions,
 } from './schema.ts';
 export { apiDocHub, type ApiDocHub, type DeclaredApiDoc } from './api-doc-hub.ts';
+export { apiDocCli, type ApiDocCli, type CliDefinition, type CliRequest } from './api-doc-cli.ts';
