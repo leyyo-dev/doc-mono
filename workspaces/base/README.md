@@ -79,6 +79,11 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   `response`; `log` pipes never), so one definition says what the server does to the value.
 - Scoped rules go where their part is: `@MinLength.items(3)` into `items`, `.keys(...)` into
   `propertyNames`, `.values(...)` into `additionalProperties`.
+- The keys of a `Record` or a `Map` go into `propertyNames`, the values into
+  `additionalProperties`: `Record<LanguageCode, text>` allows the codes of `LanguageCode` as keys
+  (`{ en: 'Apple' }` is valid), `Record<text, integer>` any non-empty text. Keys are only allowed,
+  never required (decided 2026-11-13): a translation lacks languages, and a type that needs every
+  key (`Record<Weekday, Hours>`) is rare, so it writes a validator of its own.
 - `direction: 'output'` describes what a client gets back; the default is `input`. Pipes add
   keywords only on their own side. `nameSuffix` (`.Response`) names the class definitions of a
   builder apart from those of another one of the same document.
