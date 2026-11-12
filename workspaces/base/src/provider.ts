@@ -3,10 +3,12 @@ import { DeveloperError, provider, Provider, ProviderSetup, systemInfo } from '@
 /** Leyyo options of every API document (`.doc(...)`). */
 export interface ApiDocOptions {
   /**
-   * Where the document is served, below the context path: `/openapi.json`. Not served by
-   * default; `document()` still builds it.
+   * Where the document is served, below the context path: the format's default path when left
+   * out (`/infra/openapi.json`, next to the probes and metrics, so one rule in front of a service
+   * closes all of `/infra`), another path such as `/openapi.json` (one read from outside), or
+   * `false` for a document that is only built (`document()`), never served.
    */
-  readonly path?: string;
+  readonly path?: string | false;
   /** The name of the API; the application's package name by default. */
   readonly title?: string;
   /** The version of the API; the application's package version by default. */
@@ -50,22 +52,32 @@ export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
 
   /**
    * Takes the format, the name and the options every API document shares.
+   * @param tech The format: `openapi`.
+   * @param name The name of the provider; the format by default.
+   * @param options The options of `.doc(...)`.
+   * @param defaultPath Where the format serves a document whose options give no path.
    * @throws {DeveloperError} `leyyo.doc.invalid-path`.
    */
-  protected constructor(tech: string, name: string | undefined, options: ApiDocOptions = {}) {
+  protected constructor(
+    tech: string,
+    name: string | undefined,
+    options: ApiDocOptions = {},
+    defaultPath?: string,
+  ) {
     super(tech, name);
-    if (options.path !== undefined && !PATH.test(options.path)) {
+    const path = options.path === false ? undefined : (options.path ?? defaultPath);
+    if (path !== undefined && !PATH.test(path)) {
       throw new DeveloperError(
         'leyyo.doc.invalid-path',
-        `The path of an API document is such as '/openapi.json', not '${options.path}'`,
+        `The path of an API document is such as '/openapi.json', not '${path}'`,
         {
-          path: options.path,
+          path,
           hint: 'The document is served at this path below the context path of the HTTP server; it is one or more URL segments that start with /.',
-          fix: "Give a path such as .doc({ path: '/openapi.json' }), or leave path out to build the document without serving it.",
+          fix: "Give a path such as .doc({ path: '/openapi.json' }), leave it out for the default (/infra/openapi.json), or give path: false to build the document without serving it.",
         },
       );
     }
-    this.path = options.path;
+    this.path = path;
     this.title = options.title ?? systemInfo.serviceName ?? 'api';
     this.version = options.version ?? systemInfo.version ?? '0.0.0';
     this.description = options.description;

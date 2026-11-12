@@ -51,7 +51,6 @@ OpenApiProvider.create()
     securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
     security: [{ bearer: [] }],
   })
-  .doc({ path: '/openapi.json' })
   .attach();
 ```
 
@@ -69,7 +68,12 @@ OpenApiProvider.create()
   one; a class only answered has the plain name.
 - `@Throws` errors are grouped by their status, with the error body (`leyyo.http.Error`); a route
   with an input also answers 422.
-- With a `path`, `OpenApiHost` (added to the container next to `HttpServerHost`) serves the
-  document; it is built at the first request. `document()` builds it at any time.
+- `OpenApiHost` (added to the container next to `HttpServerHost`) serves the document at
+  `/infra/openapi.json` below the context path (`OPENAPI_DEFAULT_PATH`), next to the probes and
+  the metrics of leyyo/app-mono, so the rule in front of a service that closes `/infra` closes it
+  too; it runs no checks of the application. `.doc({ path: '/openapi.json' })` serves it
+  elsewhere (one read from outside), `.doc({ path: false })` only builds it. It is built at the
+  first request; `document()` builds it at any time. `@leyyo/doc-swagger-ui` shows it in a page
+  at `/infra/openapi`.
 - `.openapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
   `securitySchemes`, `security`, `tags`, `externalDocs`. `native` is `undefined`.

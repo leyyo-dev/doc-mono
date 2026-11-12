@@ -23,7 +23,8 @@
   "type": "module",
   "workspaces": [
     "workspaces/base",
-    "workspaces/openapi"
+    "workspaces/openapi",
+    "workspaces/swagger-ui"
   ],
   "engines": {
     "node": ">=26"

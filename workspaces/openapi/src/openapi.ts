@@ -62,6 +62,9 @@ export class OpenApiSetup extends ApiDocSetup<OpenApiProvider, OpenApiSetupOptio
   }
 }
 
+/** Where the document is served by default, below the context path (`.doc({ path })`). */
+export const OPENAPI_DEFAULT_PATH = '/infra/openapi.json';
+
 /** The OpenAPI version the document follows. */
 export const OPENAPI_VERSION = '3.1.0';
 
@@ -195,8 +198,9 @@ interface ErrorAnswer {
 /**
  * The OpenAPI 3.1 document of the HTTP routes: every controller's routes with their parameters,
  * bodies, answers and errors, the DTOs as JSON Schema and what the doc decorators add.
- * `OpenApiProvider.create().doc({ path: '/openapi.json' }).attach()`; with a path,
- * `OpenApiHost` serves it below the context path. There is no library behind it; `native` is
+ * `OpenApiProvider.create().attach()`; `OpenApiHost` serves it below the context path at
+ * `/infra/openapi.json` (`OPENAPI_DEFAULT_PATH`), another `.doc({ path })`, or not with
+ * `path: false`. There is no library behind it; `native` is
  * `undefined`.
  */
 export class OpenApiProvider extends ApiDocProvider<undefined> {
@@ -212,7 +216,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   }
 
   protected constructor(name: string | undefined, options: Readonly<OpenApiSetupOptions>) {
-    super('openapi', name, options.doc);
+    super('openapi', name, options.doc, OPENAPI_DEFAULT_PATH);
     this._options = options.openapi ?? {};
   }
 
