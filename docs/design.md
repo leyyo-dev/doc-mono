@@ -81,3 +81,23 @@ are items (`@Example('a') @Example('b')` gives `['a', 'b']`).
   read; a validator of them gives its own `sample` instead.
 - The bound of a type parameter (`T extends string | number`) is not in the type node; an
   unbound one gives a plain value.
+
+## Versions (2026-11-13)
+
+A route may come in several versions of one method and path (`@Version(n)` of
+`@leyyo/common-http`; its README has the rules: the version travels in `Accept` and
+`Content-Type`, `application/json; version=2`, and no version is 1). OpenAPI has one operation
+per method and path, so the versions are one operation:
+
+- The media types tell the versions apart: the request body and every answer have one media type
+  per version, `application/json` for version 1 (never written, as the server answers it) and
+  `application/json; version=2` from 2; an event stream `text/event-stream; version=2`.
+- The operation is the latest version's (its `operationId`, summary, tags, `deprecated`); its
+  parameters are those of every version, the latest's first when two have the same name and
+  place.
+- `x-leyyo-versions` lists each version with its `operationId` and `deprecated`, since a media
+  type cannot be marked deprecated.
+- 406 `UnacceptableVersionError` (and 415 `UnsupportedVersionError` when there is a body) is
+  added to the operations of versioned paths: several versions, or one version other than 1. A
+  route of version 1 alone is written as before versioning.
+- Error answers have no version: `application/json` with `leyyo.http.Error`.

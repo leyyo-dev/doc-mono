@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-asyncapi-ui",
-  "version": "4.1.37",
+  "version": "4.1.38",
   "description": "The AsyncAPI viewer for the AsyncAPI documents of the Leyyo api-doc area: the page and its files, served next to the documents",
   "keywords": [
     "leyyo",
@@ -55,17 +55,17 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/common-http": "^4.1.207",
-    "@leyyo/core": "^4.1.211",
+    "@leyyo/common-http": "^4.1.212",
+    "@leyyo/core": "^4.1.212",
     "@leyyo/doc": "*",
-    "@leyyo/server": "^4.1.56",
+    "@leyyo/server": "^4.1.59",
     "@leyyo/doc-asyncapi": "*"
   },
   "devDependencies": {
-    "@leyyo/common-http": "^4.1.207",
-    "@leyyo/core": "^4.1.211",
+    "@leyyo/common-http": "^4.1.212",
+    "@leyyo/core": "^4.1.212",
     "@leyyo/doc": "*",
-    "@leyyo/server": "^4.1.56",
+    "@leyyo/server": "^4.1.59",
     "@leyyo/doc-asyncapi": "*"
   },
   "dependencies": {

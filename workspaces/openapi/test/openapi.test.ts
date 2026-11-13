@@ -37,6 +37,7 @@ import {
   Status,
   Throws,
   Upload,
+  Version,
   type HttpFile,
 } from '@leyyo/common-http';
 import { Controller, httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
@@ -444,6 +445,86 @@ describe('[1.1] document', () => {
     expect(typeof body?.['count']).toBe('number');
     expect(body).not.toHaveProperty('unknown');
     expect(body).not.toHaveProperty('token');
+  });
+
+  it('[1.1.11] the versions of one method and path are one operation, a media type per version', () => {
+    class TicketV2Dto {
+      @Field('integer') id!: number;
+      @Field('text') name!: string;
+    }
+    class NewTicketDto {
+      @Field('text') title!: string;
+    }
+    class TicketQuery {
+      @Field('text | undefined') kind?: string;
+    }
+    @HttpApi('/tickets')
+    class TicketApi {
+      @Post()
+      @Input(NewTicketDto)
+      @Output(OrderDto)
+      create(input: NewTicketDto): Promise<OrderDto> {
+        return contract(input);
+      }
+
+      @Post()
+      @Version(2)
+      @Input(NewTicketDto)
+      @Output(TicketV2Dto)
+      @Deprecated()
+      createV2(input: NewTicketDto): Promise<TicketV2Dto> {
+        return contract(input);
+      }
+
+      @Get()
+      @Version(2)
+      @Input(TicketQuery)
+      @Output(TicketV2Dto)
+      list(input: TicketQuery): Promise<TicketV2Dto> {
+        return contract(input);
+      }
+
+      @Get('/one')
+      @Output(OrderDto)
+      one(): Promise<OrderDto> {
+        return contract();
+      }
+    }
+    @Controller()
+    class TicketController extends TicketApi {}
+    const doc = OpenApiProvider.create().attach().document([TicketController]) as Doc;
+    type Operation = Record<string, unknown> & {
+      requestBody?: { content: Record<string, unknown> };
+      responses: Record<string, { description: string; content?: Record<string, unknown> }>;
+    };
+    const post = doc['paths']?.['/tickets']?.['post'] as Operation;
+    expect(Object.keys(post.requestBody?.content ?? {})).toEqual([
+      'application/json',
+      'application/json; version=2',
+    ]);
+    expect(Object.keys(post.responses['201']?.content ?? {})).toEqual([
+      'application/json',
+      'application/json; version=2',
+    ]);
+    expect(post.responses['406']?.description).toBe('UnacceptableVersionError');
+    expect(post.responses['415']?.description).toBe('UnsupportedVersionError');
+    expect(post['operationId']).toBe('TicketController.createV2');
+    expect(post['x-leyyo-versions']).toEqual([
+      { version: 1, operationId: 'TicketController.create' },
+      { version: 2, operationId: 'TicketController.createV2', deprecated: true },
+    ]);
+    // A route of version 2 alone still names it; a client without a version gets 406.
+    const list = doc['paths']?.['/tickets']?.['get'] as Operation;
+    expect(Object.keys(list.responses['200']?.content ?? {})).toEqual([
+      'application/json; version=2',
+    ]);
+    expect(list.responses['406']).toBeDefined();
+    expect(list.responses['415']).toBeUndefined();
+    // A route of version 1 alone is as before versioning.
+    const one = doc['paths']?.['/tickets/one']?.['get'] as Operation;
+    expect(Object.keys(one.responses['200']?.content ?? {})).toEqual(['application/json']);
+    expect(one).not.toHaveProperty('x-leyyo-versions');
+    expect(one.responses['406']).toBeUndefined();
   });
 });
 

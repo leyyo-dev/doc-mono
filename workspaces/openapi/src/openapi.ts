@@ -24,7 +24,10 @@ import {
 import {
   HttpList,
   joinPath,
+  mediaVersion,
   routesOf,
+  UnacceptableVersionError,
+  UnsupportedVersionError,
   sourcesOf,
   type ErrorClass,
   type HttpRoute,
@@ -271,6 +274,8 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           };
     const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
     const paths: Record<string, Record<string, unknown>> = {};
+    // The versions of one method and path are one operation (OpenAPI has one per method).
+    const versions = new Map<string, VersionedOperation[]>();
     for (const cls of controllers ?? registry.classesBy(registry.get(Controller))) {
       const [host] = registry.decoratorsOf(cls, { def: registry.get(Controller) });
       const given = (host?.options as ControllerOptions | undefined)?.path ?? '';
@@ -278,10 +283,17 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       const basePath = read === '' || read.startsWith('/') ? read : `/${read}`;
       for (const route of routesOf(cls, basePath)) {
         const path = joinPath(contextPath, route.path).replaceAll(/:([^/]+)/g, '{$1}');
-        paths[path] = {
-          ...paths[path],
-          [route.method.toLowerCase()]: this._operation(cls, route, builder, answers, samplers),
-        };
+        const method = route.method.toLowerCase();
+        const operation = this._operation(cls, route, builder, answers, samplers);
+        const key = `${method} ${path}`;
+        versions.set(key, [...(versions.get(key) ?? []), { version: route.version, operation }]);
+        paths[path] = { ...paths[path], [method]: operation };
+      }
+    }
+    for (const [key, operations] of versions) {
+      const [method = '', path = ''] = key.split(' ', 2);
+      if (operations.length > 1 || operations.some((o) => o.version !== 1)) {
+        paths[path] = { ...paths[path], [method]: mergeVersions(operations) };
       }
     }
     const o = this._options;
@@ -350,7 +362,15 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       ...(parameters.length === 0 ? {} : { parameters }),
       ...(body.length === 0
         ? {}
-        : { requestBody: this._body(body, samplers?.input, `${operationId}.body`, given) }),
+        : {
+            requestBody: this._body(
+              body,
+              samplers?.input,
+              `${operationId}.body`,
+              given,
+              route.version,
+            ),
+          }),
       responses: {
         ...this._success(route, answers, samplers?.output, `${operationId}.response`),
         ...this._errors(route),
@@ -378,6 +398,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     sampler: SampleBuilder | undefined,
     place: string,
     given: Readonly<Record<string, unknown>> | undefined,
+    version: number,
   ): JsonSchema {
     const hasUpload = fields.some((f) => f.source === 'upload');
     const required = fields.filter((f) => f.field.isRequired).map((f) => f.field.name);
@@ -403,7 +424,10 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       content: hasUpload
         ? { 'multipart/form-data': { schema } }
         : {
-            'application/json': { schema, ...(example === undefined ? {} : { example }) },
+            [mediaVersion.of('application/json', version)]: {
+              schema,
+              ...(example === undefined ? {} : { example }),
+            },
           },
     };
   }
@@ -431,14 +455,19 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       return {
         [String(status)]: {
           description: `Server-sent events, the data of each as the schema${parts.length === 0 ? '' : `; ${parts.join(', ')}`}`,
-          content: { 'text/event-stream': { schema } },
+          content: { [mediaVersion.of('text/event-stream', route.version)]: { schema } },
         },
       };
     }
     return {
       [String(status)]: {
         description: isList(route.output) ? 'A page of records' : 'Done',
-        content: { 'application/json': { schema, ...exampleOf(sampler, schema, place) } },
+        content: {
+          [mediaVersion.of('application/json', route.version)]: {
+            schema,
+            ...exampleOf(sampler, schema, place),
+          },
+        },
       },
     };
   }
@@ -471,6 +500,83 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         ]),
     );
   }
+}
+
+/** One version of an operation. */
+interface VersionedOperation {
+  readonly version: number;
+  readonly operation: JsonSchema;
+}
+
+/** An error answer of the versions: the standard error body, its names in the description. */
+function versionError(given: unknown, name: string): JsonSchema {
+  const description = (given as { readonly description?: unknown } | undefined)?.description;
+  return {
+    description: typeof description === 'string' ? `${description}, ${name}` : name,
+    content: { 'application/json': { schema: { $ref: `${REF_PREFIX}${ERROR_SCHEMA}` } } },
+  };
+}
+
+/**
+ * The versions of one method and path as one operation (`@Version`): the latest version's, with
+ * the media types of every version in its request body and answers (`application/json` for
+ * version 1, `application/json; version=2`, ...), the parameters of every version, 406 (and 415
+ * with a body) for a version the route lacks, and `x-leyyo-versions` with the operation of each.
+ */
+function mergeVersions(operations: readonly VersionedOperation[]): JsonSchema {
+  const sorted = [...operations].sort((a, b) => a.version - b.version);
+  const latest = sorted.at(-1)?.operation ?? {};
+  type Part = Readonly<Record<string, unknown>>;
+  const partOf = (value: unknown): Part =>
+    typeof value === 'object' && value !== null ? (value as Part) : {};
+  const parameters = new Map<string, unknown>();
+  for (const { operation } of sorted.toReversed()) {
+    for (const parameter of (operation['parameters'] as readonly Part[] | undefined) ?? []) {
+      const key = `${String(parameter['in'])} ${String(parameter['name'])}`;
+      if (!parameters.has(key)) {
+        parameters.set(key, parameter);
+      }
+    }
+  }
+  const bodies = sorted.flatMap(({ operation }) =>
+    operation['requestBody'] === undefined ? [] : [partOf(operation['requestBody'])],
+  );
+  const responses: Record<string, Part> = {};
+  for (const { operation } of sorted) {
+    for (const [status, answer] of Object.entries(partOf(operation['responses']))) {
+      const known = responses[status];
+      const part = partOf(answer);
+      responses[status] = {
+        ...known,
+        ...part,
+        ...(known?.['content'] === undefined && part['content'] === undefined
+          ? {}
+          : { content: { ...partOf(known?.['content']), ...partOf(part['content']) } }),
+      };
+    }
+  }
+  responses['406'] = versionError(responses['406'], UnacceptableVersionError.name);
+  if (bodies.length > 0) {
+    responses['415'] = versionError(responses['415'], UnsupportedVersionError.name);
+  }
+  return {
+    ...latest,
+    ...(parameters.size === 0 ? {} : { parameters: [...parameters.values()] }),
+    ...(bodies.length === 0
+      ? {}
+      : {
+          requestBody: {
+            required: bodies.some((b) => b['required'] === true),
+            content: Object.assign({}, ...bodies.map((b) => partOf(b['content']))) as Part,
+          },
+        }),
+    responses,
+    'x-leyyo-versions': sorted.map(({ version, operation }) => ({
+      version,
+      operationId: operation['operationId'],
+      ...(operation['deprecated'] === true ? { deprecated: true } : {}),
+    })),
+  };
 }
 
 /** The status an error class answers with: its `$status`, 500 without one. */
