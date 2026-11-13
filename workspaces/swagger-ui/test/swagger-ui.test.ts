@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Container,
   DeveloperError,
+  Injectable,
   Lifecycle,
+  OnBootstrap,
   packageGuard,
   provider,
   Registry,
@@ -109,6 +111,32 @@ describe('[1.1] page', () => {
         swaggerUi.configure({ path: 'docs' });
       }),
     ).toBe('leyyo.doc.invalid-path');
+  });
+
+  it('[1.1.4] an application that attaches the server and the document at bootstrap is served', async () => {
+    let memory: MemoryHttpProvider | undefined;
+    @Injectable()
+    class AppSetup {
+      @OnBootstrap() attach(): void {
+        memory = MemoryHttpProvider.create().http({}).attach();
+        OpenApiProvider.create().attach();
+      }
+    }
+    const lifecycle = new Lifecycle({
+      container: new Container({
+        classes: [HttpServerHost, SwaggerUiHost, OpenApiHost, AppSetup],
+      }),
+      registry: new Registry(),
+    });
+    await lifecycle.start();
+    try {
+      const page = await memory?.inject({ method: 'GET', path: '/infra/openapi' });
+      expect(page?.status).toBe(200);
+      const doc = await memory?.inject({ method: 'GET', path: '/infra/openapi.json' });
+      expect(doc?.status).toBe(200);
+    } finally {
+      await lifecycle.stop();
+    }
   });
 });
 

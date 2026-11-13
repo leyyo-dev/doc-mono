@@ -14,7 +14,7 @@ import {
   provider,
   Registry,
 } from '@leyyo/core';
-import { Deprecated, Description, Summary, Tag } from '@leyyo/doc';
+import { Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
 import {
   ERROR_SCHEMA,
   OPENAPI_DEFAULT_PATH,
@@ -414,6 +414,36 @@ describe('[1.1] document', () => {
       .attach()
       .document([OrderController]);
     expect(JSON.stringify(plain)).not.toContain('"example"');
+  });
+
+  it('[1.1.10] an object example of the input class gives its parameters and body fields', () => {
+    @Example({ token: 'k-1', title: 'Spring sale', unknown: 1 })
+    class SaleDto {
+      @Header('Sale-Token') @Field('text') token!: string;
+      @Field('text') title!: string;
+      @Field('integer') count!: number;
+    }
+    @HttpApi('/sales')
+    class SaleApi {
+      @Post()
+      @Input(SaleDto)
+      create(input: SaleDto): Promise<void> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class SaleController extends SaleApi {}
+    const doc = OpenApiProvider.create().attach().document([SaleController]) as Doc;
+    const post = doc['paths']?.['/sales']?.['post'] ?? {};
+    const [token] = post['parameters'] as Record<string, unknown>[];
+    expect(token?.['example']).toBe('k-1');
+    const body = (
+      post['requestBody'] as { content: Record<string, { example: Record<string, unknown> }> }
+    ).content['application/json']?.example;
+    expect(body?.['title']).toBe('Spring sale');
+    expect(typeof body?.['count']).toBe('number');
+    expect(body).not.toHaveProperty('unknown');
+    expect(body).not.toHaveProperty('token');
   });
 });
 

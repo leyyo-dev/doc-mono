@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { DeveloperError, Injectable, OnBootstrap, provider, setupError } from '@leyyo/core';
+import { DeveloperError, Injectable, OnReady, provider, setupError } from '@leyyo/core';
 import { joinPath } from '@leyyo/common-http';
 import { OpenApiProvider } from '@leyyo/doc-openapi';
-import { HttpServerProvider, type HttpReply } from '@leyyo/server';
+import { HttpServerHost, HttpServerProvider, type HttpReply } from '@leyyo/server';
 
 /** Where the page is served by default, below the context path, next to `/infra/openapi.json`. */
 export const SWAGGER_UI_DEFAULT_PATH = '/infra/openapi';
@@ -97,11 +97,12 @@ function answer(contentType: string, body: string | Uint8Array): HttpReply {
 @Injectable()
 export class SwaggerUiHost {
   /**
-   * Adds the routes of the page before the server starts.
+   * Adds the routes of the page when the application gets ready: after the bootstrap hooks, which
+   * attach the server and the documents, and before `HttpServerHost` listens.
    * @throws {DeveloperError} `leyyo.doc.no-server` without an HTTP server,
    * `leyyo.doc.swagger-ui.no-document` when no OpenAPI document is served.
    */
-  @OnBootstrap()
+  @OnReady({ before: [HttpServerHost] })
   serve(): void {
     const server = provider.find(HttpServerProvider);
     if (server === undefined) {

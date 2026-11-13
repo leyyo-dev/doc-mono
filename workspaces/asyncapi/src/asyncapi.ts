@@ -1,7 +1,7 @@
 import {
   Injectable,
   messagingPolicyTool,
-  OnBootstrap,
+  OnReady,
   provider,
   registry,
   setupError,
@@ -23,7 +23,7 @@ import {
   type JsonSchema,
 } from '@leyyo/doc';
 import { joinPath } from '@leyyo/common-http';
-import { HttpServerProvider } from '@leyyo/server';
+import { HttpServerHost, HttpServerProvider } from '@leyyo/server';
 
 /** The messaging areas the document reads, and the WebSocket server. */
 export type AsyncApiArea = 'broker' | 'queue' | 'pubsub' | 'mqtt' | 'ws';
@@ -616,11 +616,12 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
 @Injectable()
 export class AsyncApiHost {
   /**
-   * Adds the routes of the documents before the server starts.
+   * Adds the routes of the documents when the application gets ready: after the bootstrap
+   * hooks, which attach the server and the documents, and before `HttpServerHost` listens.
    * @throws {DeveloperError} `leyyo.doc.no-server` when a document has a path and there is no
    * HTTP server.
    */
-  @OnBootstrap()
+  @OnReady({ before: [HttpServerHost] })
   serve(): void {
     const docs = provider
       .list()

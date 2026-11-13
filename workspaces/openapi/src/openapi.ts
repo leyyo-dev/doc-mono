@@ -1,7 +1,7 @@
 import {
   classNode,
   Injectable,
-  OnBootstrap,
+  OnReady,
   provider,
   registry,
   setupError,
@@ -30,7 +30,12 @@ import {
   type HttpRoute,
   type HttpSource,
 } from '@leyyo/common-http';
-import { Controller, HttpServerProvider, type ControllerOptions } from '@leyyo/server';
+import {
+  Controller,
+  HttpServerHost,
+  HttpServerProvider,
+  type ControllerOptions,
+} from '@leyyo/server';
 
 /**
  * Options of `.openapi(...)`: parts of the OpenAPI document written as they are. Leyyo writes
@@ -318,6 +323,10 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     const tags = [...new Set([...classDoc.tags, ...doc.tags])];
     const input =
       route.inputClass === undefined ? [] : this._inputOf(route, route.inputClass, builder);
+    // An object `@Example` of the input class gives the values of the fields it names.
+    const given = (route.inputClass === undefined ? [] : docOf(route.inputClass).examples).find(
+      (e): e is Record<string, unknown> => typeof e === 'object' && e !== null,
+    );
     const parameters = input
       .filter((i) => i.source === 'path' || i.source === 'query' || i.source === 'header')
       .map((i) => ({
@@ -325,7 +334,9 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         in: i.source,
         required: i.source === 'path' || i.field.isRequired,
         schema: i.field.schema,
-        ...exampleOf(samplers?.input, i.field.schema, `${operationId}.${i.key}`),
+        ...(given !== undefined && i.field.name in given
+          ? { example: given[i.field.name] }
+          : exampleOf(samplers?.input, i.field.schema, `${operationId}.${i.key}`)),
       }));
     const body = input.filter((i) => i.source === 'body' || i.source === 'upload');
     return {
@@ -339,7 +350,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       ...(parameters.length === 0 ? {} : { parameters }),
       ...(body.length === 0
         ? {}
-        : { requestBody: this._body(body, samplers?.input, `${operationId}.body`) }),
+        : { requestBody: this._body(body, samplers?.input, `${operationId}.body`, given) }),
       responses: {
         ...this._success(route, answers, samplers?.output, `${operationId}.response`),
         ...this._errors(route),
@@ -366,6 +377,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     fields: readonly { readonly field: FieldSchema; readonly source: HttpSource }[],
     sampler: SampleBuilder | undefined,
     place: string,
+    given: Readonly<Record<string, unknown>> | undefined,
   ): JsonSchema {
     const hasUpload = fields.some((f) => f.source === 'upload');
     const required = fields.filter((f) => f.field.isRequired).map((f) => f.field.name);
@@ -379,11 +391,20 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       ),
       ...(required.length === 0 ? {} : { required }),
     };
+    // The body fields the class example names lie over the sample.
+    const own = Object.entries(given ?? {}).filter(([name]) => name in schema.properties);
+    const sample = exampleOf(sampler, schema, place).example;
+    const example =
+      own.length === 0 || typeof sample !== 'object' || sample === null
+        ? sample
+        : { ...sample, ...Object.fromEntries(own) };
     return {
       required: required.length > 0,
       content: hasUpload
         ? { 'multipart/form-data': { schema } }
-        : { 'application/json': { schema, ...exampleOf(sampler, schema, place) } },
+        : {
+            'application/json': { schema, ...(example === undefined ? {} : { example }) },
+          },
     };
   }
 
@@ -479,11 +500,12 @@ function uploadSchema(node: TypeNode): JsonSchema {
 @Injectable()
 export class OpenApiHost {
   /**
-   * Adds the routes of the documents before the server starts.
+   * Adds the routes of the documents when the application gets ready: after the bootstrap
+   * hooks, which attach the server and the documents, and before `HttpServerHost` listens.
    * @throws {DeveloperError} `leyyo.doc.no-server` when a document has a path and there is no
    * HTTP server.
    */
-  @OnBootstrap()
+  @OnReady({ before: [HttpServerHost] })
   serve(): void {
     const docs = provider
       .list()
