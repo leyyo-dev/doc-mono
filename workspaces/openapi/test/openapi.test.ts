@@ -212,7 +212,11 @@ describe('[1.1] document', () => {
     const answer = (
       doc['paths']?.['/orders']?.['get']?.['responses'] as Record<string, Record<string, unknown>>
     )['200'];
-    expect(answer).toEqual({
+    const list = (answer?.['content'] as Record<string, Record<string, unknown>>)[
+      'application/json'
+    ]?.['example'];
+    expect(Object.keys(list as object)).toEqual(['items', 'pagination']);
+    expect(answer).toMatchObject({
       description: 'A page of records',
       content: {
         'application/json': {
@@ -275,7 +279,12 @@ describe('[1.1] document', () => {
       responses: {
         200: {
           description: 'Done',
-          content: { 'application/json': { schema: { type: 'string', minLength: 1 } } },
+          content: {
+            'application/json': {
+              schema: { type: 'string', minLength: 1 },
+              example: '1s9oiinm1y61175nn',
+            },
+          },
         },
       },
     });
@@ -379,6 +388,32 @@ describe('[1.1] document', () => {
     expect(post['requestBody']).toMatchObject({
       content: { 'application/json': { schema: { properties: { note: ref(note) } } } },
     });
+  });
+
+  it('[1.1.9] parameters, bodies and answers carry a sample; .openapi({ samples: false }) none', () => {
+    const paths = document()['paths'] ?? {};
+    const one = paths['/orders/{orderId}']?.['get'] ?? {};
+    const [orderId] = one['parameters'] as Record<string, unknown>[];
+    expect(Number.isInteger(orderId?.['example'])).toBe(true);
+    const exampleOf = (part: unknown): Record<string, unknown> =>
+      (part as { content: Record<string, { example: Record<string, unknown> }> }).content[
+        'application/json'
+      ]?.example ?? {};
+    const order = exampleOf((one['responses'] as Record<string, unknown>)['200']);
+    expect([typeof order['id'], typeof order['title']]).toEqual(['number', 'string']);
+    const body = exampleOf(paths['/orders']?.['post']?.['requestBody']);
+    expect([typeof body['title'], typeof body['note']]).toEqual(['string', 'string']);
+    // The same in every build.
+    provider.$testClear('api-doc');
+    expect(document()['paths']).toEqual(paths);
+    provider.$testClear('api-doc');
+    const avatar = paths['/orders/{orderId}/avatar']?.['post'] ?? {};
+    expect(JSON.stringify(avatar['requestBody'])).not.toContain('example');
+    const plain = OpenApiProvider.create()
+      .openapi({ samples: false })
+      .attach()
+      .document([OrderController]);
+    expect(JSON.stringify(plain)).not.toContain('"example"');
   });
 });
 

@@ -87,7 +87,28 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
 - `direction: 'output'` describes what a client gets back; the default is `input`. Pipes add
   keywords only on their own side. `nameSuffix` (`.Response`) names the class definitions of a
   builder apart from those of another one of the same document.
-- `@Pii` and `@Secret` add `x-pii`; `@Exclude` and `@Secret` make a field `writeOnly`.
+- `@Pii` and `@Secret` add `x-pii`; `@Exclude` and `@Secret` make a field `writeOnly`; a
+  `@Secret` text has `format: 'password'`.
+
+## Samples
+
+`SampleBuilder` makes a sample value of a schema a `SchemaBuilder` wrote, for the `example`s of a
+document: `new SampleBuilder(schemas).of(schema, 'Orders.list.limit')`. The value looks random but
+is seeded with its place, so it is the same in every build (`seed` changes it; `'random'` gives
+new values each time, for mocks).
+
+- The developer's `@Example` comes first; on a class it is an object, and the fields it leaves
+  out are filled. On an array field, examples that are not arrays are its items.
+- Then the samples of the validators and types: their named property `sample` gives
+  `{ values: [...] }`, next to `json-schema`. Then the standard formats (`uuid`, `email`,
+  `date-time`, `ipv4`, ...; reserved names such as `example.com` only), `const` and `enum`.
+- Last the type with its limits: numbers inside `minimum` / `maximum` (and the exclusive ones) on
+  `multipleOf`, texts inside `minLength` / `maxLength`, arrays with 1 or 2 items inside
+  `minItems` / `maxItems` (unique with `uniqueItems`), one branch of a union, every property of an
+  object. A class met again inside itself is left out.
+- A `@Secret` field is `****` (or `minLength` stars).
+
+The details are in `docs/design.md` of the repository.
 
 ## Hub
 

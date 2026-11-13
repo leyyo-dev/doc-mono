@@ -24,7 +24,7 @@ const descriptionDef = builtin('leyyo.doc.Description', () =>
 const exampleDef = builtin('leyyo.doc.Example', () =>
   registry.define<{ readonly value: unknown }>({
     fqn: 'leyyo.doc.Example',
-    targets: ['field', 'accessor'],
+    targets: ['class', 'field', 'accessor'],
     repeat: 'multiple',
     // A subclass's examples of a field replace the parent's.
     inherit: 'override',
@@ -54,7 +54,13 @@ export const Summary = summaryDef.factory((text: string) => summaryDef.decorate(
 /** A longer text of a class, an endpoint or a field; Markdown is allowed. */
 export const Description = descriptionDef.factory((text: string) => descriptionDef.decorate(text));
 
-/** An example value of a field; repeat it for several: `@Example('TR') @Example('DE')`. */
+/**
+ * An example value of a field, or of a DTO class as a whole; repeat it for several:
+ * `@Example('TR') @Example('DE')`. The samples of a document take it as it is, before anything
+ * they make themselves; on an array field, values that are not arrays are its items. An object
+ * example of a class may leave fields out; the samples fill them. Never put real personal data
+ * here, also not on a `@Pii` field: documents are shared.
+ */
 export const Example = exampleDef.factory((value: unknown) => exampleDef.decorate({ value }));
 
 /** Marks a class, an endpoint or a field as deprecated, optionally with what to use instead. */

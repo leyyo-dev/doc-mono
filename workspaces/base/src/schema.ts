@@ -30,6 +30,12 @@ export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema
 /** The named property of types, validators and pipes that this package reads. */
 const PROPERTY = 'json-schema';
 
+/**
+ * The named property of types and validators that gives sample values: `{ values: [...] }`
+ * (`SampleBuilder`).
+ */
+const SAMPLE_PROPERTY = 'sample';
+
 /** Options of a `SchemaBuilder`. */
 export interface SchemaBuilderOptions {
   /** Prefix of the references to classes: `#/$defs/` by default, `#/components/schemas/` in OpenAPI. */
@@ -86,6 +92,8 @@ interface RuleParts {
   readonly unwritten: JsonSchema[];
   /** The pipes of the side without keywords: `{ pipe, mode, options }`. */
   readonly pipes: JsonSchema[];
+  /** The sample values the validators give. */
+  readonly samples: unknown[];
 }
 
 /** The pipe modes of each side: what the server does to an input, and to an answer. */
@@ -94,7 +102,13 @@ const PIPE_SIDES: Readonly<Record<PropertyDirection, readonly PipeMode[]>> = {
   output: ['response'],
 };
 
-const EMPTY_RULES = (): RuleParts => ({ parts: [], unwritten: [], pipes: [] });
+const EMPTY_RULES = (): RuleParts => ({ parts: [], unwritten: [], pipes: [], samples: [] });
+
+/** The `values` of a `sample` property, when it gives a list. */
+function samplesOf(given: Readonly<Record<string, unknown>> | undefined): readonly unknown[] {
+  const values = given?.['values'];
+  return Array.isArray(values) ? (values as unknown[]) : [];
+}
 
 /** Whether a value can be written in JSON as it is: no dates, bigints, classes or functions. */
 function isJsonValue(value: unknown): boolean {
@@ -163,6 +177,8 @@ export class SchemaBuilder {
   private readonly _nameSuffix: string;
   private readonly _defs: Record<string, JsonSchema> = {};
   private readonly _building = new Set<string>();
+  /** The sample values of the types and validators, by the schema object they belong to. */
+  private readonly _samples = new WeakMap<JsonSchema, readonly unknown[]>();
 
   constructor(options: SchemaBuilderOptions = {}) {
     this._refPrefix = options.refPrefix ?? '#/$defs/';
@@ -173,6 +189,20 @@ export class SchemaBuilder {
   /** The definitions of the classes met so far, by name. */
   get defs(): Readonly<Record<string, JsonSchema>> {
     return this._defs;
+  }
+
+  /** Where the definitions are referred to: `#/$defs/` by default. */
+  get refPrefix(): string {
+    return this._refPrefix;
+  }
+
+  /**
+   * The sample values the types and validators gave for a schema this builder wrote (their
+   * `sample` property); empty when they gave none. The schema must be the object the builder
+   * returned or holds in `defs`, not a copy.
+   */
+  samplesOf(schema: JsonSchema): readonly unknown[] {
+    return this._samples.get(schema) ?? [];
   }
 
   /** The schema of a type: a type expression, a type node or a class. */
@@ -250,8 +280,14 @@ export class SchemaBuilder {
       // An unknown name (an unbound type parameter) says nothing about its values.
       return {};
     }
-    const own = def.properties?.[PROPERTY]?.(node.args, { direction: this._direction }) ?? {};
-    return { ...own, ...this._argsOf(node) };
+    const ctx = { direction: this._direction };
+    const own = def.properties?.[PROPERTY]?.(node.args, ctx) ?? {};
+    const schema = { ...own, ...this._argsOf(node) };
+    const samples = samplesOf(def.properties?.[SAMPLE_PROPERTY]?.(node.args, ctx));
+    if (samples.length > 0) {
+      this._samples.set(schema, samples);
+    }
+    return schema;
   }
 
   /** The schemas of the generic arguments of the built-in collections. */
@@ -293,6 +329,7 @@ export class SchemaBuilder {
     return {
       type: 'object',
       ...(doc.description === undefined ? {} : { description: doc.description }),
+      ...(doc.examples.length === 0 ? {} : { examples: doc.examples }),
       ...(doc.deprecated === undefined ? {} : { deprecated: true }),
       properties: Object.fromEntries(fields.map((f) => [f.name, f.schema])),
       ...(required.length === 0 ? {} : { required }),
@@ -304,8 +341,13 @@ export class SchemaBuilder {
     const isSecret = logPipes.includes(SECRET);
     const doc = docOf(cls, spec.name);
     const rules = this._rulesOf(cls, spec, node);
+    const typed = this._node(node);
     const own: JsonSchema = {
-      ...this._node(node),
+      ...typed,
+      // OpenAPI's hint for a secret; Swagger UI masks the input.
+      ...(isSecret && typed['type'] === 'string' && typed['format'] === undefined
+        ? { format: 'password' }
+        : {}),
       ...(doc.description === undefined ? {} : { description: doc.description }),
       ...(doc.examples.length === 0 ? {} : { examples: doc.examples }),
       ...(doc.deprecated === undefined ? {} : { deprecated: true }),
@@ -314,12 +356,18 @@ export class SchemaBuilder {
       ...(logPipes.includes(PII) || isSecret ? { 'x-pii': true } : {}),
     };
     // What a rule says wins over the field's own keywords, so the rules come last.
-    let schema = mergeRules(own, rules.get('self') ?? EMPTY_RULES());
+    const self = rules.get('self') ?? EMPTY_RULES();
+    let schema = mergeRules(own, self);
     for (const scope of ['items', 'keys', 'values'] as const) {
       const parts = rules.get(scope);
       if (parts !== undefined) {
         schema = this._scoped(schema, scope, parts);
       }
+    }
+    // The validators' samples first, then the type's.
+    const samples = [...self.samples, ...this.samplesOf(typed)];
+    if (samples.length > 0) {
+      this._samples.set(schema, samples);
     }
     if (schema['readOnly'] === true && schema['writeOnly'] === true) {
       throw new DeveloperError(
@@ -358,6 +406,19 @@ export class SchemaBuilder {
       });
       const entry = byScope.get(rule.scope) ?? EMPTY_RULES();
       byScope.set(rule.scope, entry);
+      if (mode === undefined) {
+        entry.samples.push(
+          ...samplesOf(
+            rule.spec.properties?.[SAMPLE_PROPERTY]?.(rule.options, {
+              direction: this._direction,
+              owner: cls,
+              field: spec.name,
+              scope: rule.scope,
+              node: seen,
+            }),
+          ),
+        );
+      }
       const { options } = rule;
       const written = options !== undefined && isJsonValue(options) ? { options } : {};
       if (part !== undefined) {
@@ -400,7 +461,12 @@ export class SchemaBuilder {
     }
     const inner = schema[keyword];
     const target = typeof inner === 'object' && inner !== null ? (inner as JsonSchema) : {};
-    return { ...schema, [keyword]: mergeRules(target, rules) };
+    const merged = mergeRules(target, rules);
+    const samples = [...rules.samples, ...this.samplesOf(target)];
+    if (samples.length > 0) {
+      this._samples.set(merged, samples);
+    }
+    return { ...schema, [keyword]: merged };
   }
 
   private _bindingsOf(cls: AnyClass, args: readonly TypeNode[]): ReadonlyMap<string, TypeNode> {

@@ -37,6 +37,7 @@ import {
   docOf,
   Example,
   JSON_SCHEMA_DIALECT,
+  SampleBuilder,
   SchemaBuilder,
   schemaOf,
   Summary,
@@ -608,5 +609,145 @@ describe('[1.4] package', () => {
     );
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
     expect((error as DeveloperError).params['packageName']).toBe('@leyyo/doc');
+  });
+});
+
+// A validator that gives its own samples, as the format validators of leyyo/rule-mono will.
+const ibanSpec: ValidatorSpec<undefined> = {
+  fqn: 'com.test.doc.IsIban',
+  message: 'Not an IBAN',
+  check: (value) => (typeof value === 'string' && /^[A-Z]{2}\d{2}/.test(value) ? undefined : {}),
+  properties: {
+    'json-schema': () => ({ pattern: '^[A-Z]{2}[0-9]{2}' }),
+    sample: () => ({ values: ['TR330006100519786457841326', 'DE89370400440532013000'] }),
+  },
+};
+const IsIban = defineValidator(ibanSpec);
+
+const limitSpec = (fqn: string, keyword: string): ValidatorSpec<number> => ({
+  fqn,
+  message: 'Out of range',
+  check: () => undefined,
+  properties: { 'json-schema': (limit) => ({ [keyword]: limit }) },
+});
+const Min = defineValidator(limitSpec('com.test.doc.Min', 'minimum'));
+const Max = defineValidator(limitSpec('com.test.doc.Max', 'maximum'));
+const MinLengthOf = defineValidator(limitSpec('com.test.doc.MinLength', 'minLength'));
+
+/** A sample of a type, its definitions made by the same builder. */
+function sampleOf(type: string, place = 'x', seed?: string): unknown {
+  const schemas = new SchemaBuilder();
+  const schema = schemas.of(type);
+  return new SampleBuilder(schemas, seed === undefined ? {} : { seed }).of(schema, place);
+}
+
+describe('[1.7] samples', () => {
+  it('[1.7.1] formats, enums and constants', () => {
+    expect(sampleOf('date')).toMatch(/^2026-\d{2}-\d{2}T/);
+    expect(["'draft'", "'active'"].map((v) => v.slice(1, -1))).toContain(
+      sampleOf("'draft' | 'active'"),
+    );
+    expect(sampleOf("'only'")).toBe('only');
+    const schemas = new SchemaBuilder();
+    const samples = new SampleBuilder(schemas);
+    expect(samples.of({ type: 'string', format: 'uuid' }, 'a')).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect(samples.of({ type: 'string', format: 'email' }, 'a')).toMatch(/@example\.com$/);
+    expect(samples.of({ type: 'string', format: 'ipv4' }, 'a')).toMatch(/^192\.0\.2\./);
+    expect(samples.of({ enum: ['a', 'b', 'c'], not: { enum: ['a', 'b'] } }, 'a')).toBe('c');
+  });
+
+  it('[1.7.2] the same place gives the same value; other places and seeds others', () => {
+    expect(sampleOf('date', 'a')).toBe(sampleOf('date', 'a'));
+    expect(sampleOf('date', 'a')).not.toBe(sampleOf('date', 'b'));
+    expect(sampleOf('date', 'a')).not.toBe(sampleOf('date', 'a', 'other'));
+    expect(sampleOf('date', 'a', 'random')).not.toBe(sampleOf('date', 'a', 'random'));
+  });
+
+  it('[1.7.3] numbers and texts stay inside their limits', () => {
+    const samples = new SampleBuilder(new SchemaBuilder());
+    for (let index = 0; index < 50; index++) {
+      const place = `n${String(index)}`;
+      const int = samples.of({ type: 'integer', minimum: 5, maximum: 9 }, place) as number;
+      expect(Number.isInteger(int) && int >= 5 && int <= 9).toBe(true);
+      const ex = samples.of({ type: 'integer', exclusiveMinimum: 0, exclusiveMaximum: 3 }, place);
+      expect([1, 2]).toContain(ex);
+      const even = samples.of({ type: 'integer', minimum: 1, maximum: 9, multipleOf: 2 }, place);
+      expect([2, 4, 6, 8]).toContain(even);
+      const low = samples.of({ type: 'number', maximum: -10 }, place) as number;
+      expect(low <= -10 && low >= -1010).toBe(true);
+      const text = samples.of({ type: 'string', minLength: 30, maxLength: 32 }, place) as string;
+      expect(text.length >= 30 && text.length <= 32).toBe(true);
+      expect((samples.of({ type: 'string', maxLength: 3 }, place) as string).length).toBe(3);
+      // An email does not fit 5 characters: a plain text of the right length instead.
+      const short = samples.of({ type: 'string', format: 'email', maxLength: 5 }, place);
+      expect((short as string).length).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('[1.7.4] arrays have 1 or 2 items inside their limits, unique when they must be', () => {
+    const samples = new SampleBuilder(new SchemaBuilder());
+    const counts = new Set<number>();
+    for (let index = 0; index < 30; index++) {
+      const place = `a${String(index)}`;
+      const list = samples.of({ type: 'array', items: { type: 'integer' } }, place) as unknown[];
+      counts.add(list.length);
+      const many = samples.of({ type: 'array', minItems: 3, items: { type: 'string' } }, place);
+      expect((many as unknown[]).length).toBe(3);
+      const unique = samples.of(
+        { type: 'array', minItems: 2, uniqueItems: true, items: { enum: ['x', 'y'] } },
+        place,
+      ) as unknown[];
+      expect(new Set(unique).size).toBe(2);
+    }
+    expect([...counts].sort()).toEqual([1, 2]);
+    expect(samples.of({ type: 'array', maxItems: 0, items: {} }, 'a')).toEqual([]);
+    expect(samples.of({ type: 'array', prefixItems: [{ const: 1 }, { const: 'b' }] }, 'a')).toEqual(
+      [1, 'b'],
+    );
+  });
+
+  it('[1.7.5] unions pick a branch; null only alone; nothing known gives a plain value', () => {
+    const kinds = new Set<string>();
+    for (let index = 0; index < 30; index++) {
+      kinds.add(typeof sampleOf('text | integer', `u${String(index)}`));
+      expect(sampleOf('date | null', `u${String(index)}`)).not.toBeNull();
+      expect(['string', 'number', 'boolean']).toContain(
+        typeof sampleOf('Unbound', `u${String(index)}`),
+      );
+    }
+    expect([...kinds].sort()).toEqual(['number', 'string']);
+    expect(sampleOf('null')).toBeNull();
+  });
+
+  it('[1.7.6] a DTO: examples first, then validator samples, secrets as stars, no loops', () => {
+    @Example({ name: 'Acme' })
+    @Fqn('com.test.doc.Account')
+    class AccountDto {
+      @Field('text') name!: string;
+      @Field('text') @IsIban() iban!: string;
+      @Field('text') @Secret() token!: string;
+      @Field('text') @MinLengthOf(6) @Secret() pin!: string;
+      @Example('red') @Example('blue') @Field('text[]') colors!: string[];
+      @Field('integer') @Min(10) @Max(12) level!: number;
+      @Field('com.test.doc.Account | undefined') parent?: AccountDto;
+      @Field('com.test.doc.Account[]') children: AccountDto[] = [];
+    }
+    const schemas = new SchemaBuilder();
+    const schema = schemas.of(AccountDto);
+    const sample = new SampleBuilder(schemas).of(schema, 'x') as Record<string, unknown>;
+    expect(sample['name']).toBe('Acme');
+    expect(['TR330006100519786457841326', 'DE89370400440532013000']).toContain(sample['iban']);
+    expect(sample['token']).toBe('****');
+    expect(sample['pin']).toBe('******');
+    expect(sample['colors']).toEqual(['red', 'blue']);
+    expect([10, 11, 12]).toContain(sample['level']);
+    expect(sample).not.toHaveProperty('parent');
+    expect(sample['children']).toEqual([]);
+    expect(schemas.defs['com.test.doc.Account']).toMatchObject({
+      examples: [{ name: 'Acme' }],
+      properties: { token: { format: 'password' } },
+    });
   });
 });

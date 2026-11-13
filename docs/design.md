@@ -1,0 +1,83 @@
+# Design
+
+## Samples (2026-11-13)
+
+The documents show a sample value for every parameter (path, query, header), every request body
+and every JSON answer: OpenAPI's `example` of the Parameter Object and of the Media Type Object.
+The samples are made by `SampleBuilder` of `@leyyo/doc` from the JSON Schema that `SchemaBuilder`
+writes, so every provider (OpenAPI, AsyncAPI) can use them.
+
+### Where a value comes from
+
+The first that gives one wins:
+
+1. **The developer's example.** `@Example(...)` on the field, or on the DTO class for the whole
+   object. Used as it is, never checked against the field's rules. An object example of a class
+   is laid over a generated object, so the fields it leaves out are still filled.
+2. **The validator's or type's samples.** A validator or a type gives candidate values through
+   its named property `sample`, next to `json-schema`:
+   ```ts
+   properties: {
+     'json-schema': () => ({ pattern: '^[A-Z]{2}[0-9]{2}' }),
+     sample: () => ({ values: ['TR330006100519786457841326', 'DE89370400440532013000'] }),
+   }
+   ```
+   `RuleProperty` of `@leyyo/core` returns a record, so the values come in `values`; a validator
+   that cannot give a fixed value gives none. A validator's tests check that its own samples
+   pass it.
+3. **The standard format** of the schema: `uuid`, `email`, `date-time`, `date`, `time`,
+   `duration`, `hostname`, `ipv4`, `ipv6`, `uri`, `regex`.
+4. **The keywords:** `const`, `enum`, then the type with its limits (below).
+5. **Nothing known** (`{}`, an unbound type parameter): a string, a number or a boolean.
+
+### Seeded, not random
+
+A value looks random but is the same in every build: it is picked by a generator seeded with
+the place of the value (`com.test.Order.items[1].id`). So the document only changes when the
+schema does, while two fields, two items of an array or two branches of a union get different
+values. A DTO behind a `$ref` is seeded by its definition name (and its item index), so it shows
+the same sample wherever it is used. `seed: 'random'` gives new values on every build, for mock
+servers and test data, not for documents.
+
+### Types and limits
+
+| Schema                        | Sample                                                                                                                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `enum` / `const`              | one of the values (of an enum, the wire value, never the key); `not: { enum }` is left out                                                                                                             |
+| `anyOf`, `oneOf`, a type list | one branch, then a value of it; a `null` branch only when there is no other                                                                                                                            |
+| `allOf`                       | the members' keywords together                                                                                                                                                                         |
+| `integer`, `number`           | inside `minimum` / `maximum` and the exclusive ones, on `multipleOf`; `[min, min + 1000]` with only a minimum, `[max - 1000, max]` with only a maximum, `1..1000` with none; numbers with two decimals |
+| `string`                      | a length inside `minLength` / `maxLength`, 8-24 otherwise; a format or validator sample that does not fit the length is skipped for a plain text of the right length                                   |
+| `boolean`                     | `true` or `false`                                                                                                                                                                                      |
+| `array`                       | 1 or 2 items, inside `minItems` / `maxItems`; tuples (`prefixItems`) item by item; `uniqueItems` keeps the items apart                                                                                 |
+| `object`                      | every property; a map (`additionalProperties`) gets 1 or 2 keys, from `propertyNames` when it has an `enum`; inside `minProperties` / `maxProperties`                                                  |
+| `$ref`                        | the definition; a class met again inside itself gives no value, so the field is left out                                                                                                               |
+
+`@Example` on an array field: when its values are arrays they are whole values, otherwise they
+are items (`@Example('a') @Example('b')` gives `['a', 'b']`).
+
+### Personal data and secrets
+
+- Generated samples are visibly fake: reserved domains (`example.com`, RFC 2606), test card
+  numbers, test IBANs. Each validator's `sample` follows this. `@Example` on a `@Pii` field must
+  not hold real data; the JSDoc of `@Example` says so.
+- A `@Secret` field is written with `format: 'password'` (OpenAPI's hint, Swagger UI masks the
+  input), and its sample is `****`: four stars, or `minLength` of them, at most `maxLength`.
+
+### Where the samples go
+
+- OpenAPI: `example` of each parameter, of the request body's media type and of the JSON answer.
+  `.openapi({ samples: false })` turns them off; `samples: { seed }` changes the seed.
+- AsyncAPI: one Message Example Object per message (`examples`): the headers the areas write
+  (`correlation-id`, `data-version`, `content-type`) and a sample of the payload, seeded with the
+  message name. A message with neither headers nor a payload type gets none (AsyncAPI needs one
+  of them). `.asyncapi({ samples: false })` and `{ samples: { seed } }` as in OpenAPI.
+- The schemas themselves are not changed: no `examples` keyword is added to them except the
+  developer's own (`@Example`).
+
+### Not yet
+
+- The rules that JSON Schema cannot say (`MinDate`, `After`, `MinWords`, `IsAlpha`, ...) are not
+  read; a validator of them gives its own `sample` instead.
+- The bound of a type parameter (`T extends string | number`) is not in the type node; an
+  unbound one gives a plain value.

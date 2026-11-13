@@ -16,8 +16,10 @@ import {
   ApiDocProvider,
   ApiDocSetup,
   docOf,
+  SampleBuilder,
   SchemaBuilder,
   type ApiDocSetupOptions,
+  type SampleBuilderOptions,
   type JsonSchema,
 } from '@leyyo/doc';
 import { joinPath } from '@leyyo/common-http';
@@ -54,6 +56,11 @@ export interface AsyncApiOptions {
    * by default. The CLI entry gives the project's, since it runs as a process of its own.
    */
   readonly service?: string;
+  /**
+   * An example of every message, its headers and payload (`SampleBuilder`): on by default;
+   * `false` leaves them out, `{ seed }` gives other values.
+   */
+  readonly samples?: boolean | SampleBuilderOptions;
 }
 
 /** Options an AsyncAPI document setup collects. */
@@ -316,16 +323,26 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
       this._area(spec, all, channels, operations, message);
     }
     this._ws(all, channels, operations, message);
+    const o = this._options;
+    const contentType = o.defaultContentType ?? 'application/json';
+    const given = o.samples ?? true;
+    const sampler =
+      given === false ? undefined : new SampleBuilder(builder, given === true ? {} : given);
     const componentMessages: Record<string, JsonSchema> = {};
     for (const [name, draft] of [...messages.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+      const payload = draft.type === undefined ? {} : builder.of(draft.type);
+      const example =
+        sampler === undefined
+          ? undefined
+          : this._example(sampler, name, draft, payload, contentType);
       componentMessages[name] = {
         name,
         ...(draft.hasHeaders ? { headers: HEADERS } : {}),
-        payload: draft.type === undefined ? {} : builder.of(draft.type),
+        payload,
+        ...(example === undefined ? {} : { examples: [example] }),
         'x-leyyo-data-version': draft.dataVersion,
       };
     }
-    const o = this._options;
     return {
       asyncapi: ASYNCAPI_VERSION,
       info: {
@@ -334,7 +351,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
         version: this.version,
         ...(this.description === undefined ? {} : { description: this.description }),
       },
-      defaultContentType: o.defaultContentType ?? 'application/json',
+      defaultContentType: contentType,
       ...(o.servers === undefined ? {} : { servers: o.servers }),
       channels: Object.fromEntries(
         [...channels.entries()]
@@ -343,6 +360,40 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
       ),
       operations,
       components: { messages: componentMessages, schemas: builder.defs },
+    };
+  }
+
+  /**
+   * The Message Example Object of a message: the headers the areas write and a sample of the
+   * payload, seeded with the message name, so the same in every build; none when it has neither
+   * (AsyncAPI needs one of them).
+   */
+  private _example(
+    sampler: SampleBuilder,
+    name: string,
+    draft: MessageDraft,
+    payload: JsonSchema,
+    contentType: string,
+  ): JsonSchema | undefined {
+    const value = draft.type === undefined ? undefined : sampler.of(payload, name);
+    if (value === undefined && !draft.hasHeaders) {
+      return undefined;
+    }
+    return {
+      name: 'sample',
+      ...(draft.hasHeaders
+        ? {
+            headers: {
+              'correlation-id': sampler.of(
+                { type: 'string', format: 'uuid' },
+                `${name}.correlation-id`,
+              ),
+              'data-version': String(draft.dataVersion),
+              'content-type': contentType,
+            },
+          }
+        : {}),
+      ...(value === undefined ? {} : { payload: value }),
     };
   }
 

@@ -14,7 +14,9 @@ import {
   ApiDocSetup,
   docOf,
   JSON_SCHEMA_DIALECT,
+  SampleBuilder,
   SchemaBuilder,
+  type SampleBuilderOptions,
   type ApiDocSetupOptions,
   type FieldSchema,
   type JsonSchema,
@@ -47,6 +49,17 @@ export interface OpenApiOptions {
   /** Tag Objects: descriptions of the tags `@Tag` gives. */
   readonly tags?: readonly Readonly<Record<string, unknown>>[];
   readonly externalDocs?: Readonly<Record<string, unknown>>;
+  /**
+   * The `example` of every parameter, request body and JSON answer (`SampleBuilder`): on by
+   * default; `false` leaves them out, `{ seed }` gives other values.
+   */
+  readonly samples?: boolean | SampleBuilderOptions;
+}
+
+/** The sample builders of one document: of the requests and of the answers. */
+interface Samplers {
+  readonly input: SampleBuilder;
+  readonly output: SampleBuilder;
 }
 
 /** Options an OpenAPI document setup collects. */
@@ -151,6 +164,16 @@ function unifyDefs(
   return { defs, rename };
 }
 
+/** `{ example }` of a schema, or nothing without a sampler or a value. */
+function exampleOf(
+  sampler: SampleBuilder | undefined,
+  schema: JsonSchema,
+  place: string,
+): { readonly example?: unknown } {
+  const example = sampler?.of(schema, place);
+  return example === undefined ? {} : { example };
+}
+
 /** The fields of one error of an answer: its name, message and params (`ErrorItem`). */
 const ERROR_ITEM_FIELDS: Record<string, JsonSchema> = {
   name: {
@@ -232,6 +255,15 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       direction: 'output',
       nameSuffix: RESPONSE_SUFFIX,
     });
+    const given = this._options.samples ?? true;
+    const sampleOptions = given === true ? {} : given;
+    const samplers =
+      sampleOptions === false
+        ? undefined
+        : {
+            input: new SampleBuilder(builder, sampleOptions),
+            output: new SampleBuilder(answers, sampleOptions),
+          };
     const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
     const paths: Record<string, Record<string, unknown>> = {};
     for (const cls of controllers ?? registry.classesBy(registry.get(Controller))) {
@@ -243,7 +275,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         const path = joinPath(contextPath, route.path).replaceAll(/:([^/]+)/g, '{$1}');
         paths[path] = {
           ...paths[path],
-          [route.method.toLowerCase()]: this._operation(cls, route, builder, answers),
+          [route.method.toLowerCase()]: this._operation(cls, route, builder, answers, samplers),
         };
       }
     }
@@ -278,7 +310,9 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     route: HttpRoute,
     builder: SchemaBuilder,
     answers: SchemaBuilder,
+    samplers: Samplers | undefined,
   ): JsonSchema {
+    const operationId = `${cls.name}.${route.member}`;
     const classDoc = docOf(cls);
     const doc = docOf(cls, route.member);
     const tags = [...new Set([...classDoc.tags, ...doc.tags])];
@@ -291,10 +325,11 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         in: i.source,
         required: i.source === 'path' || i.field.isRequired,
         schema: i.field.schema,
+        ...exampleOf(samplers?.input, i.field.schema, `${operationId}.${i.key}`),
       }));
     const body = input.filter((i) => i.source === 'body' || i.source === 'upload');
     return {
-      operationId: `${cls.name}.${route.member}`,
+      operationId,
       ...(doc.summary === undefined ? {} : { summary: doc.summary }),
       ...(doc.description === undefined ? {} : { description: doc.description }),
       ...(tags.length === 0 ? {} : { tags }),
@@ -302,9 +337,11 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         ? {}
         : { deprecated: true }),
       ...(parameters.length === 0 ? {} : { parameters }),
-      ...(body.length === 0 ? {} : { requestBody: this._body(body) }),
+      ...(body.length === 0
+        ? {}
+        : { requestBody: this._body(body, samplers?.input, `${operationId}.body`) }),
       responses: {
-        ...this._success(route, answers),
+        ...this._success(route, answers, samplers?.output, `${operationId}.response`),
         ...this._errors(route),
       },
     };
@@ -327,6 +364,8 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
 
   private _body(
     fields: readonly { readonly field: FieldSchema; readonly source: HttpSource }[],
+    sampler: SampleBuilder | undefined,
+    place: string,
   ): JsonSchema {
     const hasUpload = fields.some((f) => f.source === 'upload');
     const required = fields.filter((f) => f.field.isRequired).map((f) => f.field.name);
@@ -342,11 +381,18 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     };
     return {
       required: required.length > 0,
-      content: { [hasUpload ? 'multipart/form-data' : 'application/json']: { schema } },
+      content: hasUpload
+        ? { 'multipart/form-data': { schema } }
+        : { 'application/json': { schema, ...exampleOf(sampler, schema, place) } },
     };
   }
 
-  private _success(route: HttpRoute, builder: SchemaBuilder): JsonSchema {
+  private _success(
+    route: HttpRoute,
+    builder: SchemaBuilder,
+    sampler: SampleBuilder | undefined,
+    place: string,
+  ): JsonSchema {
     const status =
       route.status ?? (route.output === undefined ? 204 : route.method === 'POST' ? 201 : 200);
     if (route.output === undefined) {
@@ -371,7 +417,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     return {
       [String(status)]: {
         description: isList(route.output) ? 'A page of records' : 'Done',
-        content: { 'application/json': { schema } },
+        content: { 'application/json': { schema, ...exampleOf(sampler, schema, place) } },
       },
     };
   }

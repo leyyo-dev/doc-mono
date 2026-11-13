@@ -92,6 +92,11 @@ AsyncApiProvider.create()
   `/infra/asyncapi`, and `apiDocHub` of `@leyyo/doc` sends it upstream.
 - `.asyncapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
   `defaultContentType` (`application/json`), `protocols`, `service` (the start of the consumer groups, `systemInfo.serviceName` by default). `native` is `undefined`.
+- Every message has an example (`examples` of the Message Object): the headers the areas write
+  (`correlation-id`, `data-version`, `content-type`) and a sample of the payload, made by
+  `SampleBuilder` of `@leyyo/doc` (see its README), the same in every build.
+  `.asyncapi({ samples: false })` leaves them out, `{ samples: { seed: 'x' } }` gives other
+  values.
 - `leyyo asyncapi [--out <file>]` of the leyyo CLI writes the same document without starting the
   application: the package declares the command in its package.json (`leyyo.cli`), and the CLI
   runs its entry (`dist/cli.js`) in the project's folder, which loads the built senders, readers

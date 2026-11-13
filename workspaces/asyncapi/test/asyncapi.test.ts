@@ -240,6 +240,24 @@ describe('[1.1] document', () => {
       expect.arrayContaining(['OrderProducer.created', 'CacheListener.clear']),
     );
   });
+
+  it('[1.1.4] every message has an example of its headers and payload; samples: false none', () => {
+    const doc = AsyncApiProvider.create().attach().document(classes) as Doc;
+    const message = doc['components']?.['messages']?.['orders.order-created.v2'] as {
+      readonly examples: readonly Record<string, Record<string, unknown>>[];
+    };
+    const [example] = message.examples;
+    expect(example?.['headers']?.['data-version']).toBe('2');
+    expect(example?.['headers']?.['content-type']).toBe('application/json');
+    expect(String(example?.['headers']?.['correlation-id'])).toMatch(/^[0-9a-f]{8}-/);
+    expect(typeof example?.['payload']).toBe('object');
+    // The same in every build.
+    provider.$testClear('api-doc');
+    expect(AsyncApiProvider.create().attach().document(classes)).toEqual(doc);
+    provider.$testClear('api-doc');
+    const plain = AsyncApiProvider.create().asyncapi({ samples: false }).attach().document(classes);
+    expect(JSON.stringify(plain)).not.toContain('"examples"');
+  });
 });
 
 describe('[1.4] other areas', () => {

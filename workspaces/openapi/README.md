@@ -82,6 +82,10 @@ OpenApiProvider.create()
   version, `description` the `TITLE` of the config, else the `description` of its package.json.
 - `.openapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
   `securitySchemes`, `security`, `tags`, `externalDocs`. `native` is `undefined`.
+- Every parameter, request body (not a multipart form) and JSON answer has an `example`, made by
+  `SampleBuilder` of `@leyyo/doc` (see its README): the same in every build.
+  `.openapi({ samples: false })` leaves them out, `.openapi({ samples: { seed: 'x' } })` gives
+  other values.
 - `leyyo openapi [--out <file>] [--context-path <path>]` of the leyyo CLI writes the same
   document without starting the application: the package declares the command in its
   package.json (`leyyo.cli`), and the CLI runs its entry (`dist/cli.js`) in the project's folder,

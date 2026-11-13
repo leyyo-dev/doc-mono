@@ -27,5 +27,6 @@ export {
   type JsonSchema,
   type SchemaBuilderOptions,
 } from './schema.ts';
+export { SampleBuilder, type SampleBuilderOptions } from './sample.ts';
 export { apiDocHub, type ApiDocHub, type DeclaredApiDoc } from './api-doc-hub.ts';
 export { apiDocCli, type ApiDocCli, type CliDefinition, type CliRequest } from './api-doc-cli.ts';

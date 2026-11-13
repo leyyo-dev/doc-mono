@@ -27,6 +27,9 @@ standard TC39 decorators, `@leyyo/core` imported first.
   doc decorators (`@Summary`, `@Description`, `@Example`, `@Deprecated`, `@Tag`, category `doc`)
   only add what types cannot say and never change what runs.
 
+- The design and its decisions are in `docs/design.md` (the samples of the documents), the later
+  phases in `docs/todo.md`.
+
 ## Tests
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
