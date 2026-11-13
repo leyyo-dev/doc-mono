@@ -26,6 +26,7 @@ import {
 import {
   contract,
   Delete,
+  EventStream,
   Get,
   Header,
   HttpApi,
@@ -290,6 +291,28 @@ describe('[1.1] document', () => {
     MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = OpenApiProvider.create().attach().document([HealthController]) as Doc;
     expect(Object.keys(doc['paths'] ?? {})).toEqual(['/orders-api/health']);
+  });
+
+  it('[1.1.8] an event stream route answers text/event-stream with the schema of one event', () => {
+    @HttpApi('/feeds')
+    class FeedApi {
+      @Get('/orders')
+      @EventStream({ id: 'id', event: 'order-changed' })
+      @Output(OrderDto)
+      orders(): AsyncIterable<OrderDto> {
+        return contract();
+      }
+    }
+    @Controller()
+    class FeedController extends FeedApi {}
+    const doc = OpenApiProvider.create().attach().document([FeedController]) as Doc;
+    const get = doc['paths']?.['/feeds/orders']?.['get'];
+    const ok = get?.['responses'] as Record<
+      string,
+      { description: string; content: Record<string, unknown> }
+    >;
+    expect(Object.keys(ok['200']?.content ?? {})).toEqual(['text/event-stream']);
+    expect(ok['200']?.description).toContain('order-changed');
   });
 
   it('[1.1.7] a class whose answer differs from its request gets a definition of its own', () => {

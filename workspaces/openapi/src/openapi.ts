@@ -354,6 +354,20 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     }
     // HttpList is a DTO like any other: `{ items, pagination }`.
     const schema = builder.of(route.output);
+    const stream = route.eventStream;
+    if (stream !== undefined) {
+      // OpenAPI 3.1 has no item schema of a stream: the schema is of one event's data.
+      const parts = [
+        stream.id === undefined ? undefined : `the id of each is its ${stream.id}`,
+        stream.event === undefined ? undefined : `named ${stream.event}`,
+      ].filter((p) => p !== undefined);
+      return {
+        [String(status)]: {
+          description: `Server-sent events, the data of each as the schema${parts.length === 0 ? '' : `; ${parts.join(', ')}`}`,
+          content: { 'text/event-stream': { schema } },
+        },
+      };
+    }
     return {
       [String(status)]: {
         description: isList(route.output) ? 'A page of records' : 'Done',

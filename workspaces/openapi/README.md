@@ -61,6 +61,8 @@ OpenApiProvider.create()
   `@Output`, 200 for the rest. `HttpList<T>` is a DTO of `@leyyo/common-http` like any other:
   `{ items, pagination }`, with `limit`, `offset`, `total` and `more` in `pagination`; never
   in headers.
+- An `@EventStream` route answers `text/event-stream`; its schema is the data of one event (OpenAPI
+  3.1 has no item schema of a stream), and the description names the id field and the event name.
 - Requests and answers have builders of their own (`input` and `output`): a class whose answer
   differs from its request (a default makes a field optional in the request and always there in
   the answer; a pipe of one side) gets two definitions, `OrderDto` and `OrderDto.Response`
