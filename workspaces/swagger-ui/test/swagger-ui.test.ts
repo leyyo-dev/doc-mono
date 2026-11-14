@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeveloperError } from '@leyyo/core';
 import { Injectable, OnBootstrap, packageGuard, provider, type Lifecycle } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { OpenApiHost, OpenApiProvider } from '@leyyo/doc-openapi';
 import { SWAGGER_UI_DEFAULT_PATH, swaggerUi, SwaggerUiHost } from '@leyyo/doc-swagger-ui';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
-import { codeOf, startLifecycle } from '../../../test/support.ts';
+import { startLifecycle } from '../../../test/support.ts';
 
 afterEach(() => {
   httpServer.$testReset();
@@ -65,19 +66,19 @@ describe('[1.1] page', () => {
   it('[1.1.3] without a served document, a server or a valid path it is a developer error', () => {
     const host = new SwaggerUiHost();
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         host.serve();
       }),
     ).toBe('leyyo.doc.no-server');
     MemoryHttpProvider.create().http({}).attach();
     OpenApiProvider.create().doc({ path: false }).attach();
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         host.serve();
       }),
     ).toBe('leyyo.doc.swagger-ui.no-document');
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         swaggerUi.configure({ path: 'docs' });
       }),
     ).toBe('leyyo.doc.invalid-path');
@@ -105,10 +106,7 @@ describe('[1.2] package', () => {
     expect(packageGuard.has('@leyyo/doc-swagger-ui')).toBe(true);
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
-    const error = await import('@leyyo/doc-swagger-ui').then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const error = await testTool.rejectionOf(import('@leyyo/doc-swagger-ui'));
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
   });
 });

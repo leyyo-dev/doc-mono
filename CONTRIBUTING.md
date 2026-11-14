@@ -39,8 +39,10 @@ standard TC39 decorators, `@leyyo/core` imported first.
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
   (`[1.1.2] ...`).
-- Helpers the workspaces share (`codeOf`, `startLifecycle`, which stops the lifecycle when the
-  test finishes) live in the root's `test/support.ts`.
+- `startLifecycle`, which stops the lifecycle when the test finishes, lives in the root's
+  `test/support.ts`; the common helpers come from the registry: `testTool` of `@leyyo/core/testing`
+  (`codeOf`, `rejectionOf`, config sources, `lifecycle`) and `vitestKit.tempFolder` of
+  `@leyyo/test/vitest`.
 - Test runs are quiet: console output shows only for failing tests, and test workers write
   nothing to stdout (`vitest.setup.ts`).
 

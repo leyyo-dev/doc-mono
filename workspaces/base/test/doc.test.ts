@@ -1,6 +1,4 @@
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeveloperError } from '@leyyo/core';
 import {
@@ -27,6 +25,8 @@ import {
   type TypeDef,
   type ValidatorSpec,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
+import { vitestKit } from '@leyyo/test/vitest';
 import {
   ApiDocProvider,
   apiDocCli,
@@ -46,7 +46,6 @@ import {
   type CliRequest,
   type JsonSchema,
 } from '@leyyo/doc';
-import { codeOf } from '../../../test/support.ts';
 
 // A type and a validator that describe themselves, as leyyo/core's own will.
 const ibanType: TypeDef = {
@@ -230,7 +229,9 @@ describe('[1.2] schema', () => {
     class Broken {
       @ServerSet() @Exclude() @Field('text') token!: string;
     }
-    expect(codeOf(() => new SchemaBuilder().fields(Broken))).toBe('leyyo.doc.read-write-conflict');
+    expect(testTool.codeOf(() => new SchemaBuilder().fields(Broken))).toBe(
+      'leyyo.doc.read-write-conflict',
+    );
   });
 
   it('[1.2.8] built-in types describe themselves; collections add their arguments', () => {
@@ -453,13 +454,13 @@ describe('[1.3] api-doc area', () => {
 
   it('[1.3.2] the area holds one provider per name; a path must look like one', () => {
     TestDocProvider.create().attach();
-    expect(codeOf(() => TestDocProvider.create().attach())).toBe(
+    expect(testTool.codeOf(() => TestDocProvider.create().attach())).toBe(
       'leyyo.core.provider.duplicate-name',
     );
-    expect(codeOf(() => TestDocProvider.create('bad').doc({ path: 'doc.json' }).attach())).toBe(
-      'leyyo.doc.invalid-path',
-    );
-    expect(codeOf(() => TestDocProvider.create('twice').doc({}).doc({}))).toBe(
+    expect(
+      testTool.codeOf(() => TestDocProvider.create('bad').doc({ path: 'doc.json' }).attach()),
+    ).toBe('leyyo.doc.invalid-path');
+    expect(testTool.codeOf(() => TestDocProvider.create('twice').doc({}).doc({}))).toBe(
       'leyyo.core.provider.repeated-option',
     );
   });
@@ -504,7 +505,7 @@ describe('[1.5] hub', () => {
   it('[1.3.3] the text comes from .doc(...), else TITLE of the config, else the package', () => {
     const keys: Record<string, string> = { TITLE: 'Orders service' };
     config.load({
-      sources: [{ name: 'test', keys: () => Object.keys(keys), get: (key) => keys[key] }],
+      sources: [testTool.source(keys)],
     });
     try {
       expect(TestDocProvider.create('titled').attach().description).toBe('Orders service');
@@ -531,9 +532,9 @@ describe('[1.6] CLI entries', () => {
       expect(() => apiDocCli.request()).toThrow(
         expect.objectContaining({ code: 'leyyo.doc.cli.no-request' }) as Error,
       );
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-doc-cli-'));
-      const file = path.join(dir, 'request.json');
-      fs.writeFileSync(file, JSON.stringify(requestOf([])));
+      const file = vitestKit
+        .tempFolder({ 'request.json': JSON.stringify(requestOf([])) })
+        .pathOf('request.json');
       vi.stubEnv('LEYYO_CLI_REQUEST', file);
       expect(apiDocCli.request().project.name).toBe('@acme/orders-service');
     } finally {
@@ -554,21 +555,19 @@ describe('[1.6] CLI entries', () => {
   });
 
   it('[1.6.3] loads the built files of the kinds asked for; a file not built is refused', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-doc-cli-'));
-    const request = requestOf([], dir);
+    const folder = vitestKit.tempFolder({});
+    const request = requestOf([], folder.path);
     await expect(apiDocCli.load(request, ['controller'])).rejects.toThrow(
       expect.objectContaining({ code: 'leyyo.doc.cli.not-built' }) as Error,
     );
-    fs.mkdirSync(path.join(dir, 'dist'));
-    fs.writeFileSync(path.join(dir, 'dist', 'x.js'), 'globalThis.leyyoDocCliLoaded = true;\n');
+    folder.write({ 'dist/x.js': 'globalThis.leyyoDocCliLoaded = true;\n' });
     expect(await apiDocCli.load(request, ['listener'])).toBe(0);
     expect(await apiDocCli.load(request, ['controller'])).toBe(1);
     expect((globalThis as Record<string, unknown>)['leyyoDocCliLoaded']).toBe(true);
   });
 
   it('[1.6.4] writes the document to --out, else to stdout', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-doc-cli-'));
-    const out = path.join(dir, 'doc.json');
+    const out = vitestKit.tempFolder({}).pathOf('doc.json');
     apiDocCli.write(requestOf(['--out', out]), { a: 1 });
     expect(JSON.parse(fs.readFileSync(out, 'utf8'))).toEqual({ a: 1 });
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
@@ -590,10 +589,7 @@ describe('[1.4] package', () => {
   it('[1.4.2] importing it again throws the duplicate error with its name', async () => {
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
-    const error = await import('@leyyo/doc').then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const error = await testTool.rejectionOf(import('@leyyo/doc'));
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
     expect((error as DeveloperError).params['packageName']).toBe('@leyyo/doc');
   });

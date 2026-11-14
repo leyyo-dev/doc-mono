@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DeveloperError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   BaseError,
   definePipe,
@@ -38,7 +39,7 @@ import {
   type HttpFile,
 } from '@leyyo/common-http';
 import { Controller, httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
-import { codeOf, startLifecycle } from '../../../test/support.ts';
+import { startLifecycle } from '../../../test/support.ts';
 
 @ErrorDef({ fqn: 'com.test.openapi.OrderLockedError', status: 409, message: 'Order is locked' })
 class OrderLockedError extends BaseError {}
@@ -546,7 +547,7 @@ describe('[1.2] serving', () => {
     host.serve();
     OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         host.serve();
       }),
     ).toBe('leyyo.doc.no-server');
@@ -576,10 +577,7 @@ describe('[1.3] package', () => {
     for (const name of ['@leyyo/core', '@leyyo/common-http', '@leyyo/server', '@leyyo/doc']) {
       packageGuard.$testReset(name);
     }
-    const error = await import('@leyyo/doc-openapi').then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const error = await testTool.rejectionOf(import('@leyyo/doc-openapi'));
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
     expect((error as DeveloperError).params['packageName']).toBe('@leyyo/doc-openapi');
   });

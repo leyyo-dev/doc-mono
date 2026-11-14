@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Parser } from '@asyncapi/parser';
 import type { DeveloperError } from '@leyyo/core';
 import { Field, Fqn, Input, Output, packageGuard, provider } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { Description, Summary } from '@leyyo/doc';
 import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
 import { Dispatcher, Enqueue, enqueued, OnJob, Worker } from '@leyyo/queue';
@@ -15,7 +16,7 @@ import {
   AsyncApiProvider,
 } from '@leyyo/doc-asyncapi';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
-import { codeOf, startLifecycle } from '../../../test/support.ts';
+import { startLifecycle } from '../../../test/support.ts';
 
 @Fqn('com.test.asyncapi.OrderCreated')
 class OrderCreatedDto {
@@ -354,7 +355,7 @@ describe('[1.2] serving', () => {
     host.serve();
     AsyncApiProvider.create().attach();
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         host.serve();
       }),
     ).toBe('leyyo.doc.no-server');
@@ -366,10 +367,7 @@ describe('[1.3] package', () => {
     expect(packageGuard.has('@leyyo/doc-asyncapi')).toBe(true);
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
-    const error = await import('@leyyo/doc-asyncapi').then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const error = await testTool.rejectionOf(import('@leyyo/doc-asyncapi'));
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
   });
 });

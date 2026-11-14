@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { packageGuard, provider, type DeveloperError, type Lifecycle } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { AsyncApiHost, AsyncApiProvider } from '@leyyo/doc-asyncapi';
 import { ASYNCAPI_UI_DEFAULT_PATH, asyncApiUi, AsyncApiUiHost } from '@leyyo/doc-asyncapi-ui';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
-import { codeOf, startLifecycle } from '../../../test/support.ts';
+import { startLifecycle } from '../../../test/support.ts';
 
 afterEach(() => {
   httpServer.$testReset();
@@ -61,19 +62,19 @@ describe('[1.1] page', () => {
   it('[1.1.3] without a served document, a server or a valid path it is a developer error', () => {
     const host = new AsyncApiUiHost();
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         host.serve();
       }),
     ).toBe('leyyo.doc.no-server');
     MemoryHttpProvider.create().http({}).attach();
     AsyncApiProvider.create().doc({ path: false }).attach();
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         host.serve();
       }),
     ).toBe('leyyo.doc.asyncapi-ui.no-document');
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         asyncApiUi.configure({ path: 'events' });
       }),
     ).toBe('leyyo.doc.invalid-path');
@@ -85,10 +86,7 @@ describe('[1.2] package', () => {
     expect(packageGuard.has('@leyyo/doc-asyncapi-ui')).toBe(true);
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
-    const error = await import('@leyyo/doc-asyncapi-ui').then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const error = await testTool.rejectionOf(import('@leyyo/doc-asyncapi-ui'));
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
   });
 });
