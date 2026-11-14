@@ -30,7 +30,7 @@
 The API documents of the Leyyo platform for Node.js: the `api-doc` area, the JSON Schema of types
 and DTOs (`@leyyo/doc`) and the providers that write a document of a format. The core
 (`@leyyo/core`) and the HTTP contract (`@leyyo/common-http`) live in leyyo/common-mono, the HTTP
-server (`@leyyo/server`) in leyyo/server-mono; all are installed from the registry. All workspaces share one version.
+server (`@leyyo/server`) in leyyo/server-mono; all are installed from the registry. Each workspace versions on its own.
 
 | Workspace   | Folder                   | Package                  | What it is                                                              |
 | ----------- | ------------------------ | ------------------------ | ----------------------------------------------------------------------- |
