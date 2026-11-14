@@ -1,17 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Parser } from '@asyncapi/parser';
 import type { DeveloperError } from '@leyyo/core';
-import {
-  Container,
-  Field,
-  Fqn,
-  Input,
-  Lifecycle,
-  Output,
-  packageGuard,
-  provider,
-  Registry,
-} from '@leyyo/core';
+import { Field, Fqn, Input, Output, packageGuard, provider } from '@leyyo/core';
 import { Description, Summary } from '@leyyo/doc';
 import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
 import { Dispatcher, Enqueue, enqueued, OnJob, Worker } from '@leyyo/queue';
@@ -25,6 +15,7 @@ import {
   AsyncApiProvider,
 } from '@leyyo/doc-asyncapi';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
+import { codeOf, startLifecycle } from '../../../test/support.ts';
 
 @Fqn('com.test.asyncapi.OrderCreated')
 class OrderCreatedDto {
@@ -351,18 +342,10 @@ describe('[1.2] serving', () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = AsyncApiProvider.create().attach();
     expect(doc.path).toBe(ASYNCAPI_DEFAULT_PATH);
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [HttpServerHost, AsyncApiHost] }),
-      registry: new Registry(),
-    });
-    await lifecycle.start();
-    try {
-      const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/asyncapi.json' });
-      expect(reply.status).toBe(200);
-      expect(reply.body).toMatchObject({ asyncapi: ASYNCAPI_VERSION });
-    } finally {
-      await lifecycle.stop();
-    }
+    await startLifecycle([HttpServerHost, AsyncApiHost]);
+    const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/asyncapi.json' });
+    expect(reply.status).toBe(200);
+    expect(reply.body).toMatchObject({ asyncapi: ASYNCAPI_VERSION });
   });
 
   it('[1.2.2] a served document needs an HTTP server; path: false needs nothing', () => {
@@ -370,13 +353,11 @@ describe('[1.2] serving', () => {
     AsyncApiProvider.create('built').doc({ path: false }).attach();
     host.serve();
     AsyncApiProvider.create().attach();
-    let error: unknown;
-    try {
-      host.serve();
-    } catch (e) {
-      error = e;
-    }
-    expect((error as DeveloperError).code).toBe('leyyo.doc.no-server');
+    expect(
+      codeOf(() => {
+        host.serve();
+      }),
+    ).toBe('leyyo.doc.no-server');
   });
 });
 

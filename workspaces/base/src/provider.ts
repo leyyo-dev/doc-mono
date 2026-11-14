@@ -7,6 +7,7 @@ import {
   ProviderSetup,
   systemInfo,
 } from '@leyyo/core';
+import { apiDocServing } from './serving.ts';
 
 /** Leyyo options of every API document (`.doc(...)`). */
 export interface ApiDocOptions {
@@ -44,8 +45,6 @@ export class ApiDocSetup<
   }
 }
 
-const PATH = /^(\/[A-Za-z0-9._~-]+)+$/;
-
 /**
  * Describes the API of the application in a format of its own (OpenAPI for HTTP, later AsyncAPI
  * for events): it builds the document from the contracts, the DTOs and the doc decorators, and
@@ -77,7 +76,7 @@ export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
   ) {
     super(tech, name);
     const path = options.path === false ? undefined : (options.path ?? defaultPath);
-    if (path !== undefined && !PATH.test(path)) {
+    if (path !== undefined && !apiDocServing.isPath(path)) {
       throw new DeveloperError(
         'leyyo.doc.invalid-path',
         `The path of an API document is such as '/openapi.json', not '${path}'`,

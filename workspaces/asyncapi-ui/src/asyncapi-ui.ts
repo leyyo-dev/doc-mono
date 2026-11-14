@@ -1,10 +1,10 @@
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { DeveloperError, Injectable, OnReady, provider, setupError } from '@leyyo/core';
 import { joinPath } from '@leyyo/common-http';
+import { apiDocServing } from '@leyyo/doc';
 import { AsyncApiProvider } from '@leyyo/doc-asyncapi';
-import { HttpServerHost, HttpServerProvider, type HttpReply } from '@leyyo/server';
+import { HttpServerHost, HttpServerProvider } from '@leyyo/server';
 
 /** Where the page is served by default, below the context path, next to `/infra/asyncapi.json`. */
 export const ASYNCAPI_UI_DEFAULT_PATH = '/infra/asyncapi';
@@ -14,8 +14,6 @@ const FILES: readonly (readonly [string, string, string])[] = [
   ['asyncapi.js', 'browser/standalone/index.js', 'text/javascript; charset=utf-8'],
   ['asyncapi.css', 'styles/default.min.css', 'text/css; charset=utf-8'],
 ];
-
-const PATH = /^(\/[A-Za-z0-9._~-]+)+$/;
 
 /** Options of `asyncApiUi.configure(...)`. */
 export interface AsyncApiUiOptions {
@@ -53,7 +51,7 @@ class AsyncApiUiImpl implements AsyncApiUi {
 
   configure(options: AsyncApiUiOptions): void {
     const given = options.path ?? ASYNCAPI_UI_DEFAULT_PATH;
-    if (!PATH.test(given)) {
+    if (!apiDocServing.isPath(given)) {
       throw new DeveloperError(
         'leyyo.doc.invalid-path',
         `The path of the AsyncAPI viewer is such as '/infra/asyncapi', not '${given}'`,
@@ -80,11 +78,6 @@ function packageFolder(): string {
   return path.dirname(
     createRequire(import.meta.url).resolve('@asyncapi/react-component/package.json'),
   );
-}
-
-/** An answer of text, never cached by proxies in front of the service. */
-function answer(contentType: string, body: string | Uint8Array): HttpReply {
-  return { status: 200, headers: { 'Cache-Control': 'no-cache' }, body, contentType };
 }
 
 /**
@@ -131,23 +124,18 @@ export class AsyncApiUiHost {
       url: joinPath(server.contextPath, d.path ?? ''),
       name: d.title,
     }));
-    const page = this._page(base);
-    const init = this._init(urls);
-    const cache = new Map<string, Uint8Array>();
-    const route = (at: string, reply: () => HttpReply): void => {
-      server.addRoute({ method: 'GET', path: at, handle: () => Promise.resolve(reply()) });
-    };
-    route(base, () => answer('text/html; charset=utf-8', page));
-    route(`${base}/init.js`, () => answer('text/javascript; charset=utf-8', init));
-    for (const [published, file, type] of FILES) {
-      route(`${base}/${published}`, () => {
-        let content = cache.get(published);
-        if (content === undefined) {
-          content = fs.readFileSync(path.join(packageFolder(), file));
-          cache.set(published, content);
-        }
-        return answer(type, content);
-      });
+    const routes = apiDocServing.viewer({
+      base,
+      page: this._page(base),
+      init: this._init(urls),
+      files: FILES.map(([published, file, contentType]) => ({
+        published,
+        source: () => path.join(packageFolder(), file),
+        contentType,
+      })),
+    });
+    for (const route of routes) {
+      server.addRoute(route);
     }
   }
 

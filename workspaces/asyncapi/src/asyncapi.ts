@@ -14,6 +14,7 @@ import {
 } from '@leyyo/core';
 import {
   ApiDocProvider,
+  apiDocServing,
   ApiDocSetup,
   docOf,
   SampleBuilder,
@@ -24,9 +25,7 @@ import {
 } from '@leyyo/doc';
 import { joinPath } from '@leyyo/common-http';
 import { HttpServerHost, HttpServerProvider } from '@leyyo/server';
-
-/** The messaging areas the document reads, and the WebSocket server. */
-export type AsyncApiArea = 'broker' | 'queue' | 'pubsub' | 'mqtt' | 'ws';
+import type { AsyncApiArea } from './asyncapi-area.ts';
 
 /**
  * Options of `.asyncapi(...)`: parts of the AsyncAPI document written as they are. Leyyo writes
@@ -642,15 +641,9 @@ export class AsyncApiHost {
       );
     }
     for (const doc of docs) {
-      let built: Readonly<Record<string, unknown>> | undefined;
-      server.addRoute({
-        method: 'GET',
-        path: joinPath(server.contextPath, doc.path ?? ''),
-        handle: () => {
-          built ??= doc.document();
-          return Promise.resolve({ status: 200, headers: {}, body: built });
-        },
-      });
+      server.addRoute(
+        apiDocServing.document(joinPath(server.contextPath, doc.path ?? ''), () => doc.document()),
+      );
     }
   }
 }

@@ -1,15 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  Container,
-  DeveloperError,
-  Lifecycle,
-  packageGuard,
-  provider,
-  Registry,
-} from '@leyyo/core';
+import { packageGuard, provider, type DeveloperError, type Lifecycle } from '@leyyo/core';
 import { AsyncApiHost, AsyncApiProvider } from '@leyyo/doc-asyncapi';
 import { ASYNCAPI_UI_DEFAULT_PATH, asyncApiUi, AsyncApiUiHost } from '@leyyo/doc-asyncapi-ui';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
+import { codeOf, startLifecycle } from '../../../test/support.ts';
 
 afterEach(() => {
   httpServer.$testReset();
@@ -20,52 +14,33 @@ afterEach(() => {
 });
 
 /** Starts the server with the hosts of the documents and of the page. */
-async function start(): Promise<Lifecycle> {
-  const lifecycle = new Lifecycle({
-    container: new Container({ classes: [HttpServerHost, AsyncApiHost, AsyncApiUiHost] }),
-    registry: new Registry(),
-  });
-  await lifecycle.start();
-  return lifecycle;
-}
-
-const codeOf = (call: () => unknown): string | undefined => {
-  try {
-    call();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : String(e);
-  }
-  return undefined;
-};
+const start = (): Promise<Lifecycle> =>
+  startLifecycle([HttpServerHost, AsyncApiHost, AsyncApiUiHost]);
 
 describe('[1.1] page', () => {
   it('[1.1.1] serves the page at /infra/asyncapi, pointing at the document, with its files', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     AsyncApiProvider.create().attach();
-    const lifecycle = await start();
-    try {
-      expect(ASYNCAPI_UI_DEFAULT_PATH).toBe('/infra/asyncapi');
-      const page = await memory.inject({ method: 'GET', path: '/orders-api/infra/asyncapi' });
-      expect(page.status).toBe(200);
-      expect(page.contentType).toContain('text/html');
-      const html = String(page.body);
-      expect(html).toContain('/orders-api/infra/asyncapi/asyncapi.js');
-      expect(html).toContain('/orders-api/infra/asyncapi/init.js');
-      expect(html).not.toMatch(/<script>[^<]/);
-      const init = await memory.inject({
+    await start();
+    expect(ASYNCAPI_UI_DEFAULT_PATH).toBe('/infra/asyncapi');
+    const page = await memory.inject({ method: 'GET', path: '/orders-api/infra/asyncapi' });
+    expect(page.status).toBe(200);
+    expect(page.contentType).toContain('text/html');
+    const html = String(page.body);
+    expect(html).toContain('/orders-api/infra/asyncapi/asyncapi.js');
+    expect(html).toContain('/orders-api/infra/asyncapi/init.js');
+    expect(html).not.toMatch(/<script>[^<]/);
+    const init = await memory.inject({
+      method: 'GET',
+      path: '/orders-api/infra/asyncapi/init.js',
+    });
+    expect(String(init.body)).toContain('"url":"/orders-api/infra/asyncapi.json"');
+    for (const file of ['asyncapi.js', 'asyncapi.css']) {
+      const reply = await memory.inject({
         method: 'GET',
-        path: '/orders-api/infra/asyncapi/init.js',
+        path: `/orders-api/infra/asyncapi/${file}`,
       });
-      expect(String(init.body)).toContain('"url":"/orders-api/infra/asyncapi.json"');
-      for (const file of ['asyncapi.js', 'asyncapi.css']) {
-        const reply = await memory.inject({
-          method: 'GET',
-          path: `/orders-api/infra/asyncapi/${file}`,
-        });
-        expect(reply.status, file).toBe(200);
-      }
-    } finally {
-      await lifecycle.stop();
+      expect(reply.status, file).toBe(200);
     }
   });
 
@@ -76,15 +51,11 @@ describe('[1.1] page', () => {
       .doc({ title: 'admin', path: '/infra/admin-events.json' })
       .attach();
     asyncApiUi.configure({ path: '/events' });
-    const lifecycle = await start();
-    try {
-      const init = String((await memory.inject({ method: 'GET', path: '/events/init.js' })).body);
-      expect(init).toContain(
-        '[{"url":"/infra/asyncapi.json","name":"events"},{"url":"/infra/admin-events.json","name":"admin"}]',
-      );
-    } finally {
-      await lifecycle.stop();
-    }
+    await start();
+    const init = String((await memory.inject({ method: 'GET', path: '/events/init.js' })).body);
+    expect(init).toContain(
+      '[{"url":"/infra/asyncapi.json","name":"events"},{"url":"/infra/admin-events.json","name":"admin"}]',
+    );
   });
 
   it('[1.1.3] without a served document, a server or a valid path it is a developer error', () => {

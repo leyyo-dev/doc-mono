@@ -1,18 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DeveloperError } from '@leyyo/core';
 import {
   BaseError,
-  Container,
   definePipe,
-  DeveloperError,
   ErrorDef,
   Field,
   Fqn,
   Input,
-  Lifecycle,
   Output,
   packageGuard,
   provider,
-  Registry,
 } from '@leyyo/core';
 import { Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
 import {
@@ -41,6 +38,7 @@ import {
   type HttpFile,
 } from '@leyyo/common-http';
 import { Controller, httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
+import { codeOf, startLifecycle } from '../../../test/support.ts';
 
 @ErrorDef({ fqn: 'com.test.openapi.OrderLockedError', status: 409, message: 'Order is locked' })
 class OrderLockedError extends BaseError {}
@@ -532,11 +530,7 @@ describe('[1.2] serving', () => {
   it('[1.2.1] the host serves a document with a path through the HTTP server', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [HttpServerHost, OpenApiHost] }),
-      registry: new Registry(),
-    });
-    await lifecycle.start();
+    await startLifecycle([HttpServerHost, OpenApiHost]);
     const reply = await memory.inject({ method: 'GET', path: '/orders-api/openapi.json' });
     expect(reply.status).toBe(200);
     expect(reply.body).toMatchObject({
@@ -544,7 +538,6 @@ describe('[1.2] serving', () => {
       paths: { '/orders-api/health': {} },
     });
     expect(await memory.inject({ method: 'GET', path: '/orders-api/openapi.json' })).toEqual(reply);
-    await lifecycle.stop();
   });
 
   it('[1.2.2] a document with a path needs an HTTP server; one with path: false needs nothing', () => {
@@ -552,29 +545,21 @@ describe('[1.2] serving', () => {
     OpenApiProvider.create('plain').doc({ path: false }).attach();
     host.serve();
     OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
-    let error: unknown;
-    try {
-      host.serve();
-    } catch (e) {
-      error = e;
-    }
-    expect(error).toBeInstanceOf(DeveloperError);
-    expect((error as DeveloperError).code).toBe('leyyo.doc.no-server');
+    expect(
+      codeOf(() => {
+        host.serve();
+      }),
+    ).toBe('leyyo.doc.no-server');
   });
 
   it('[1.2.3] without a path the document is served at /infra/openapi.json', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = OpenApiProvider.create().attach();
     expect(doc.path).toBe(OPENAPI_DEFAULT_PATH);
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [HttpServerHost, OpenApiHost] }),
-      registry: new Registry(),
-    });
-    await lifecycle.start();
+    await startLifecycle([HttpServerHost, OpenApiHost]);
     const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi.json' });
     expect(reply.status).toBe(200);
     expect(reply.body).toMatchObject({ openapi: OPENAPI_VERSION });
-    await lifecycle.stop();
   });
 });
 

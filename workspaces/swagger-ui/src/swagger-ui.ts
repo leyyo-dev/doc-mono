@@ -1,10 +1,10 @@
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { DeveloperError, Injectable, OnReady, provider, setupError } from '@leyyo/core';
 import { joinPath } from '@leyyo/common-http';
+import { apiDocServing } from '@leyyo/doc';
 import { OpenApiProvider } from '@leyyo/doc-openapi';
-import { HttpServerHost, HttpServerProvider, type HttpReply } from '@leyyo/server';
+import { HttpServerHost, HttpServerProvider } from '@leyyo/server';
 
 /** Where the page is served by default, below the context path, next to `/infra/openapi.json`. */
 export const SWAGGER_UI_DEFAULT_PATH = '/infra/openapi';
@@ -18,8 +18,6 @@ const FILES: Readonly<Record<string, string>> = {
   'favicon-32x32.png': 'image/png',
   'favicon-16x16.png': 'image/png',
 };
-
-const PATH = /^(\/[A-Za-z0-9._~-]+)+$/;
 
 /** Options of `swaggerUi.configure(...)`. */
 export interface SwaggerUiOptions {
@@ -57,7 +55,7 @@ class SwaggerUiImpl implements SwaggerUi {
 
   configure(options: SwaggerUiOptions): void {
     const given = options.path ?? SWAGGER_UI_DEFAULT_PATH;
-    if (!PATH.test(given)) {
+    if (!apiDocServing.isPath(given)) {
       throw new DeveloperError(
         'leyyo.doc.invalid-path',
         `The path of Swagger UI is such as '/infra/openapi', not '${given}'`,
@@ -82,11 +80,6 @@ export const swaggerUi: SwaggerUi = new SwaggerUiImpl();
 /** The folder of `swagger-ui-dist`. */
 function distFolder(): string {
   return path.dirname(createRequire(import.meta.url).resolve('swagger-ui-dist/package.json'));
-}
-
-/** An answer of text or bytes, never cached by proxies in front of the service. */
-function answer(contentType: string, body: string | Uint8Array): HttpReply {
-  return { status: 200, headers: { 'Cache-Control': 'no-cache' }, body, contentType };
 }
 
 /**
@@ -133,23 +126,18 @@ export class SwaggerUiHost {
       url: joinPath(server.contextPath, d.path ?? ''),
       name: d.title,
     }));
-    const page = this._page(base);
-    const init = this._init(urls);
-    const cache = new Map<string, Uint8Array>();
-    const route = (at: string, reply: () => HttpReply): void => {
-      server.addRoute({ method: 'GET', path: at, handle: () => Promise.resolve(reply()) });
-    };
-    route(base, () => answer('text/html; charset=utf-8', page));
-    route(`${base}/init.js`, () => answer('text/javascript; charset=utf-8', init));
-    for (const [file, type] of Object.entries(FILES)) {
-      route(`${base}/${file}`, () => {
-        let content = cache.get(file);
-        if (content === undefined) {
-          content = fs.readFileSync(path.join(distFolder(), file));
-          cache.set(file, content);
-        }
-        return answer(type, content);
-      });
+    const routes = apiDocServing.viewer({
+      base,
+      page: this._page(base),
+      init: this._init(urls),
+      files: Object.entries(FILES).map(([file, contentType]) => ({
+        published: file,
+        source: () => path.join(distFolder(), file),
+        contentType,
+      })),
+    });
+    for (const route of routes) {
+      server.addRoute(route);
     }
   }
 

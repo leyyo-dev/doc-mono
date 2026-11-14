@@ -1,0 +1,9 @@
+{
+  "leyyo.doc.asyncapi.AsyncApiArea": {
+    "broker": "Event broker",
+    "queue": "Job queue",
+    "pubsub": "Publish and subscribe",
+    "mqtt": "MQTT",
+    "ws": "WebSocket"
+  }
+}

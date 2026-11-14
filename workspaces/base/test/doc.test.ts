@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DeveloperError } from '@leyyo/core';
 import {
   config,
   definePipe,
   defineType,
   defineValidator,
-  DeveloperError,
   Dto,
   Email,
   Exclude,
@@ -46,18 +46,7 @@ import {
   type CliRequest,
   type JsonSchema,
 } from '@leyyo/doc';
-
-function thrown(fn: () => unknown): DeveloperError {
-  try {
-    fn();
-  } catch (e) {
-    if (e instanceof DeveloperError) {
-      return e;
-    }
-    throw e;
-  }
-  throw new DeveloperError('test.nothing-thrown', 'Nothing was thrown');
-}
+import { codeOf } from '../../../test/support.ts';
 
 // A type and a validator that describe themselves, as leyyo/core's own will.
 const ibanType: TypeDef = {
@@ -241,9 +230,7 @@ describe('[1.2] schema', () => {
     class Broken {
       @ServerSet() @Exclude() @Field('text') token!: string;
     }
-    expect(thrown(() => new SchemaBuilder().fields(Broken)).code).toBe(
-      'leyyo.doc.read-write-conflict',
-    );
+    expect(codeOf(() => new SchemaBuilder().fields(Broken))).toBe('leyyo.doc.read-write-conflict');
   });
 
   it('[1.2.8] built-in types describe themselves; collections add their arguments', () => {
@@ -466,13 +453,13 @@ describe('[1.3] api-doc area', () => {
 
   it('[1.3.2] the area holds one provider per name; a path must look like one', () => {
     TestDocProvider.create().attach();
-    expect(thrown(() => TestDocProvider.create().attach()).code).toBe(
+    expect(codeOf(() => TestDocProvider.create().attach())).toBe(
       'leyyo.core.provider.duplicate-name',
     );
-    expect(
-      thrown(() => TestDocProvider.create('bad').doc({ path: 'doc.json' }).attach()).code,
-    ).toBe('leyyo.doc.invalid-path');
-    expect(thrown(() => TestDocProvider.create('twice').doc({}).doc({})).code).toBe(
+    expect(codeOf(() => TestDocProvider.create('bad').doc({ path: 'doc.json' }).attach())).toBe(
+      'leyyo.doc.invalid-path',
+    );
+    expect(codeOf(() => TestDocProvider.create('twice').doc({}).doc({}))).toBe(
       'leyyo.core.provider.repeated-option',
     );
   });

@@ -1,11 +1,4 @@
-// The HTTP contract first, it loads @leyyo/core; then the server and the api-doc area.
-import '@leyyo/common-http';
-import '@leyyo/server';
-import '@leyyo/doc';
-
-import { packageGuard } from '@leyyo/core';
-
-packageGuard.register('@leyyo/doc-openapi');
+import './guard.ts';
 
 export {
   ERROR_SCHEMA,

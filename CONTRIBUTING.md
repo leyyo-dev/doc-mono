@@ -26,6 +26,11 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - "Define once": the schema comes from what runs (`@Field`, validators, `@Pii`, `@Exclude`); the
   doc decorators (`@Summary`, `@Description`, `@Example`, `@Deprecated`, `@Tag`, category `doc`)
   only add what types cannot say and never change what runs.
+- Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
+  `index.ts`.
+- The serving parts the providers and the viewers share (the path rule, the route of a document,
+  the routes of a viewer) are `apiDocServing` of `@leyyo/doc` (`@internal`); it builds routes and
+  never needs `@leyyo/server`, which the caller hands them to.
 
 - The design and its decisions are in `docs/design.md` (the samples of the documents), the later
   phases in `docs/todo.md`.
@@ -34,6 +39,8 @@ standard TC39 decorators, `@leyyo/core` imported first.
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
   (`[1.1.2] ...`).
+- Helpers the workspaces share (`codeOf`, `startLifecycle`, which stops the lifecycle when the
+  test finishes) live in the root's `test/support.ts`.
 - Test runs are quiet: console output shows only for failing tests, and test workers write
   nothing to stdout (`vitest.setup.ts`).
 

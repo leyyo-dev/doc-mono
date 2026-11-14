@@ -11,6 +11,7 @@ import {
 } from '@leyyo/core';
 import {
   ApiDocProvider,
+  apiDocServing,
   ApiDocSetup,
   docOf,
   JSON_SCHEMA_DIALECT,
@@ -632,15 +633,9 @@ export class OpenApiHost {
       );
     }
     for (const doc of docs) {
-      let built: Readonly<Record<string, unknown>> | undefined;
-      server.addRoute({
-        method: 'GET',
-        path: joinPath(server.contextPath, doc.path ?? ''),
-        handle: () => {
-          built ??= doc.document();
-          return Promise.resolve({ status: 200, headers: {}, body: built });
-        },
-      });
+      server.addRoute(
+        apiDocServing.document(joinPath(server.contextPath, doc.path ?? ''), () => doc.document()),
+      );
     }
   }
 }
