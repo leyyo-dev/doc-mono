@@ -24,7 +24,11 @@ import { docOf } from './decorators.ts';
 /** A JSON Schema (2020-12) object, e.g. `{ type: 'integer', minimum: 1 }`. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
-/** The dialect `schemaOf` writes; OpenAPI 3.1 uses the same. */
+/**
+ * The dialect `schemaOf` writes; OpenAPI 3.1 uses the same.
+ * @see JSON Schema 2020-12
+ * @see OpenAPI 3.1
+ */
 export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
 
 /** The named property of types, validators and pipes that this package reads. */

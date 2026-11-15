@@ -75,7 +75,10 @@ export class AsyncApiSetup extends ApiDocSetup<AsyncApiProvider, AsyncApiSetupOp
   }
 }
 
-/** The AsyncAPI version the document follows. */
+/**
+ * The AsyncAPI version the document follows.
+ * @see AsyncAPI 3.0
+ */
 export const ASYNCAPI_VERSION = '3.0.0';
 
 /** Where the document is served by default, below the context path (`.doc({ path })`). */

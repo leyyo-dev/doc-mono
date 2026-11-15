@@ -74,7 +74,10 @@ class SwaggerUiImpl implements SwaggerUi {
   }
 }
 
-/** Swagger UI for the served OpenAPI documents. */
+/**
+ * Swagger UI for the served OpenAPI documents.
+ * @see OpenAPI 3.1
+ */
 export const swaggerUi: SwaggerUi = new SwaggerUiImpl();
 
 /** The folder of `swagger-ui-dist`. */

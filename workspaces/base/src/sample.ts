@@ -63,7 +63,11 @@ const WORDS = ['alpha', 'beta', 'gamma', 'delta', 'omega', 'sigma'];
 const BASE_TIME = Date.UTC(2026, 0, 1);
 const DAY_MS = 86_400_000;
 
-/** Values of the standard formats of JSON Schema; reserved names only (RFC 2606, RFC 5737). */
+/**
+ * Values of the standard formats of JSON Schema; reserved names only (RFC 2606, RFC 5737).
+ * @see RFC 2606
+ * @see RFC 5737
+ */
 const FORMATS: Readonly<Record<string, (r: SampleRandom) => string>> = {
   uuid: (r) =>
     `${r.hex(8)}-${r.hex(4)}-4${r.hex(3)}-${(8 + r.int(0, 3)).toString(16)}${r.hex(3)}-${r.hex(12)}`,

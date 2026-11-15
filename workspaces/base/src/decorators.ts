@@ -60,6 +60,7 @@ export const Description = descriptionDef.factory((text: string) => descriptionD
  * they make themselves; on an array field, values that are not arrays are its items. An object
  * example of a class may leave fields out; the samples fill them. Never put real personal data
  * here, also not on a `@Pii` field: documents are shared.
+ * @see GDPR
  */
 export const Example = exampleDef.factory((value: unknown) => exampleDef.decorate({ value }));
 

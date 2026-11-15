@@ -87,7 +87,10 @@ export class OpenApiSetup extends ApiDocSetup<OpenApiProvider, OpenApiSetupOptio
 /** Where the document is served by default, below the context path (`.doc({ path })`). */
 export const OPENAPI_DEFAULT_PATH = '/infra/openapi.json';
 
-/** The OpenAPI version the document follows. */
+/**
+ * The OpenAPI version the document follows.
+ * @see OpenAPI 3.1
+ */
 export const OPENAPI_VERSION = '3.1.0';
 
 /** Name of the schema of error answers in `components.schemas`. */
@@ -234,6 +237,7 @@ interface ErrorAnswer {
  * `/infra/openapi.json` (`OPENAPI_DEFAULT_PATH`), another `.doc({ path })`, or not with
  * `path: false`. There is no library behind it; `native` is
  * `undefined`.
+ * @see OpenAPI 3.1
  */
 export class OpenApiProvider extends ApiDocProvider<undefined> {
   readonly native = undefined;
