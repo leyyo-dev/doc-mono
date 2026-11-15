@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   BaseError,
   definePipe,
@@ -156,9 +157,9 @@ afterEach(() => {
 });
 
 describe('[1.1] document', () => {
-  it('[1.1.1] the document has the info of .doc(...) and the parts of .openapi(...)', () => {
+  test('[1.1.1] the document has the info of .doc(...) and the parts of .openapi(...)', () => {
     const doc = document();
-    expect(doc).toMatchObject({
+    testMatch.like(doc, {
       openapi: OPENAPI_VERSION,
       info: {
         title: 'Orders',
@@ -172,7 +173,7 @@ describe('[1.1] document', () => {
       externalDocs: { url: 'https://example.com' },
       components: { securitySchemes: { bearer: { type: 'http' } } },
     });
-    expect(Object.keys(doc['paths'] ?? {})).toEqual([
+    testMatch.same(Object.keys(doc['paths'] ?? {}), [
       '/orders/{orderId}',
       '/orders',
       '/orders/{orderId}/avatar',
@@ -180,9 +181,9 @@ describe('[1.1] document', () => {
     ]);
   });
 
-  it('[1.1.2] parameters come from the path, the query and the headers; DTOs are references', () => {
+  test('[1.1.2] parameters come from the path, the query and the headers; DTOs are references', () => {
     const paths = document()['paths'] ?? {};
-    expect(paths['/orders/{orderId}']?.['get']).toMatchObject({
+    testMatch.like(paths['/orders/{orderId}']?.['get'], {
       operationId: 'OrderController.one',
       summary: 'One order',
       tags: ['orders'],
@@ -198,16 +199,17 @@ describe('[1.1] document', () => {
       },
     });
     const list = paths['/orders']?.['get'] ?? {};
-    expect(
+    testMatch.same(
       (list['parameters'] as { name: string; in: string }[]).map((p) => [p.name, p.in]),
-    ).toEqual([
-      ['limit', 'query'],
-      ['offset', 'query'],
-      ['title', 'query'],
-    ]);
+      [
+        ['limit', 'query'],
+        ['offset', 'query'],
+        ['title', 'query'],
+      ],
+    );
   });
 
-  it('[1.1.3] a list answers with items and pagination, without paging headers', () => {
+  test('[1.1.3] a list answers with items and pagination, without paging headers', () => {
     const doc = document();
     const answer = (
       doc['paths']?.['/orders']?.['get']?.['responses'] as Record<string, Record<string, unknown>>
@@ -215,8 +217,8 @@ describe('[1.1] document', () => {
     const list = (answer?.['content'] as Record<string, Record<string, unknown>>)[
       'application/json'
     ]?.['example'];
-    expect(Object.keys(list as object)).toEqual(['items', 'pagination']);
-    expect(answer).toMatchObject({
+    testMatch.same(Object.keys(list as object), ['items', 'pagination']);
+    testMatch.like(answer, {
       description: 'A page of records',
       content: {
         'application/json': {
@@ -225,7 +227,7 @@ describe('[1.1] document', () => {
       },
     });
     const schemas = doc['components']?.['schemas'] ?? {};
-    expect(schemas['leyyo.http.HttpList_com.test.openapi.Order']).toMatchObject({
+    testMatch.like(schemas['leyyo.http.HttpList_com.test.openapi.Order'], {
       type: 'object',
       properties: {
         items: { type: 'array', items: { $ref: '#/components/schemas/com.test.openapi.Order' } },
@@ -233,14 +235,14 @@ describe('[1.1] document', () => {
       },
       required: ['items', 'pagination'],
     });
-    expect(schemas['leyyo.http.HttpPagination']).toMatchObject({
+    testMatch.like(schemas['leyyo.http.HttpPagination'], {
       properties: { limit: {}, offset: {}, total: {}, more: {} },
     });
   });
 
-  it('[1.1.4] the body holds the body fields; uploads make it a multipart form', () => {
+  test('[1.1.4] the body holds the body fields; uploads make it a multipart form', () => {
     const paths = document()['paths'] ?? {};
-    expect(paths['/orders']?.['post']).toMatchObject({
+    testMatch.like(paths['/orders']?.['post'], {
       tags: ['orders', 'writes'],
       parameters: [{ name: 'accept-language', in: 'header', required: false }],
       requestBody: {
@@ -253,7 +255,7 @@ describe('[1.1] document', () => {
       },
       responses: { 201: {} },
     });
-    expect(paths['/orders/{orderId}/avatar']?.['post']).toMatchObject({
+    testMatch.like(paths['/orders/{orderId}/avatar']?.['post'], {
       requestBody: {
         content: {
           'multipart/form-data': {
@@ -268,13 +270,13 @@ describe('[1.1] document', () => {
     });
   });
 
-  it('[1.1.5] deprecated routes, answers without a body and the error schema', () => {
+  test('[1.1.5] deprecated routes, answers without a body and the error schema', () => {
     const doc = document();
-    expect(doc['paths']?.['/orders/{orderId}']?.['delete']).toMatchObject({
+    testMatch.like(doc['paths']?.['/orders/{orderId}']?.['delete'], {
       deprecated: true,
       responses: { 204: { description: 'Done' } },
     });
-    expect(doc['paths']?.['/health']?.['get']).toEqual({
+    testMatch.same(doc['paths']?.['/health']?.['get'], {
       operationId: 'HealthController.ping',
       responses: {
         200: {
@@ -288,21 +290,21 @@ describe('[1.1] document', () => {
         },
       },
     });
-    expect(doc['components']?.['schemas']?.[ERROR_SCHEMA]).toMatchObject({
+    testMatch.like(doc['components']?.['schemas']?.[ERROR_SCHEMA], {
       required: ['name', 'message', 'params', 'time'],
     });
-    expect(doc['components']?.['schemas']?.['com.test.openapi.Order']).toMatchObject({
+    testMatch.like(doc['components']?.['schemas']?.['com.test.openapi.Order'], {
       properties: { title: { description: 'What the order is about' } },
     });
   });
 
-  it('[1.1.6] paths are below the context path of the HTTP server', () => {
+  test('[1.1.6] paths are below the context path of the HTTP server', () => {
     MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = OpenApiProvider.create().attach().document([HealthController]) as Doc;
-    expect(Object.keys(doc['paths'] ?? {})).toEqual(['/orders-api/health']);
+    testMatch.same(Object.keys(doc['paths'] ?? {}), ['/orders-api/health']);
   });
 
-  it('[1.1.8] an event stream route answers text/event-stream with the schema of one event', () => {
+  test('[1.1.8] an event stream route answers text/event-stream with the schema of one event', () => {
     @HttpApi('/feeds')
     class FeedApi {
       @Get('/orders')
@@ -320,11 +322,11 @@ describe('[1.1] document', () => {
       string,
       { description: string; content: Record<string, unknown> }
     >;
-    expect(Object.keys(ok['200']?.content ?? {})).toEqual(['text/event-stream']);
-    expect(ok['200']?.description).toContain('order-changed');
+    testMatch.same(Object.keys(ok['200']?.content ?? {}), ['text/event-stream']);
+    assert.ok(ok['200']?.description.includes('order-changed'));
   });
 
-  it('[1.1.7] a class whose answer differs from its request gets a definition of its own', () => {
+  test('[1.1.7] a class whose answer differs from its request gets a definition of its own', () => {
     const Fallback = definePipe<string>({
       fqn: 'com.test.openapi.Fallback',
       mode: 'beforeCast',
@@ -364,11 +366,12 @@ describe('[1.1] document', () => {
     const ref = (name: string): { $ref: string } => ({ $ref: `#/components/schemas/${name}` });
     const note = 'com.test.openapi.Note';
     // The default makes the field optional in the request and always there in the answer.
-    expect(schemas[note]).toMatchObject({ required: ['text'] });
-    expect(schemas[note + RESPONSE_SUFFIX]).toMatchObject({ required: ['text', 'language'] });
+    testMatch.like(schemas[note], { required: ['text'] });
+    testMatch.like(schemas[note + RESPONSE_SUFFIX], { required: ['text', 'language'] });
     // The same on both sides: one definition; an answer only (the body of a request is written
     // inline): the plain name.
-    expect(Object.keys(schemas).sort()).toEqual(
+    testMatch.same(
+      Object.keys(schemas).sort(),
       [
         'com.test.openapi.Label',
         note,
@@ -377,46 +380,46 @@ describe('[1.1] document', () => {
         ERROR_SCHEMA,
       ].sort(),
     );
-    expect(schemas['com.test.openapi.Wrap']?.['properties']).toEqual({
+    testMatch.same(schemas['com.test.openapi.Wrap']?.['properties'], {
       note: ref(note + RESPONSE_SUFFIX),
       label: ref('com.test.openapi.Label'),
     });
     const post = doc['paths']?.['/notes']?.['post'] as Record<string, Record<string, unknown>>;
-    expect(post['responses']?.['201']).toMatchObject({
+    testMatch.like(post['responses']?.['201'], {
       content: { 'application/json': { schema: ref('com.test.openapi.Wrap') } },
     });
-    expect(post['requestBody']).toMatchObject({
+    testMatch.like(post['requestBody'], {
       content: { 'application/json': { schema: { properties: { note: ref(note) } } } },
     });
   });
 
-  it('[1.1.9] parameters, bodies and answers carry a sample; .openapi({ samples: false }) none', () => {
+  test('[1.1.9] parameters, bodies and answers carry a sample; .openapi({ samples: false }) none', () => {
     const paths = document()['paths'] ?? {};
     const one = paths['/orders/{orderId}']?.['get'] ?? {};
     const [orderId] = one['parameters'] as Record<string, unknown>[];
-    expect(Number.isInteger(orderId?.['example'])).toBe(true);
+    assert.equal(Number.isInteger(orderId?.['example']), true);
     const exampleOf = (part: unknown): Record<string, unknown> =>
       (part as { content: Record<string, { example: Record<string, unknown> }> }).content[
         'application/json'
       ]?.example ?? {};
     const order = exampleOf((one['responses'] as Record<string, unknown>)['200']);
-    expect([typeof order['id'], typeof order['title']]).toEqual(['number', 'string']);
+    testMatch.same([typeof order['id'], typeof order['title']], ['number', 'string']);
     const body = exampleOf(paths['/orders']?.['post']?.['requestBody']);
-    expect([typeof body['title'], typeof body['note']]).toEqual(['string', 'string']);
+    testMatch.same([typeof body['title'], typeof body['note']], ['string', 'string']);
     // The same in every build.
     provider.$testClear('api-doc');
-    expect(document()['paths']).toEqual(paths);
+    testMatch.same(document()['paths'], paths);
     provider.$testClear('api-doc');
     const avatar = paths['/orders/{orderId}/avatar']?.['post'] ?? {};
-    expect(JSON.stringify(avatar['requestBody'])).not.toContain('example');
+    assert.ok(!JSON.stringify(avatar['requestBody']).includes('example'));
     const plain = OpenApiProvider.create()
       .openapi({ samples: false })
       .attach()
       .document([OrderController]);
-    expect(JSON.stringify(plain)).not.toContain('"example"');
+    assert.ok(!JSON.stringify(plain).includes('"example"'));
   });
 
-  it('[1.1.10] an object example of the input class gives its parameters and body fields', () => {
+  test('[1.1.10] an object example of the input class gives its parameters and body fields', () => {
     @Example({ token: 'k-1', title: 'Spring sale', unknown: 1 })
     class SaleDto {
       @Header('Sale-Token') @Field('text') token!: string;
@@ -436,17 +439,17 @@ describe('[1.1] document', () => {
     const doc = OpenApiProvider.create().attach().document([SaleController]) as Doc;
     const post = doc['paths']?.['/sales']?.['post'] ?? {};
     const [token] = post['parameters'] as Record<string, unknown>[];
-    expect(token?.['example']).toBe('k-1');
+    assert.equal(token?.['example'], 'k-1');
     const body = (
       post['requestBody'] as { content: Record<string, { example: Record<string, unknown> }> }
     ).content['application/json']?.example;
-    expect(body?.['title']).toBe('Spring sale');
-    expect(typeof body?.['count']).toBe('number');
-    expect(body).not.toHaveProperty('unknown');
-    expect(body).not.toHaveProperty('token');
+    assert.equal(body?.['title'], 'Spring sale');
+    assert.equal(typeof body['count'], 'number');
+    assert.ok(!('unknown' in body));
+    assert.ok(!('token' in body));
   });
 
-  it('[1.1.11] the versions of one method and path are one operation, a media type per version', () => {
+  test('[1.1.11] the versions of one method and path are one operation, a media type per version', () => {
     class TicketV2Dto {
       @Field('integer') id!: number;
       @Field('text') name!: string;
@@ -497,88 +500,90 @@ describe('[1.1] document', () => {
       responses: Record<string, { description: string; content?: Record<string, unknown> }>;
     };
     const post = doc['paths']?.['/tickets']?.['post'] as Operation;
-    expect(Object.keys(post.requestBody?.content ?? {})).toEqual([
+    testMatch.same(Object.keys(post.requestBody?.content ?? {}), [
       'application/json',
       'application/json; version=2',
     ]);
-    expect(Object.keys(post.responses['201']?.content ?? {})).toEqual([
+    testMatch.same(Object.keys(post.responses['201']?.content ?? {}), [
       'application/json',
       'application/json; version=2',
     ]);
-    expect(post.responses['406']?.description).toBe('UnacceptableVersionError');
-    expect(post.responses['415']?.description).toBe('UnsupportedVersionError');
-    expect(post['operationId']).toBe('TicketController.createV2');
-    expect(post['x-leyyo-versions']).toEqual([
+    assert.equal(post.responses['406']?.description, 'UnacceptableVersionError');
+    assert.equal(post.responses['415']?.description, 'UnsupportedVersionError');
+    assert.equal(post['operationId'], 'TicketController.createV2');
+    testMatch.same(post['x-leyyo-versions'], [
       { version: 1, operationId: 'TicketController.create' },
       { version: 2, operationId: 'TicketController.createV2', deprecated: true },
     ]);
     // A route of version 2 alone still names it; a client without a version gets 406.
     const list = doc['paths']?.['/tickets']?.['get'] as Operation;
-    expect(Object.keys(list.responses['200']?.content ?? {})).toEqual([
+    testMatch.same(Object.keys(list.responses['200']?.content ?? {}), [
       'application/json; version=2',
     ]);
-    expect(list.responses['406']).toBeDefined();
-    expect(list.responses['415']).toBeUndefined();
+    assert.notEqual(list.responses['406'], undefined);
+    assert.equal(list.responses['415'], undefined);
     // A route of version 1 alone is as before versioning.
     const one = doc['paths']?.['/tickets/one']?.['get'] as Operation;
-    expect(Object.keys(one.responses['200']?.content ?? {})).toEqual(['application/json']);
-    expect(one).not.toHaveProperty('x-leyyo-versions');
-    expect(one.responses['406']).toBeUndefined();
+    testMatch.same(Object.keys(one.responses['200']?.content ?? {}), ['application/json']);
+    assert.ok(!('x-leyyo-versions' in one));
+    assert.equal(one.responses['406'], undefined);
   });
 });
 
 describe('[1.2] serving', () => {
-  it('[1.2.1] the host serves a document with a path through the HTTP server', async () => {
+  test('[1.2.1] the host serves a document with a path through the HTTP server', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
     await startLifecycle([HttpServerHost, OpenApiHost]);
     const reply = await memory.inject({ method: 'GET', path: '/orders-api/openapi.json' });
-    expect(reply.status).toBe(200);
-    expect(reply.body).toMatchObject({
+    assert.equal(reply.status, 200);
+    testMatch.like(reply.body, {
       openapi: OPENAPI_VERSION,
       paths: { '/orders-api/health': {} },
     });
-    expect(await memory.inject({ method: 'GET', path: '/orders-api/openapi.json' })).toEqual(reply);
+    testMatch.same(await memory.inject({ method: 'GET', path: '/orders-api/openapi.json' }), reply);
   });
 
-  it('[1.2.2] a document with a path needs an HTTP server; one with path: false needs nothing', () => {
+  test('[1.2.2] a document with a path needs an HTTP server; one with path: false needs nothing', () => {
     const host = new OpenApiHost();
     OpenApiProvider.create('plain').doc({ path: false }).attach();
     host.serve();
     OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         host.serve();
       }),
-    ).toBe('leyyo.doc.no-server');
+      'leyyo.doc.no-server',
+    );
   });
 
-  it('[1.2.3] without a path the document is served at /infra/openapi.json', async () => {
+  test('[1.2.3] without a path the document is served at /infra/openapi.json', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = OpenApiProvider.create().attach();
-    expect(doc.path).toBe(OPENAPI_DEFAULT_PATH);
+    assert.equal(doc.path, OPENAPI_DEFAULT_PATH);
     await startLifecycle([HttpServerHost, OpenApiHost]);
     const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi.json' });
-    expect(reply.status).toBe(200);
-    expect(reply.body).toMatchObject({ openapi: OPENAPI_VERSION });
+    assert.equal(reply.status, 200);
+    testMatch.like(reply.body, { openapi: OPENAPI_VERSION });
   });
 });
 
 describe('[1.3] package', () => {
-  it('[1.3.1] sets its key on globalThis under the shared symbol', () => {
-    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/doc-openapi/registry')]).toBe(
+  test('[1.3.1] sets its key on globalThis under the shared symbol', () => {
+    assert.equal(
+      (globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/doc-openapi/registry')],
       true,
     );
-    expect(packageGuard.has('@leyyo/doc-openapi')).toBe(true);
+    assert.equal(packageGuard.has('@leyyo/doc-openapi'), true);
   });
 
-  it('[1.3.2] importing it again throws the duplicate error with its name', async () => {
+  test('[1.3.2] importing it again throws the duplicate error with its name', async () => {
     vi.resetModules();
     for (const name of ['@leyyo/core', '@leyyo/common-http', '@leyyo/server', '@leyyo/doc']) {
       packageGuard.$testReset(name);
     }
     const error = await testTool.rejectionOf(import('@leyyo/doc-openapi'));
-    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
-    expect((error as DeveloperError).params['packageName']).toBe('@leyyo/doc-openapi');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.package.duplicate');
+    assert.equal((error as DeveloperError).params['packageName'], '@leyyo/doc-openapi');
   });
 });

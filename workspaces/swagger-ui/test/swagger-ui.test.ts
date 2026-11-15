@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import { Injectable, OnBootstrap, packageGuard, provider, type Lifecycle } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
@@ -20,36 +21,36 @@ const start = (): Promise<Lifecycle> =>
   startLifecycle([HttpServerHost, OpenApiHost, SwaggerUiHost]);
 
 describe('[1.1] page', () => {
-  it('[1.1.1] serves the page at /infra/openapi, pointing at the document, with its files', async () => {
+  test('[1.1.1] serves the page at /infra/openapi, pointing at the document, with its files', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     OpenApiProvider.create().attach();
     await start();
-    expect(SWAGGER_UI_DEFAULT_PATH).toBe('/infra/openapi');
+    assert.equal(SWAGGER_UI_DEFAULT_PATH, '/infra/openapi');
     const page = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi' });
-    expect(page.status).toBe(200);
-    expect(page.contentType).toContain('text/html');
+    assert.equal(page.status, 200);
+    assert.ok(page.contentType?.includes('text/html'));
     const html = String(page.body);
-    expect(html).toContain('/orders-api/infra/openapi/swagger-ui-bundle.js');
-    expect(html).toContain('/orders-api/infra/openapi/init.js');
+    assert.ok(html.includes('/orders-api/infra/openapi/swagger-ui-bundle.js'));
+    assert.ok(html.includes('/orders-api/infra/openapi/init.js'));
     // No inline script: a Content-Security-Policy of 'self' lets it run.
-    expect(html).not.toMatch(/<script>[^<]/);
+    assert.doesNotMatch(html, /<script>[^<]/);
     const init = await memory.inject({
       method: 'GET',
       path: '/orders-api/infra/openapi/init.js',
     });
-    expect(String(init.body)).toContain('"url":"/orders-api/infra/openapi.json"');
+    assert.ok(String(init.body).includes('"url":"/orders-api/infra/openapi.json"'));
     for (const file of ['swagger-ui.css', 'swagger-ui-bundle.js', 'favicon-32x32.png']) {
       const reply = await memory.inject({
         method: 'GET',
         path: `/orders-api/infra/openapi/${file}`,
       });
-      expect(reply.status, file).toBe(200);
+      assert.equal(reply.status, 200, file);
     }
     const doc = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi.json' });
-    expect(doc.status).toBe(200);
+    assert.equal(doc.status, 200);
   });
 
-  it('[1.1.2] several documents get a picker; the page may move', async () => {
+  test('[1.1.2] several documents get a picker; the page may move', async () => {
     const memory = MemoryHttpProvider.create().http({}).attach();
     OpenApiProvider.create().doc({ title: 'public' }).attach();
     OpenApiProvider.create('admin').doc({ title: 'admin', path: '/infra/admin.json' }).attach();
@@ -57,34 +58,39 @@ describe('[1.1] page', () => {
     swaggerUi.configure({ path: '/docs' });
     await start();
     const init = String((await memory.inject({ method: 'GET', path: '/docs/init.js' })).body);
-    expect(init).toContain(
-      '"urls":[{"url":"/infra/openapi.json","name":"public"},{"url":"/infra/admin.json","name":"admin"}]',
+    assert.ok(
+      init.includes(
+        '"urls":[{"url":"/infra/openapi.json","name":"public"},{"url":"/infra/admin.json","name":"admin"}]',
+      ),
     );
-    expect((await memory.inject({ method: 'GET', path: '/infra/openapi' })).status).toBe(404);
+    assert.equal((await memory.inject({ method: 'GET', path: '/infra/openapi' })).status, 404);
   });
 
-  it('[1.1.3] without a served document, a server or a valid path it is a developer error', () => {
+  test('[1.1.3] without a served document, a server or a valid path it is a developer error', () => {
     const host = new SwaggerUiHost();
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         host.serve();
       }),
-    ).toBe('leyyo.doc.no-server');
+      'leyyo.doc.no-server',
+    );
     MemoryHttpProvider.create().http({}).attach();
     OpenApiProvider.create().doc({ path: false }).attach();
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         host.serve();
       }),
-    ).toBe('leyyo.doc.swagger-ui.no-document');
-    expect(
+      'leyyo.doc.swagger-ui.no-document',
+    );
+    assert.equal(
       testTool.codeOf(() => {
         swaggerUi.configure({ path: 'docs' });
       }),
-    ).toBe('leyyo.doc.invalid-path');
+      'leyyo.doc.invalid-path',
+    );
   });
 
-  it('[1.1.4] an application that attaches the server and the document at bootstrap is served', async () => {
+  test('[1.1.4] an application that attaches the server and the document at bootstrap is served', async () => {
     let memory: MemoryHttpProvider | undefined;
     @Injectable()
     class AppSetup {
@@ -95,18 +101,18 @@ describe('[1.1] page', () => {
     }
     await startLifecycle([HttpServerHost, SwaggerUiHost, OpenApiHost, AppSetup]);
     const page = await memory?.inject({ method: 'GET', path: '/infra/openapi' });
-    expect(page?.status).toBe(200);
+    assert.equal(page?.status, 200);
     const doc = await memory?.inject({ method: 'GET', path: '/infra/openapi.json' });
-    expect(doc?.status).toBe(200);
+    assert.equal(doc?.status, 200);
   });
 });
 
 describe('[1.2] package', () => {
-  it('[1.2.1] registers itself once per process', async () => {
-    expect(packageGuard.has('@leyyo/doc-swagger-ui')).toBe(true);
+  test('[1.2.1] registers itself once per process', async () => {
+    assert.equal(packageGuard.has('@leyyo/doc-swagger-ui'), true);
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
     const error = await testTool.rejectionOf(import('@leyyo/doc-swagger-ui'));
-    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.package.duplicate');
   });
 });

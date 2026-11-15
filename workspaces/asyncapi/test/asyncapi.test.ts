@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Parser } from '@asyncapi/parser';
 import type { DeveloperError } from '@leyyo/core';
 import { Field, Fqn, Input, Output, packageGuard, provider } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { Description, Summary } from '@leyyo/doc';
 import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
 import { Dispatcher, Enqueue, enqueued, OnJob, Worker } from '@leyyo/queue';
@@ -164,91 +165,92 @@ afterEach(() => {
 });
 
 describe('[1.1] document', () => {
-  it('[1.1.1] channels, operations and messages of the producers and listeners', () => {
+  test('[1.1.1] channels, operations and messages of the producers and listeners', () => {
     const doc = AsyncApiProvider.create()
       .doc({ title: 'orders', version: '1.2.3' })
       .asyncapi({ servers: { kafka: { host: 'kafka:9092', protocol: 'kafka' } } })
       .attach()
       .document(classes) as Doc;
-    expect(doc).toMatchObject({
+    testMatch.like(doc, {
       asyncapi: ASYNCAPI_VERSION,
       info: { title: 'orders', version: '1.2.3' },
       defaultContentType: 'application/json',
       servers: { kafka: { protocol: 'kafka' } },
     });
     // Dead letter topics and Leyyo's own are left out.
-    expect(Object.keys(doc['channels'] ?? {})).toEqual([
+    testMatch.same(Object.keys(doc['channels'] ?? {}), [
       'orders.order-cancelled',
       'orders.order-created',
     ]);
-    expect(doc['channels']?.['orders.order-created']).toEqual({
+    testMatch.same(doc['channels']?.['orders.order-created'], {
       address: 'orders.order-created',
       messages: {
         'orders.order-created': { $ref: '#/components/messages/orders.order-created' },
         'orders.order-created.v2': { $ref: '#/components/messages/orders.order-created.v2' },
       },
     });
-    expect(doc['operations']?.['OrderProducer.created']).toEqual({
+    testMatch.same(doc['operations']?.['OrderProducer.created'], {
       action: 'send',
       channel: { $ref: '#/channels/orders.order-created' },
       messages: [{ $ref: '#/channels/orders.order-created/messages/orders.order-created' }],
       summary: 'An order was created',
     });
-    expect(doc['operations']?.['OrderProducer.createdV2']).toMatchObject({
+    testMatch.like(doc['operations']?.['OrderProducer.createdV2'], {
       messages: [{ $ref: '#/channels/orders.order-created/messages/orders.order-created.v2' }],
     });
-    expect(doc['operations']?.['OrderBillingListener.created']).toMatchObject({
+    testMatch.like(doc['operations']?.['OrderBillingListener.created'], {
       action: 'receive',
-      'x-leyyo-group': expect.stringMatching(/\.order-billing$/) as unknown,
+      'x-leyyo-group': testMatch.text(/\.order-billing$/),
     });
-    expect(doc['operations']?.['OrderBillingListener.other']).toMatchObject({
+    testMatch.like(doc['operations']?.['OrderBillingListener.other'], {
       channel: { $ref: '#/channels/orders.order-cancelled' },
     });
-    expect(doc['operations']?.['CacheListener.clear']).toMatchObject({
-      'x-leyyo-group': expect.stringMatching(/\.clear-cache\.<instance>$/) as unknown,
+    testMatch.like(doc['operations']?.['CacheListener.clear'], {
+      'x-leyyo-group': testMatch.text(/\.clear-cache\.<instance>$/),
     });
-    expect(doc['components']?.['messages']?.['orders.order-created.v2']).toMatchObject({
+    testMatch.like(doc['components']?.['messages']?.['orders.order-created.v2'], {
       payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreatedV2' },
       'x-leyyo-data-version': 2,
     });
-    expect(doc['components']?.['schemas']?.['com.test.asyncapi.OrderCreated']).toMatchObject({
+    testMatch.like(doc['components']?.['schemas']?.['com.test.asyncapi.OrderCreated'], {
       properties: { total: { description: 'The total of the order' } },
     });
   });
 
-  it('[1.1.2] the document is valid AsyncAPI 3.0', async () => {
+  test('[1.1.2] the document is valid AsyncAPI 3.0', async () => {
     const doc = AsyncApiProvider.create().attach().document(classes);
     const { diagnostics } = await new Parser().parse(JSON.stringify(doc));
     // Warnings and hints of its style rules are fine.
     // 0 is an error (DiagnosticSeverity of @stoplight/types, a second copy of which the parser has).
     const isError = (d: { readonly severity: number }): boolean => d.severity === 0;
-    expect(diagnostics.filter(isError)).toEqual([]);
-    expect(received).toEqual([]);
+    testMatch.same(diagnostics.filter(isError), []);
+    testMatch.same(received, []);
   });
 
-  it('[1.1.3] without classes it reads every producer and listener of the registry', () => {
+  test('[1.1.3] without classes it reads every producer and listener of the registry', () => {
     const doc = AsyncApiProvider.create().attach().document() as Doc;
-    expect(Object.keys(doc['operations'] ?? {})).toEqual(
-      expect.arrayContaining(['OrderProducer.created', 'CacheListener.clear']),
+    testMatch.same(
+      Object.keys(doc['operations'] ?? {}),
+      testMatch.someOf(['OrderProducer.created', 'CacheListener.clear']),
     );
   });
 
-  it('[1.1.4] every message has an example of its headers and payload; samples: false none', () => {
+  test('[1.1.4] every message has an example of its headers and payload; samples: false none', () => {
     const doc = AsyncApiProvider.create().attach().document(classes) as Doc;
     const message = doc['components']?.['messages']?.['orders.order-created.v2'] as {
       readonly examples: readonly Record<string, Record<string, unknown>>[];
     };
     const [example] = message.examples;
-    expect(example?.['headers']?.['data-version']).toBe('2');
-    expect(example?.['headers']?.['content-type']).toBe('application/json');
-    expect(String(example?.['headers']?.['correlation-id'])).toMatch(/^[0-9a-f]{8}-/);
-    expect(typeof example?.['payload']).toBe('object');
+    assert.equal(example?.['headers']?.['data-version'], '2');
+    assert.equal(example['headers']['content-type'], 'application/json');
+    assert.match(String(example['headers']['correlation-id']), /^[0-9a-f]{8}-/);
+    assert.equal(typeof example['payload'], 'object');
     // The same in every build.
     provider.$testClear('api-doc');
-    expect(AsyncApiProvider.create().attach().document(classes)).toEqual(doc);
+    testMatch.same(AsyncApiProvider.create().attach().document(classes), doc);
     provider.$testClear('api-doc');
     const plain = AsyncApiProvider.create().asyncapi({ samples: false }).attach().document(classes);
-    expect(JSON.stringify(plain)).not.toContain('"examples"');
+    assert.ok(!JSON.stringify(plain).includes('"examples"'));
   });
 });
 
@@ -259,9 +261,9 @@ describe('[1.4] other areas', () => {
       .attach()
       .document([...classes, ...others]) as Doc;
 
-  it('[1.4.1] queues, pub/sub channels and MQTT topics are channels of their area', () => {
+  test('[1.4.1] queues, pub/sub channels and MQTT topics are channels of their area', () => {
     const d = doc();
-    expect(Object.keys(d['channels'] ?? {}).sort()).toEqual([
+    testMatch.same(Object.keys(d['channels'] ?? {}).sort(), [
       'mqtt.devices___telemetry',
       'mqtt.devices__deviceId__commands',
       'orders.order-cancelled',
@@ -270,31 +272,31 @@ describe('[1.4] other areas', () => {
       'queue.emails.send-welcome',
       'ws',
     ]);
-    expect(d['channels']?.['mqtt.devices__deviceId__commands']).toMatchObject({
+    testMatch.like(d['channels']?.['mqtt.devices__deviceId__commands'], {
       address: 'devices/{deviceId}/commands',
       parameters: { deviceId: {} },
     });
-    expect(d['operations']?.['MailDispatcher.sendWelcome']).toMatchObject({
+    testMatch.like(d['operations']?.['MailDispatcher.sendWelcome'], {
       action: 'send',
       channel: { $ref: '#/channels/queue.emails.send-welcome' },
     });
-    expect(d['operations']?.['MailWorker.send']).toMatchObject({ action: 'receive' });
-    expect(d['operations']?.['MailWorker.send']).not.toHaveProperty('x-leyyo-group');
-    expect(d['operations']?.['PriceSubscriber.changed']).toMatchObject({ action: 'receive' });
-    expect(d['components']?.['messages']?.['queue.emails.send-welcome']).toMatchObject({
+    testMatch.like(d['operations']?.['MailWorker.send'], { action: 'receive' });
+    assert.ok(!('x-leyyo-group' in (d['operations']?.['MailWorker.send'] ?? {})));
+    testMatch.like(d['operations']?.['PriceSubscriber.changed'], { action: 'receive' });
+    testMatch.like(d['components']?.['messages']?.['queue.emails.send-welcome'], {
       payload: { $ref: '#/components/schemas/com.test.asyncapi.Welcome' },
     });
   });
 
-  it('[1.4.2] bindings follow the protocols: Kafka groups, MQTT qos and retain, ws', () => {
+  test('[1.4.2] bindings follow the protocols: Kafka groups, MQTT qos and retain, ws', () => {
     const d = doc();
-    expect(d['operations']?.['OrderBillingListener.created']).toMatchObject({
-      bindings: { kafka: { groupId: { enum: [expect.stringMatching(/\.order-billing$/)] } } },
+    testMatch.like(d['operations']?.['OrderBillingListener.created'], {
+      bindings: { kafka: { groupId: { enum: [testMatch.text(/\.order-billing$/)] } } },
     });
-    expect(d['operations']?.['CommandPublisher.command']).toMatchObject({
+    testMatch.like(d['operations']?.['CommandPublisher.command'], {
       bindings: { mqtt: { qos: 1, retain: true } },
     });
-    expect(d['operations']?.['TelemetrySubscriber.telemetry']).toMatchObject({
+    testMatch.like(d['operations']?.['TelemetrySubscriber.telemetry'], {
       'x-leyyo-group': 'telemetry',
       bindings: { mqtt: { qos: 1 } },
     });
@@ -302,72 +304,73 @@ describe('[1.4] other areas', () => {
     const plain = AsyncApiProvider.create('plain')
       .attach()
       .document([...classes, ...others]) as Doc;
-    expect(plain['operations']?.['OrderBillingListener.created']).not.toHaveProperty('bindings');
+    assert.ok(!('bindings' in (plain['operations']?.['OrderBillingListener.created'] ?? {})));
   });
 
-  it('[1.4.3] the WebSocket server is a channel; a message type is a receive with its reply', () => {
+  test('[1.4.3] the WebSocket server is a channel; a message type is a receive with its reply', () => {
     const d = doc();
-    expect(d['channels']?.['ws']).toMatchObject({ address: '/ws' });
-    expect(d['operations']?.['OrderSocket.create']).toMatchObject({
+    testMatch.like(d['channels']?.['ws'], { address: '/ws' });
+    testMatch.like(d['operations']?.['OrderSocket.create'], {
       action: 'receive',
       channel: { $ref: '#/channels/ws' },
       messages: [{ $ref: '#/channels/ws/messages/ws.orders.create' }],
       reply: { messages: [{ $ref: '#/channels/ws/messages/ws.orders.create.reply' }] },
       'x-leyyo-message-type': 'orders.create',
     });
-    expect(d['components']?.['messages']?.['ws.orders.create.reply']).toMatchObject({
+    testMatch.like(d['components']?.['messages']?.['ws.orders.create.reply'], {
       payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreated' },
     });
-    expect(d['components']?.['messages']?.['ws.orders.create']).not.toHaveProperty('headers');
+    assert.ok(!('headers' in (d['components']?.['messages']?.['ws.orders.create'] as object)));
   });
 
-  it('[1.4.4] the document of every area is valid AsyncAPI 3.0', async () => {
+  test('[1.4.4] the document of every area is valid AsyncAPI 3.0', async () => {
     const { diagnostics } = await new Parser().parse(JSON.stringify(doc()));
     const isError = (x: { readonly severity: number }): boolean => x.severity === 0;
-    expect(diagnostics.filter(isError)).toEqual([]);
+    testMatch.same(diagnostics.filter(isError), []);
   });
 
-  it('[1.4.5] service names the start of the groups, instead of the one of the process', () => {
+  test('[1.4.5] service names the start of the groups, instead of the one of the process', () => {
     const d = AsyncApiProvider.create('named')
       .asyncapi({ service: 'orders-service' })
       .attach()
       .document(classes) as Doc;
-    expect(d['operations']?.['OrderBillingListener.created']).toMatchObject({
+    testMatch.like(d['operations']?.['OrderBillingListener.created'], {
       'x-leyyo-group': 'orders-service.order-billing',
     });
   });
 });
 
 describe('[1.2] serving', () => {
-  it('[1.2.1] the host serves the document at /infra/asyncapi.json', async () => {
+  test('[1.2.1] the host serves the document at /infra/asyncapi.json', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = AsyncApiProvider.create().attach();
-    expect(doc.path).toBe(ASYNCAPI_DEFAULT_PATH);
+    assert.equal(doc.path, ASYNCAPI_DEFAULT_PATH);
     await startLifecycle([HttpServerHost, AsyncApiHost]);
     const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/asyncapi.json' });
-    expect(reply.status).toBe(200);
-    expect(reply.body).toMatchObject({ asyncapi: ASYNCAPI_VERSION });
+    assert.equal(reply.status, 200);
+    testMatch.like(reply.body, { asyncapi: ASYNCAPI_VERSION });
   });
 
-  it('[1.2.2] a served document needs an HTTP server; path: false needs nothing', () => {
+  test('[1.2.2] a served document needs an HTTP server; path: false needs nothing', () => {
     const host = new AsyncApiHost();
     AsyncApiProvider.create('built').doc({ path: false }).attach();
     host.serve();
     AsyncApiProvider.create().attach();
-    expect(
+    assert.equal(
       testTool.codeOf(() => {
         host.serve();
       }),
-    ).toBe('leyyo.doc.no-server');
+      'leyyo.doc.no-server',
+    );
   });
 });
 
 describe('[1.3] package', () => {
-  it('[1.3.1] registers itself once per process', async () => {
-    expect(packageGuard.has('@leyyo/doc-asyncapi')).toBe(true);
+  test('[1.3.1] registers itself once per process', async () => {
+    assert.equal(packageGuard.has('@leyyo/doc-asyncapi'), true);
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
     const error = await testTool.rejectionOf(import('@leyyo/doc-asyncapi'));
-    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.package.duplicate');
   });
 });
