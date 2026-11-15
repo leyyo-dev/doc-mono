@@ -2,5 +2,5 @@
 // own tsconfig.json.
 {
   "extends": "./tsconfig.base.json",
-  "include": ["*.config.ts", "vitest.shared.ts", "vitest.setup.ts", "vitest.temp.ts", "test"]
+  "include": ["*.config.ts", "vitest.shared.ts", "vitest.setup.ts", "test"]
 }

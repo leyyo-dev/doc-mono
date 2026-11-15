@@ -30,7 +30,6 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { vitestKit } from '@leyyo/test/vitest';
-import { testTemp } from '../../../vitest.temp.ts';
 import {
   ApiDocProvider,
   apiDocCli,
@@ -50,6 +49,10 @@ import {
   type CliRequest,
   type JsonSchema,
 } from '@leyyo/doc';
+import { testKit } from '@leyyo/test';
+
+/** The temp folders of this repository's tests (`vitestKit.useTempRoot` in `vitest.setup.ts`). */
+const testTemp = testKit.tempRoot('doc-mono');
 
 // A type and a validator that describe themselves, as leyyo/core's own will.
 const ibanType: TypeDef = {

@@ -50,7 +50,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - Test runs are quiet: console output shows only for failing tests, and test workers write
   nothing to stdout (`vitest.setup.ts`).
 - Each test file runs in a temp folder of its own (`leyyo-test-doc-mono-XXXXXX`, made by
-  `vitest.setup.ts` with `testTemp` of `vitest.temp.ts`, set as `TMPDIR`), removed with everything
+  `vitestKit.useTempRoot` of `@leyyo/test` in `vitest.setup.ts`, set as `TMPDIR`), removed with everything
   in it when the file ends. A run cut short (Ctrl-C, a crashed worker) leaves its folder behind; the
   next run removes the folders of this repository nothing changed for a day. Nothing else of the
   machine's temp folder is touched.
