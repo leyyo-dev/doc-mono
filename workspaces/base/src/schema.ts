@@ -114,22 +114,32 @@ function samplesOf(given: Readonly<Record<string, unknown>> | undefined): readon
   return Array.isArray(values) ? (values as unknown[]) : [];
 }
 
-/** Whether a value can be written in JSON as it is: no dates, bigints, classes or functions. */
-function isJsonValue(value: unknown): boolean {
+/**
+ * Whether a value can be written in JSON as it is: no dates, bigints, classes, functions or cycles
+ * (`seen` holds the objects above it).
+ */
+function isJsonValue(value: unknown, seen = new Set<object>()): boolean {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') {
     return true;
   }
   if (typeof value === 'number') {
     return Number.isFinite(value);
   }
-  if (Array.isArray(value)) {
-    return value.every(isJsonValue);
-  }
-  if (typeof value !== 'object') {
+  if (typeof value !== 'object' || seen.has(value)) {
     return false;
   }
-  const proto: unknown = Object.getPrototypeOf(value);
-  return (proto === null || proto === Object.prototype) && Object.values(value).every(isJsonValue);
+  if (!Array.isArray(value)) {
+    const proto: unknown = Object.getPrototypeOf(value);
+    if (proto !== null && proto !== Object.prototype) {
+      return false;
+    }
+  }
+  seen.add(value);
+  try {
+    return Object.values(value).every((v) => isJsonValue(v, seen));
+  } finally {
+    seen.delete(value);
+  }
 }
 
 /**

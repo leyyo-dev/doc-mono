@@ -1,10 +1,22 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { DeveloperError, Injectable, OnReady, provider, setupError } from '@leyyo/core';
+import {
+  DeveloperError,
+  Injectable,
+  OnReady,
+  provider,
+  setupError,
+  type HandlerContext,
+} from '@leyyo/core';
 import { joinPath } from '@leyyo/common-http';
 import { apiDocServing } from '@leyyo/doc';
 import { AsyncApiProvider } from '@leyyo/doc-asyncapi';
-import { HttpServerHost, HttpServerProvider } from '@leyyo/server';
+import { HttpServerHost, HttpServerProvider, HTTP_REQUEST, type HttpRequest } from '@leyyo/server';
+
+/** Puts the HTTP request into the context of a call, as for a controller's route. */
+const withHttpRequest = (ctx: HandlerContext, request: HttpRequest): void => {
+  ctx.setLocal(HTTP_REQUEST, request);
+};
 
 /** Where the page is served by default, below the context path, next to `/infra/asyncapi.json`. */
 export const ASYNCAPI_UI_DEFAULT_PATH = '/infra/asyncapi';
@@ -90,11 +102,17 @@ export class AsyncApiUiHost {
   /**
    * Adds the routes of the page when the application gets ready: after the bootstrap hooks, which
    * attach the server and the documents, and before `HttpServerHost` listens.
+   * Nothing when `apiDocServing.isServed()` is off (`API_DOC_IS_SERVED`; outside a developer
+   * machine and `development` by default). Every request runs the application's `http`
+   * middleware first, as a controller's route does.
    * @throws {DeveloperError} `leyyo.doc.no-server` without an HTTP server,
    * `leyyo.doc.asyncapi-ui.no-document` when no AsyncAPI document is served.
    */
   @OnReady({ before: [HttpServerHost] })
   serve(): void {
+    if (!apiDocServing.isServed()) {
+      return;
+    }
     const server = provider.find(HttpServerProvider);
     if (server === undefined) {
       throw setupError(
@@ -124,16 +142,19 @@ export class AsyncApiUiHost {
       url: joinPath(server.contextPath, d.path ?? ''),
       name: d.title,
     }));
-    const routes = apiDocServing.viewer({
-      base,
-      page: this._page(base),
-      init: this._init(urls),
-      files: FILES.map(([published, file, contentType]) => ({
-        published,
-        source: () => path.join(packageFolder(), file),
-        contentType,
-      })),
-    });
+    const routes = apiDocServing.viewer(
+      {
+        base,
+        page: this._page(base),
+        init: this._init(urls),
+        files: FILES.map(([published, file, contentType]) => ({
+          published,
+          source: () => path.join(packageFolder(), file),
+          contentType,
+        })),
+      },
+      withHttpRequest,
+    );
     for (const route of routes) {
       server.addRoute(route);
     }

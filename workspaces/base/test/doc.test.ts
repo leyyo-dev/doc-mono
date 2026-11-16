@@ -33,6 +33,7 @@ import { vitestKit } from '@leyyo/test/vitest';
 import {
   ApiDocProvider,
   apiDocCli,
+  apiDocServing,
   apiDocHub,
   ApiDocSetup,
   Deprecated,
@@ -405,6 +406,24 @@ describe('[1.2] schema', () => {
     testMatch.same(builder.of(Part), { $ref: '#/$defs/com.test.doc.Part.Response' });
     testMatch.same(Object.keys(builder.defs), ['com.test.doc.Part.Response']);
   });
+
+  test('[1.2.15] rule options that share an object are written; a class instance is left out', () => {
+    const Shape = defineValidator<Record<string, unknown>>({
+      fqn: 'com.test.doc.Shape',
+      message: 'Wrong shape',
+      check: () => undefined,
+    });
+    const shared = { max: 2 };
+    class Box {
+      @Field('text') @Shape({ at: new Date(0) }) a!: string;
+      @Field('text') @Shape({ left: shared, right: shared }) b!: string;
+    }
+    const [a, b] = new SchemaBuilder().fields(Box);
+    testMatch.same(a?.schema['x-leyyo-rules'], [{ rule: 'com.test.doc.Shape' }]);
+    testMatch.same(b?.schema['x-leyyo-rules'], [
+      { rule: 'com.test.doc.Shape', options: { left: { max: 2 }, right: { max: 2 } } },
+    ]);
+  });
 });
 
 // A validator that says a field is only sent, never read.
@@ -477,6 +496,40 @@ describe('[1.3] api-doc area', () => {
       testTool.codeOf(() => TestDocProvider.create('twice').doc({}).doc({})),
       'leyyo.core.provider.repeated-option',
     );
+  });
+
+  test('[1.3.4] a document JSON cannot write, or a failing build, fails that request only; the next builds it again', async () => {
+    let builds = 0;
+    const route = apiDocServing.document('/infra/doc.json', () => {
+      builds++;
+      if (builds === 1) {
+        throw new TypeError('the routes are not ready');
+      }
+      return builds === 2 ? { example: 10n } : { example: '10' };
+    });
+    const request = { headers: {}, query: {} };
+    apiDocServing.$testReset();
+    try {
+      for (const expected of [1, 2]) {
+        const failed = await route.handle(request);
+        assert.equal(failed.status, 500);
+        // The developer's text never leaves the process.
+        testMatch.like(failed.body, { name: 'InternalError', message: 'Internal error' });
+        assert.equal(builds, expected);
+      }
+      const reply = await route.handle(request);
+      assert.equal(reply.status, 200);
+      testMatch.same(reply.body, { example: '10' });
+      await route.handle(request);
+      assert.equal(builds, 3);
+      assert.throws(
+        () => apiDocServing.text({ example: 10n }, '/infra/doc.json'),
+        testMatch.error({ code: 'leyyo.doc.invalid-document' }),
+      );
+      assert.equal(apiDocServing.text({ a: [1] }, 'x', 2), '{\n  "a": [\n    1\n  ]\n}');
+    } finally {
+      apiDocServing.$testReset();
+    }
   });
 });
 

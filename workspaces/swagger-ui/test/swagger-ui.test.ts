@@ -1,7 +1,19 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
-import { Injectable, OnBootstrap, packageGuard, provider, type Lifecycle } from '@leyyo/core';
+import {
+  CALL_REQUEST,
+  config,
+  defineCheck,
+  ForbiddenError,
+  Injectable,
+  OnBootstrap,
+  packageGuard,
+  pipeline,
+  provider,
+  type Lifecycle,
+} from '@leyyo/core';
+import { apiDocServing } from '@leyyo/doc';
 import { testTool } from '@leyyo/core/testing';
 import { OpenApiHost, OpenApiProvider } from '@leyyo/doc-openapi';
 import { SWAGGER_UI_DEFAULT_PATH, swaggerUi, SwaggerUiHost } from '@leyyo/doc-swagger-ui';
@@ -15,6 +27,15 @@ afterEach(() => {
   provider.$testForgetPending();
   swaggerUi.$testReset();
 });
+
+/** An application check of every HTTP call: only callers of the internal network. */
+const internalDef = defineCheck({
+  fqn: 'com.test.swagger.Internal',
+  contexts: ['http'],
+  tags: ['security'],
+  failure: ForbiddenError,
+});
+internalDef.setCallback((ctx) => ctx.find(CALL_REQUEST)?.headers['x-internal'] === 'yes');
 
 /** Starts the server with the hosts of the documents and of the page. */
 const start = (): Promise<Lifecycle> =>
@@ -104,6 +125,43 @@ describe('[1.1] page', () => {
     assert.equal(page?.status, 200);
     const doc = await memory?.inject({ method: 'GET', path: '/infra/openapi.json' });
     assert.equal(doc?.status, 200);
+  });
+
+  test("[1.1.5] the page and its files run the application's http middleware; off outside development", async () => {
+    const memory = MemoryHttpProvider.create().http({}).attach();
+    OpenApiProvider.create().attach();
+    apiDocServing.$testReset();
+    pipeline.use(internalDef);
+    try {
+      await start();
+      for (const path of [
+        '/infra/openapi',
+        '/infra/openapi/init.js',
+        '/infra/openapi/swagger-ui.css',
+      ]) {
+        assert.equal((await memory.inject({ method: 'GET', path })).status, 403, path);
+        const reply = await memory.inject({
+          method: 'GET',
+          path,
+          headers: { 'x-internal': 'yes' },
+        });
+        assert.equal(reply.status, 200, path);
+      }
+    } finally {
+      pipeline.$testReset();
+      apiDocServing.$testReset();
+    }
+    // Outside development nothing is served, so the page needs neither a server nor a document.
+    httpServer.$testReset();
+    provider.$testClear('http-server');
+    provider.$testClear('api-doc');
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: 'production' })] });
+    try {
+      new SwaggerUiHost().serve();
+      assert.equal(httpServer.routes.length, 0);
+    } finally {
+      config.$testReset();
+    }
   });
 });
 

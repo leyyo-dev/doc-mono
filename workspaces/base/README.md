@@ -131,6 +131,24 @@ and the project's name, version and description), `load(request, kinds)` (import
 files of those definitions), `docOptions(request)`, `flag(request, name)` and `write(request,
 document)`.
 
+## Serving
+
+The providers and the viewers serve their documents and pages through the HTTP server only when
+`apiDocServing.isServed()` says so:
+
+| Key                 | Default                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `API_DOC_IS_SERVED` | unset: on only on a developer machine (`IS_LOCAL`) or in `development` (`DEPLOY_ENV`) |
+
+When it is off, a document with a path is still built (`document()`, the hub, the CLI) but no
+route is added. When it is on, every request of a document or a viewer runs the application's
+`http` middleware first (`pipeline.use(...)`: authentication, caller checks), as a controller's
+route does; a refusal is answered with its error (401, 403, ...).
+
+**Breaking (security default):** before, the documents and viewers were served in every
+environment and ran no middleware of the application. Set `API_DOC_IS_SERVED=true` to serve them
+in production, behind the application's middleware.
+
 ## Providers
 
 A provider extends `ApiDocProvider` and its setup `ApiDocSetup` (`.doc({ path, title, version,

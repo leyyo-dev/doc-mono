@@ -73,7 +73,10 @@ OpenApiProvider.create()
 - `OpenApiHost` (added to the container next to `HttpServerHost`) serves the document at
   `/infra/openapi.json` below the context path (`OPENAPI_DEFAULT_PATH`), next to the probes and
   the metrics of leyyo/app-mono, so the rule in front of a service that closes `/infra` closes it
-  too; it runs no checks of the application. `.doc({ path: '/openapi.json' })` serves it
+  too. It is served only when `API_DOC_IS_SERVED` of `@leyyo/doc` is on (by default only on a
+  developer machine or in `development`), and every request runs the application's `http`
+  middleware (`pipeline.use(...)`: authentication, caller checks) like a controller's route.
+  `.doc({ path: '/openapi.json' })` serves it
   elsewhere (one read from outside), `.doc({ path: false })` only builds it. It is built at the
   first request; `document()` builds it at any time. `@leyyo/doc-swagger-ui` shows it in a page
   at `/infra/openapi`.

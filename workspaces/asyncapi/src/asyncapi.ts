@@ -11,6 +11,7 @@ import {
   type MessagingTarget,
   type ProviderFactory,
   type TypeInput,
+  type HandlerContext,
 } from '@leyyo/core';
 import {
   ApiDocProvider,
@@ -24,8 +25,13 @@ import {
   type JsonSchema,
 } from '@leyyo/doc';
 import { joinPath } from '@leyyo/common-http';
-import { HttpServerHost, HttpServerProvider } from '@leyyo/server';
+import { HttpServerHost, HttpServerProvider, HTTP_REQUEST, type HttpRequest } from '@leyyo/server';
 import type { AsyncApiArea } from './asyncapi-area.ts';
+
+/** Puts the HTTP request into the context of a call, as for a controller's route. */
+const withHttpRequest = (ctx: HandlerContext, request: HttpRequest): void => {
+  ctx.setLocal(HTTP_REQUEST, request);
+};
 
 /**
  * Options of `.asyncapi(...)`: parts of the AsyncAPI document written as they are. Leyyo writes
@@ -620,11 +626,17 @@ export class AsyncApiHost {
   /**
    * Adds the routes of the documents when the application gets ready: after the bootstrap
    * hooks, which attach the server and the documents, and before `HttpServerHost` listens.
+   * Nothing when `apiDocServing.isServed()` is off (`API_DOC_IS_SERVED`; outside a developer
+   * machine and `development` by default). Every request runs the application's `http`
+   * middleware first, as a controller's route does.
    * @throws {DeveloperError} `leyyo.doc.no-server` when a document has a path and there is no
    * HTTP server.
    */
   @OnReady({ before: [HttpServerHost] })
   serve(): void {
+    if (!apiDocServing.isServed()) {
+      return;
+    }
     const docs = provider
       .list()
       .filter((p): p is AsyncApiProvider => p instanceof AsyncApiProvider && p.path !== undefined);
@@ -645,7 +657,11 @@ export class AsyncApiHost {
     }
     for (const doc of docs) {
       server.addRoute(
-        apiDocServing.document(joinPath(server.contextPath, doc.path ?? ''), () => doc.document()),
+        apiDocServing.document(
+          joinPath(server.contextPath, doc.path ?? ''),
+          () => doc.document(),
+          withHttpRequest,
+        ),
       );
     }
   }

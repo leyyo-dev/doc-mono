@@ -40,6 +40,10 @@ server (`@leyyo/server`) in leyyo/server-mono; all are installed from the regist
 | asyncapi    | `workspaces/asyncapi`    | `@leyyo/doc-asyncapi`    | the AsyncAPI 3.0 document of the event contracts (`x-be-component`)     |
 | asyncapi-ui | `workspaces/asyncapi-ui` | `@leyyo/doc-asyncapi-ui` | the AsyncAPI viewer of the served AsyncAPI documents (`x-be-component`) |
 
+**Breaking (security default):** the documents and the viewers are served only on a developer
+machine or in `development` unless `API_DOC_IS_SERVED=true`, and every request of them runs the
+application's `http` middleware (see "Serving" in `workspaces/base/README.md`).
+
 ## Commands
 
 | Command             | What it does                                      |

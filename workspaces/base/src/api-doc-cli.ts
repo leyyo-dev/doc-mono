@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DeveloperError } from '@leyyo/core';
+import { apiDocServing } from './serving.ts';
 
 /**
  * One definition of the project as the leyyo CLI found it in the sources (an entry of a manifest
@@ -144,7 +145,7 @@ class ApiDocCliImpl implements ApiDocCli {
   }
 
   write(request: CliRequest, document: Readonly<Record<string, unknown>>): void {
-    const text = `${JSON.stringify(document, null, 2)}\n`;
+    const text = `${apiDocServing.text(document, this.flag(request, 'out') ?? '(stdout)', 2)}\n`;
     const out = this.flag(request, 'out');
     if (out === undefined) {
       process.stdout.write(text);

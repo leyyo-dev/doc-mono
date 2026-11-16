@@ -86,8 +86,10 @@ AsyncApiProvider.create()
   dependency; a target given by its policy is written by its name.
 - `AsyncApiHost` (in the container next to `HttpServerHost`) serves the document at
   `/infra/asyncapi.json` below the context path (`ASYNCAPI_DEFAULT_PATH`), next to the probes, so
-  the rule in front of a service that closes `/infra` closes it too; it runs no checks of the
-  application. `.doc({ path })` serves it elsewhere, `.doc({ path: false })` only builds it;
+  the rule in front of a service that closes `/infra` closes it too. It is served only when
+  `API_DOC_IS_SERVED` of `@leyyo/doc` is on (by default only on a developer machine or in
+  `development`), and every request runs the application's `http` middleware like a controller's
+  route. `.doc({ path })` serves it elsewhere, `.doc({ path: false })` only builds it;
   `document()` builds it at any time. `@leyyo/doc-asyncapi-ui` shows it in a page at
   `/infra/asyncapi`, and `apiDocHub` of `@leyyo/doc` sends it upstream.
 - `.asyncapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,

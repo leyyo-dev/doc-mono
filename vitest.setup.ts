@@ -10,3 +10,8 @@ process.stdout.write = () => true;
 // removed with all of them when the file ends; a run cut short leaves its folder, swept a day later
 // (`vitestKit.useTempRoot` of @leyyo/test).
 vitestKit.useTempRoot(import.meta.url);
+
+// The documents and viewers are served only in `development` unless API_DOC_IS_SERVED says so,
+// and Vitest runs with NODE_ENV=test; the serving tests turn it on, the tests of the default
+// load a config of their own.
+process.env['API_DOC_IS_SERVED'] = 'true';

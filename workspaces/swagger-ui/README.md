@@ -65,8 +65,11 @@ OpenApiProvider.create().attach(); // served at /infra/openapi.json
   titles). A document with `path: false` is only built and not shown.
 - Its settings are a file of their own (`/infra/openapi/init.js`), so the page has no inline
   script or style of its own and a Content-Security-Policy of `'self'` lets it run.
-- Like the probes and the metrics, it runs no checks of the application: the rule in front of the
-  service closes all of `/infra`.
+- Like the documents, it is served only when `API_DOC_IS_SERVED` of `@leyyo/doc` is on (by
+  default only on a developer machine or in `development`; otherwise the host adds nothing and
+  needs neither a server nor a document), and every request of the page and its files runs the
+  application's `http` middleware like a controller's route. The rule in front of the service
+  may still close all of `/infra`.
 - `SwaggerUiHost` without an HTTP server is the developer error `leyyo.doc.no-server`; without a
   served document `leyyo.doc.swagger-ui.no-document`; a path that is not one
   `leyyo.doc.invalid-path`.

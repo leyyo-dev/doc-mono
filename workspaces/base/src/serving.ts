@@ -1,4 +1,20 @@
 import fs from 'node:fs';
+import type { HandlerContext } from '@leyyo/core';
+import {
+  builtin,
+  CALL_REQUEST,
+  CommonConfig,
+  compileHandler,
+  config,
+  defineEndpoint,
+  DeveloperError,
+  defineHost,
+  Fqn,
+  token,
+  type CallRequest,
+  type HandlerPlan,
+} from '@leyyo/core';
+import { ApiDocConfig } from './api-doc.config.ts';
 
 /** An answer of a served document or viewer file; an `HttpReply` of leyyo/server. */
 export interface ApiDocReply {
@@ -9,12 +25,25 @@ export interface ApiDocReply {
 }
 
 /** A GET route of a document or a viewer; an `HttpProviderRoute` of leyyo/server. */
-export interface ApiDocRoute {
+export interface ApiDocRoute<R extends CallRequest = CallRequest> {
   readonly method: 'GET';
   /** The full path, context path included. */
   readonly path: string;
-  handle(): Promise<ApiDocReply>;
+  /**
+   * Answers the request after the application's `http` middleware (authentication, caller checks)
+   * let it through; their error answer otherwise.
+   */
+  handle(request: R): Promise<ApiDocReply>;
 }
+
+/**
+ * Puts what the transport gives into the handler context of a call before the middleware runs
+ * (the `HTTP_REQUEST` of leyyo/server); `CALL_REQUEST` is always set.
+ */
+export type ApiDocPrepare<R extends CallRequest = CallRequest> = (
+  ctx: HandlerContext,
+  request: R,
+) => void;
 
 /** A file of a viewer, served below its page. */
 export interface ApiDocViewerFile {
@@ -47,43 +76,140 @@ export interface ApiDocViewer {
 export interface ApiDocServing {
   /** Whether `path` is one or more URL segments that start with `/` (`/infra/openapi.json`). */
   isPath(path: string): boolean;
-  /** The route of a document at `path`: built at the first request, then answered as it is. */
-  document(path: string, build: () => Readonly<Record<string, unknown>>): ApiDocRoute;
+  /**
+   * Whether the documents and the viewers are served: `API_DOC_IS_SERVED` of `ApiDocConfig`; when
+   * it is left out, only on a developer machine (`IS_LOCAL`) or in `development` (`DEPLOY_ENV`).
+   */
+  isServed(): boolean;
+  /**
+   * The document as JSON text, `indent` spaces deep (none by default), as the HTTP server and the
+   * CLI write it.
+   * @throws {DeveloperError} `leyyo.doc.invalid-document` for a value JSON cannot write (a bigint
+   * of an `@Example`, a cycle), naming the document.
+   */
+  text(document: Readonly<Record<string, unknown>>, name: string, indent?: number): string;
+  /**
+   * The route of a document at `path`: built at the first request, then answered as it is. Every
+   * request runs through the application's `http` middleware first. A build that fails (or a
+   * document JSON cannot write) fails that request only; the next one builds it again.
+   */
+  document<R extends CallRequest>(
+    path: string,
+    build: () => Readonly<Record<string, unknown>>,
+    prepare?: ApiDocPrepare<R>,
+  ): ApiDocRoute<R>;
   /**
    * The routes of a viewer: the page, its settings and its files, each read once; never cached by
-   * proxies in front of the service.
+   * proxies in front of the service. Every request runs through the application's `http`
+   * middleware first.
    */
-  viewer(viewer: ApiDocViewer): readonly ApiDocRoute[];
+  viewer<R extends CallRequest>(
+    viewer: ApiDocViewer,
+    prepare?: ApiDocPrepare<R>,
+  ): readonly ApiDocRoute<R>[];
+  /** Forgets the compiled handler of the routes, so the next request compiles it again. Only for tests. */
+  $testReset(): void;
+}
+
+/** The answer of one call, made by the handler once the middleware let the call through. */
+interface ApiDocCall {
+  readonly answer: () => Promise<ApiDocReply>;
+  reply?: ApiDocReply;
+}
+
+const CALL = token<ApiDocCall>('leyyo.doc.ApiDocCall');
+
+const hostDef = builtin('leyyo.doc.ApiDocHost', () =>
+  defineHost({ fqn: 'leyyo.doc.ApiDocHost', context: 'http' }),
+);
+
+const endpointDef = builtin('leyyo.doc.ApiDocEndpoint', () =>
+  defineEndpoint({ fqn: 'leyyo.doc.ApiDocEndpoint', context: 'http' }),
+);
+
+/**
+ * The handler of every document and viewer route: an `http` endpoint, so the application's `http`
+ * middleware (authentication, caller checks) runs before it, as for a controller's route.
+ */
+@Fqn('leyyo.doc.ApiDocCalls')
+@hostDef.decorate()
+class ApiDocCalls {
+  @endpointDef.decorate()
+  async answer(_input: unknown, ctx?: HandlerContext): Promise<void> {
+    const call = ctx?.find(CALL);
+    if (call !== undefined) {
+      call.reply = await call.answer();
+    }
+  }
 }
 
 const PATH = /^(\/[A-Za-z0-9._~-]+)+$/;
 
 class ApiDocServingImpl implements ApiDocServing {
+  private _plan: HandlerPlan | undefined;
+
   isPath(path: string): boolean {
     return PATH.test(path);
   }
 
-  document(path: string, build: () => Readonly<Record<string, unknown>>): ApiDocRoute {
-    let built: Readonly<Record<string, unknown>> | undefined;
-    return {
-      method: 'GET',
-      path,
-      handle: () => {
-        built ??= build();
-        return Promise.resolve({ status: 200, headers: {}, body: built });
-      },
-    };
+  isServed(): boolean {
+    // Before the config is loaded (a host called on its own), the defaults of the classes.
+    const given = (config.isLoaded ? config.get(ApiDocConfig) : new ApiDocConfig()).isServed;
+    if (given !== undefined) {
+      return given;
+    }
+    const common = config.isLoaded ? config.get(CommonConfig) : new CommonConfig();
+    return common.isLocal || common.deployEnv === 'development';
   }
 
-  viewer(viewer: ApiDocViewer): readonly ApiDocRoute[] {
-    const routes: ApiDocRoute[] = [
-      this._route(viewer.base, 'text/html; charset=utf-8', () => viewer.page),
-      this._route(`${viewer.base}/init.js`, 'text/javascript; charset=utf-8', () => viewer.init),
+  document<R extends CallRequest>(
+    path: string,
+    build: () => Readonly<Record<string, unknown>>,
+    prepare?: ApiDocPrepare<R>,
+  ): ApiDocRoute<R> {
+    let built: Readonly<Record<string, unknown>> | undefined;
+    return this._guarded(path, prepare, () => {
+      if (built === undefined) {
+        // Checked once here, so the server's serializer never meets a value it cannot write; a
+        // failed build is not kept.
+        const document = build();
+        this.text(document, path);
+        built = document;
+      }
+      return Promise.resolve({ status: 200, headers: {}, body: built });
+    });
+  }
+
+  text(document: Readonly<Record<string, unknown>>, name: string, indent?: number): string {
+    try {
+      return JSON.stringify(document, null, indent);
+    } catch (e) {
+      throw DeveloperError.from(e, `The API document ${name} holds a value JSON cannot write`, {
+        $code: 'leyyo.doc.invalid-document',
+        document: name,
+        hint: 'An API document is JSON; a bigint, a cycle or a class with a throwing toJSON (often in an @Example) cannot be written.',
+        fix: "Give examples and rule options as JSON values: @Example('10') or @Example(10), not @Example(10n).",
+      });
+    }
+  }
+
+  viewer<R extends CallRequest>(
+    viewer: ApiDocViewer,
+    prepare?: ApiDocPrepare<R>,
+  ): readonly ApiDocRoute<R>[] {
+    const routes: ApiDocRoute<R>[] = [
+      this._route(viewer.base, 'text/html; charset=utf-8', prepare, () => viewer.page),
+      this._route(
+        `${viewer.base}/init.js`,
+        'text/javascript; charset=utf-8',
+        prepare,
+        () => viewer.init,
+      ),
     ];
     for (const file of viewer.files) {
       let content: Uint8Array | undefined;
       routes.push(
-        this._route(`${viewer.base}/${file.published}`, file.contentType, () => {
+        this._route(`${viewer.base}/${file.published}`, file.contentType, prepare, () => {
           content ??= fs.readFileSync(file.source());
           return content;
         }),
@@ -93,18 +219,60 @@ class ApiDocServingImpl implements ApiDocServing {
   }
 
   /** A GET route answering text or bytes, never cached by proxies in front of the service. */
-  private _route(path: string, contentType: string, body: () => string | Uint8Array): ApiDocRoute {
+  private _route<R extends CallRequest>(
+    path: string,
+    contentType: string,
+    prepare: ApiDocPrepare<R> | undefined,
+    body: () => string | Uint8Array,
+  ): ApiDocRoute<R> {
+    return this._guarded(path, prepare, () =>
+      Promise.resolve({
+        status: 200,
+        headers: { 'Cache-Control': 'no-cache' },
+        body: body(),
+        contentType,
+      }),
+    );
+  }
+
+  /**
+   * A GET route whose `answer` runs as the handler of `ApiDocCalls`, after the application's
+   * `http` middleware; a refusal of the middleware is its error answer.
+   */
+  private _guarded<R extends CallRequest>(
+    path: string,
+    prepare: ApiDocPrepare<R> | undefined,
+    answer: () => Promise<ApiDocReply>,
+  ): ApiDocRoute<R> {
     return {
       method: 'GET',
       path,
-      handle: () =>
-        Promise.resolve({
-          status: 200,
-          headers: { 'Cache-Control': 'no-cache' },
-          body: body(),
-          contentType,
-        }),
+      handle: async (request) => {
+        // Compiled at the first request, once the application's middleware is set.
+        this._plan ??= compileHandler(ApiDocCalls, 'answer');
+        const call: ApiDocCall = { answer };
+        const result = await this._plan.invoke(undefined, (ctx) => {
+          ctx.setLocal(CALL_REQUEST, request);
+          prepare?.(ctx, request);
+          ctx.setLocal(CALL, call);
+        });
+        if (!result.ok) {
+          return { status: result.status, headers: {}, body: result.body };
+        }
+        if (call.reply === undefined) {
+          throw new DeveloperError('leyyo.doc.no-answer', `The route ${path} gave no answer`, {
+            path,
+            hint: 'The handler of the API document routes answers every call the middleware lets through; an interceptor that skipped it left the call without an answer.',
+            fix: 'Let the interceptors of the http context call the handler of leyyo.doc.ApiDocCalls, or leave them off its routes.',
+          });
+        }
+        return call.reply;
+      },
     };
+  }
+
+  $testReset(): void {
+    this._plan = undefined;
   }
 }
 

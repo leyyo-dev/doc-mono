@@ -4,6 +4,9 @@ import type { DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   BaseError,
+  CALL_REQUEST,
+  config,
+  defineCheck,
   definePipe,
   ErrorDef,
   Field,
@@ -11,9 +14,11 @@ import {
   Input,
   Output,
   packageGuard,
+  pipeline,
   provider,
+  UnauthorizedError,
 } from '@leyyo/core';
-import { Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
+import { apiDocServing, Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
 import {
   ERROR_SCHEMA,
   OPENAPI_DEFAULT_PATH,
@@ -39,8 +44,27 @@ import {
   Version,
   type HttpFile,
 } from '@leyyo/common-http';
-import { Controller, httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
+import {
+  Controller,
+  HTTP_REQUEST,
+  httpServer,
+  HttpServerHost,
+  MemoryHttpProvider,
+} from '@leyyo/server';
 import { startLifecycle } from '../../../test/support.ts';
+
+/** An application check of every HTTP call: a bearer token, read from the caller's request. */
+const bearerDef = defineCheck({
+  fqn: 'com.test.openapi.Bearer',
+  contexts: ['http'],
+  tags: ['security'],
+  failure: UnauthorizedError,
+});
+bearerDef.setCallback(
+  (ctx) =>
+    ctx.find(CALL_REQUEST)?.headers['authorization'] === 'Bearer docs' &&
+    ctx.find(HTTP_REQUEST) !== undefined,
+);
 
 @ErrorDef({ fqn: 'com.test.openapi.OrderLockedError', status: 409, message: 'Order is locked' })
 class OrderLockedError extends BaseError {}
@@ -565,6 +589,64 @@ describe('[1.2] serving', () => {
     const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi.json' });
     assert.equal(reply.status, 200);
     testMatch.like(reply.body, { openapi: OPENAPI_VERSION });
+  });
+
+  test('[1.2.4] documents are served only in development, on a developer machine or when API_DOC_IS_SERVED is on', () => {
+    const servedWith = (keys: Record<string, unknown>): boolean => {
+      config.load({ sources: [testTool.source(keys)] });
+      try {
+        return apiDocServing.isServed();
+      } finally {
+        config.$testReset();
+      }
+    };
+    assert.equal(servedWith({}), true);
+    assert.equal(servedWith({ DEPLOY_ENV: 'development' }), true);
+    for (const env of ['production', 'staging', 'test']) {
+      assert.equal(servedWith({ DEPLOY_ENV: env }), false, env);
+      assert.equal(servedWith({ DEPLOY_ENV: env, IS_LOCAL: 'true' }), true, env);
+      assert.equal(servedWith({ DEPLOY_ENV: env, API_DOC_IS_SERVED: 'true' }), true, env);
+    }
+    assert.equal(servedWith({ DEPLOY_ENV: 'development', API_DOC_IS_SERVED: 'false' }), false);
+    // Off: a document with a path is not served, so it needs no HTTP server either.
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: 'production' })] });
+    try {
+      OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
+      new OpenApiHost().serve();
+      assert.equal(httpServer.routes.length, 0);
+    } finally {
+      config.$testReset();
+    }
+  });
+
+  test("[1.2.5] a document runs the application's http middleware, as a controller's route", async () => {
+    const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+    OpenApiProvider.create().attach();
+    apiDocServing.$testReset();
+    pipeline.use(bearerDef);
+    try {
+      await startLifecycle([HttpServerHost, OpenApiHost]);
+      const path = '/orders-api/infra/openapi.json';
+      const refused = await memory.inject({ method: 'GET', path });
+      assert.equal(refused.status, 401);
+      testMatch.like(refused.body, { name: 'leyyo.core.UnauthorizedError' });
+      const wrong = await memory.inject({
+        method: 'GET',
+        path,
+        headers: { authorization: 'Bearer other' },
+      });
+      assert.equal(wrong.status, 401);
+      const reply = await memory.inject({
+        method: 'GET',
+        path,
+        headers: { authorization: 'Bearer docs' },
+      });
+      assert.equal(reply.status, 200);
+      testMatch.like(reply.body, { openapi: OPENAPI_VERSION });
+    } finally {
+      pipeline.$testReset();
+      apiDocServing.$testReset();
+    }
   });
 });
 

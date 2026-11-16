@@ -65,8 +65,11 @@ AsyncApiProvider.create().attach(); // served at /infra/asyncapi.json
 - It shows every served AsyncAPI document: one, or several with a picker (by their titles).
 - Its settings are a file of their own (`/infra/asyncapi/init.js`), so the page has no inline
   script of its own.
-- Like the probes and the metrics, it runs no checks of the application: the rule in front of the
-  service closes all of `/infra`.
+- Like the documents, it is served only when `API_DOC_IS_SERVED` of `@leyyo/doc` is on (by
+  default only on a developer machine or in `development`; otherwise the host adds nothing and
+  needs neither a server nor a document), and every request of the page and its files runs the
+  application's `http` middleware like a controller's route. The rule in front of the service
+  may still close all of `/infra`.
 - `AsyncApiUiHost` without an HTTP server is the developer error `leyyo.doc.no-server`; without a
   served document `leyyo.doc.asyncapi-ui.no-document`; a path that is not one
   `leyyo.doc.invalid-path`.
