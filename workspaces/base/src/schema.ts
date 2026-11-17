@@ -8,6 +8,7 @@ import {
   scopeNodeOf,
   substituteType,
   toNode,
+  variants,
   type AnyClass,
   type FieldPipe,
   type FieldSpec,
@@ -264,14 +265,14 @@ export class SchemaBuilder {
       case 'intersection':
         return { allOf: node.items.map((i) => this._node(i)) };
       case 'union':
-        return this._union(node.items);
+        return this._union(node);
       case 'ref':
         return this._ref(node);
     }
   }
 
-  private _union(items: readonly TypeNode[]): JsonSchema {
-    const present = items.filter((i) => !isOptionalMember(i));
+  private _union(node: TypeNode & { readonly kind: 'union' }): JsonSchema {
+    const present = node.items.filter((i) => !isOptionalMember(i));
     const [only] = present;
     if (present.length === 1 && only !== undefined) {
       return this._node(only);
@@ -279,7 +280,65 @@ export class SchemaBuilder {
     if (present.length > 0 && present.every((i) => i.kind === 'literal')) {
       return { enum: present.map((i) => i.value) };
     }
+    const discriminator = variants.discriminatorOf(node);
+    if (discriminator?.by === 'field') {
+      return this._discriminated(discriminator.field, discriminator.members);
+    }
+    if (discriminator?.by === 'key') {
+      // Each member's own required key tells it; `oneOf` says one member only.
+      return { oneOf: [...new Set(discriminator.keys.values())].map((m) => this._node(m)) };
+    }
     return { anyOf: present.map((i) => this._node(i)) };
+  }
+
+  /**
+   * A union told apart by a field: `oneOf` with the OpenAPI `discriminator` and its `mapping`. A
+   * member that does not declare the field (a field on the wire only) gets it beside its schema.
+   * @see OpenAPI 3.1 4.8.25
+   */
+  private _discriminated(
+    field: string,
+    members: ReadonlyMap<string | number, TypeNode>,
+  ): JsonSchema {
+    const branches: JsonSchema[] = [];
+    const mapping: Record<string, string> = {};
+    const byMember = new Map<TypeNode, (string | number)[]>();
+    for (const [value, member] of members) {
+      byMember.set(member, [...(byMember.get(member) ?? []), value]);
+    }
+    for (const [member, values] of byMember) {
+      const schema = this._node(member);
+      const ref = schema['$ref'];
+      for (const value of values) {
+        if (typeof ref === 'string') {
+          mapping[String(value)] = ref;
+        }
+      }
+      const cls = member.kind === 'ref' ? (classOfNode(member) as AnyClass | undefined) : undefined;
+      const declares = cls !== undefined && fieldsOf(cls).some((f) => f.name === field);
+      branches.push(
+        declares
+          ? schema
+          : {
+              allOf: [
+                schema,
+                {
+                  properties: {
+                    [field]: values.length === 1 ? { const: values[0] } : { enum: values },
+                  },
+                  required: [field],
+                },
+              ],
+            },
+      );
+    }
+    return {
+      oneOf: branches,
+      discriminator: {
+        propertyName: field,
+        ...(Object.keys(mapping).length === 0 ? {} : { mapping }),
+      },
+    };
   }
 
   private _ref(node: TypeNode & { readonly kind: 'ref' }): JsonSchema {

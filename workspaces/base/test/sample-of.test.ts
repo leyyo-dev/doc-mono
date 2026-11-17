@@ -2,7 +2,7 @@ import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { Field, Fqn, parseInput } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
-import { Example, sampleOf } from '@leyyo/doc';
+import { Example, SchemaBuilder, sampleOf } from '@leyyo/doc';
 
 @Fqn('com.test.sample.Address')
 class AddressDto {
@@ -33,5 +33,47 @@ describe('[2.1] sampleOf', () => {
       Array.from({ length: 10 }, () => sampleOf(AddressDto, { seed: 'random' }).floor),
     );
     assert.ok(floors.size > 1);
+  });
+});
+
+@Fqn('com.test.sample.Car')
+class CarDto {
+  @Field("'car'") type = 'car' as const;
+  @Field('string') model!: string;
+}
+
+@Fqn('com.test.sample.Truck')
+class TruckDto {
+  @Field("'truck'") type = 'truck' as const;
+  @Field('number') load!: number;
+}
+
+describe('[2.2] unions told apart', () => {
+  test('[2.2.1] a union told apart by a field is oneOf with a discriminator and its mapping', () => {
+    class Garage {
+      @Field('com.test.sample.Car | com.test.sample.Truck') vehicle!: CarDto | TruckDto;
+    }
+    const schemas = new SchemaBuilder();
+    const field = schemas.fields(Garage).find((f) => f.name === 'vehicle');
+    testMatch.like(field?.schema, {
+      oneOf: [{ $ref: '#/$defs/com.test.sample.Car' }, { $ref: '#/$defs/com.test.sample.Truck' }],
+      discriminator: {
+        propertyName: 'type',
+        mapping: { car: '#/$defs/com.test.sample.Car', truck: '#/$defs/com.test.sample.Truck' },
+      },
+    });
+  });
+
+  test('[2.2.2] a sample of such a union is a member with its own value of the field', () => {
+    class Garage {
+      @Field('com.test.sample.Car | com.test.sample.Truck') vehicle!: CarDto | TruckDto;
+    }
+    for (const seed of ['a', 'b', 'c', 'd']) {
+      const vehicle = sampleOf(Garage, { seed }).vehicle as unknown as Record<string, unknown>;
+      assert.ok(
+        (vehicle['type'] === 'car' && typeof vehicle['model'] === 'string') ||
+          (vehicle['type'] === 'truck' && typeof vehicle['load'] === 'number'),
+      );
+    }
   });
 });
