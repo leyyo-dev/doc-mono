@@ -21,14 +21,14 @@ import { startLifecycle } from '../../../test/support.ts';
 
 @Fqn('com.test.asyncapi.OrderCreated')
 class OrderCreatedDto {
-  @Field('text') orderId!: string;
+  @Field('leyyo.core.PlainText') orderId!: string;
   @Description('The total of the order') @Field('number') total!: number;
 }
 
 @Fqn('com.test.asyncapi.OrderCreatedV2')
 class OrderCreatedV2Dto {
-  @Field('text') orderId!: string;
-  @Field('text') currency!: string;
+  @Field('leyyo.core.PlainText') orderId!: string;
+  @Field('leyyo.core.PlainText') currency!: string;
 }
 
 @Producer()
@@ -74,7 +74,7 @@ class CacheListener {
 
 @Fqn('com.test.asyncapi.Welcome')
 class WelcomeDto {
-  @Field('text') email!: string;
+  @Field('leyyo.core.PlainText') email!: string;
 }
 
 @Dispatcher()
@@ -130,7 +130,7 @@ class TelemetrySubscriber {
 
 @Fqn('com.test.asyncapi.CreateOrder')
 class CreateOrderDto {
-  @Field('text') title!: string;
+  @Field('leyyo.core.PlainText') title!: string;
 }
 
 @WsController()

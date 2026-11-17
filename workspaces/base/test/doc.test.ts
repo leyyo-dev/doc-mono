@@ -69,33 +69,33 @@ const maxLengthSpec: ValidatorSpec<number> = {
   check: (value, max) => (typeof value === 'string' && value.length > max ? { max } : undefined),
   properties: { 'json-schema': (max) => ({ maxLength: max }) },
 };
-const MaxLength = defineValidator(maxLengthSpec);
+const MaxLength = defineValidator<number>(maxLengthSpec);
 
 class AddressDto {
   @Description('The city, as the post writes it')
   @Example('Istanbul')
   @Example('Ankara')
-  @Field('text')
+  @Field('leyyo.core.PlainText')
   city!: string;
 
-  @Field('text | undefined') zip?: string;
+  @Field('leyyo.core.PlainText | undefined') zip?: string;
 }
 
 @Fqn('com.test.doc.Customer')
 @Description('Someone who orders')
 class CustomerDto {
-  @Field('text') @MaxLength(40) @Pii() name!: string;
+  @Field('leyyo.core.PlainText') @MaxLength(40) @Pii() name!: string;
   @Field('com.test.doc.Iban | undefined') iban?: string;
   @Field(AddressDto) address!: AddressDto;
-  @Field('text') @Exclude() password!: string;
-  @Deprecated('use address') @Field('text | undefined') city?: string;
+  @Field('leyyo.core.PlainText') @Exclude() password!: string;
+  @Deprecated('use address') @Field('leyyo.core.PlainText | undefined') city?: string;
   @Field('com.test.doc.Customer | undefined') referrer?: CustomerDto;
 }
 
 @Dto({ params: ['T'] })
 class PageDto<T> {
   @Field('T[]') items: T[] = [];
-  @Field('integer') total = 0;
+  @Field('leyyo.core.Integer') total = 0;
 }
 
 class Tagged {
@@ -129,7 +129,7 @@ describe('[1.1] doc decorators', () => {
   test('[1.1.3] a subclass that gives examples of a field replaces the parent ones', () => {
     class TownDto extends AddressDto {
       @Example('Bodrum')
-      @Field('text')
+      @Field('leyyo.core.PlainText')
       override city = '';
     }
     class PlainAddressDto extends AddressDto {}
@@ -228,7 +228,10 @@ describe('[1.2] schema', () => {
   });
   test('[1.2.6] a validator wins over the keywords of the field', () => {
     class Stamped {
-      @Description('When it was made') @ServerSet() @Field('text') createdAt!: string;
+      @Description('When it was made')
+      @ServerSet()
+      @Field('leyyo.core.PlainText')
+      createdAt!: string;
       @Field('com.test.doc.Iban') @MaxLength(4) iban!: string;
     }
     const fields = new SchemaBuilder().fields(Stamped);
@@ -238,7 +241,7 @@ describe('[1.2] schema', () => {
 
   test('[1.2.7] read-only and write-only at once is a developer error', () => {
     class Broken {
-      @ServerSet() @Exclude() @Field('text') token!: string;
+      @ServerSet() @Exclude() @Field('leyyo.core.PlainText') token!: string;
     }
     assert.equal(
       testTool.codeOf(() => new SchemaBuilder().fields(Broken)),
@@ -248,16 +251,16 @@ describe('[1.2] schema', () => {
 
   test('[1.2.8] built-in types describe themselves; collections add their arguments', () => {
     const b = new SchemaBuilder();
-    testMatch.same(b.of('Set<text>'), {
+    testMatch.same(b.of('Set<leyyo.core.PlainText>'), {
       type: 'array',
       uniqueItems: true,
       items: { type: 'string', minLength: 1 },
     });
-    testMatch.same(b.of('Map<string, integer>'), {
+    testMatch.same(b.of('Map<string, leyyo.core.Integer>'), {
       type: 'object',
       additionalProperties: { type: 'integer' },
     });
-    testMatch.same(b.of("Record<'en' | 'tr', text>"), {
+    testMatch.same(b.of("Record<'en' | 'tr', leyyo.core.PlainText>"), {
       type: 'object',
       propertyNames: { enum: ['en', 'tr'] },
       additionalProperties: { type: 'string', minLength: 1 },
@@ -267,12 +270,12 @@ describe('[1.2] schema', () => {
 
   test('[1.2.9] scoped rules go into items, propertyNames and additionalProperties', () => {
     class Labels {
-      @Field('text[] | null') @MaxLength.items(8) tags!: string[] | null;
+      @Field('leyyo.core.PlainText[] | null') @MaxLength.items(8) tags!: string[] | null;
       @Field('Record<string, string>')
       @MaxLength.keys(3)
       @MaxLength.values(20)
       names!: Record<string, string>;
-      @Field('integer') @Port() port!: number;
+      @Field('leyyo.core.Integer') @Port() port!: number;
     }
     const [tags, names, port] = new SchemaBuilder().fields(Labels);
     testMatch.same(tags?.schema, {
@@ -308,7 +311,7 @@ describe('[1.2] schema', () => {
       check: () => undefined,
     });
     class Code {
-      @Field('text') @Prefix('A') @Suffix('Z') @Words(3) code!: string;
+      @Field('leyyo.core.PlainText') @Prefix('A') @Suffix('Z') @Words(3) code!: string;
     }
     testMatch.same(new SchemaBuilder().fields(Code)[0]?.schema, {
       type: 'string',
@@ -330,8 +333,8 @@ describe('[1.2] schema', () => {
       },
     });
     class Query {
-      @Field('text') @Fallback('en') language!: string;
-      @Field('text') @Secret() token!: string;
+      @Field('leyyo.core.PlainText') @Fallback('en') language!: string;
+      @Field('leyyo.core.PlainText') @Secret() token!: string;
     }
     const input = new SchemaBuilder().fields(Query);
     testMatch.same(
@@ -383,7 +386,7 @@ describe('[1.2] schema', () => {
       transform: (value, max) => (typeof value === 'string' ? value.slice(0, max) : value),
     });
     class Note {
-      @Field('text') @Trim() @Shorten(20) text!: string;
+      @Field('leyyo.core.PlainText') @Trim() @Shorten(20) text!: string;
     }
     testMatch.same(new SchemaBuilder().fields(Note)[0]?.schema, {
       type: 'string',
@@ -400,7 +403,7 @@ describe('[1.2] schema', () => {
   test('[1.2.14] nameSuffix names the class definitions of a builder apart', () => {
     @Fqn('com.test.doc.Part')
     class Part {
-      @Field('text') name!: string;
+      @Field('leyyo.core.PlainText') name!: string;
     }
     const builder = new SchemaBuilder({ nameSuffix: '.Response' });
     testMatch.same(builder.of(Part), { $ref: '#/$defs/com.test.doc.Part.Response' });
@@ -415,8 +418,8 @@ describe('[1.2] schema', () => {
     });
     const shared = { max: 2 };
     class Box {
-      @Field('text') @Shape({ at: new Date(0) }) a!: string;
-      @Field('text') @Shape({ left: shared, right: shared }) b!: string;
+      @Field('leyyo.core.PlainText') @Shape({ at: new Date(0) }) a!: string;
+      @Field('leyyo.core.PlainText') @Shape({ left: shared, right: shared }) b!: string;
     }
     const [a, b] = new SchemaBuilder().fields(Box);
     testMatch.same(a?.schema['x-leyyo-rules'], [{ rule: 'com.test.doc.Shape' }]);
@@ -682,9 +685,9 @@ const limitSpec = (fqn: string, keyword: string): ValidatorSpec<number> => ({
   check: () => undefined,
   properties: { 'json-schema': (limit) => ({ [keyword]: limit }) },
 });
-const Min = defineValidator(limitSpec('com.test.doc.Min', 'minimum'));
-const Max = defineValidator(limitSpec('com.test.doc.Max', 'maximum'));
-const MinLengthOf = defineValidator(limitSpec('com.test.doc.MinLength', 'minLength'));
+const Min = defineValidator<number>(limitSpec('com.test.doc.Min', 'minimum'));
+const Max = defineValidator<number>(limitSpec('com.test.doc.Max', 'maximum'));
+const MinLengthOf = defineValidator<number>(limitSpec('com.test.doc.MinLength', 'minLength'));
 
 /** A sample of a type, its definitions made by the same builder. */
 function sampleOf(type: string, place = 'x', seed?: string): unknown {
@@ -767,7 +770,7 @@ describe('[1.7] samples', () => {
   test('[1.7.5] unions pick a branch; null only alone; nothing known gives a plain value', () => {
     const kinds = new Set<string>();
     for (let index = 0; index < 30; index++) {
-      kinds.add(typeof sampleOf('text | integer', `u${String(index)}`));
+      kinds.add(typeof sampleOf('leyyo.core.PlainText | leyyo.core.Integer', `u${String(index)}`));
       assert.notEqual(sampleOf('date | null', `u${String(index)}`), null);
       assert.ok(
         ['string', 'number', 'boolean'].includes(typeof sampleOf('Unbound', `u${String(index)}`)),
@@ -781,12 +784,12 @@ describe('[1.7] samples', () => {
     @Example({ name: 'Acme' })
     @Fqn('com.test.doc.Account')
     class AccountDto {
-      @Field('text') name!: string;
-      @Field('text') @IsIban() iban!: string;
-      @Field('text') @Secret() token!: string;
-      @Field('text') @MinLengthOf(6) @Secret() pin!: string;
-      @Example('red') @Example('blue') @Field('text[]') colors!: string[];
-      @Field('integer') @Min(10) @Max(12) level!: number;
+      @Field('leyyo.core.PlainText') name!: string;
+      @Field('leyyo.core.PlainText') @IsIban() iban!: string;
+      @Field('leyyo.core.PlainText') @Secret() token!: string;
+      @Field('leyyo.core.PlainText') @MinLengthOf(6) @Secret() pin!: string;
+      @Example('red') @Example('blue') @Field('leyyo.core.PlainText[]') colors!: string[];
+      @Field('leyyo.core.Integer') @Min(10) @Max(12) level!: number;
       @Field('com.test.doc.Account | undefined') parent?: AccountDto;
       @Field('com.test.doc.Account[]') children: AccountDto[] = [];
     }

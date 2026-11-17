@@ -74,27 +74,27 @@ class OrderGoneError extends BaseError {}
 
 @Fqn('com.test.openapi.Order')
 class OrderDto {
-  @Field('integer') id!: number;
-  @Description('What the order is about') @Field('text') title!: string;
+  @Field('leyyo.core.Integer') id!: number;
+  @Description('What the order is about') @Field('leyyo.core.PlainText') title!: string;
 }
 
 class OrderIdDto {
-  @Path() @Field('integer') orderId!: number;
+  @Path() @Field('leyyo.core.Integer') orderId!: number;
 }
 
 class NewOrderDto {
-  @Field('text') title!: string;
-  @Field('text | undefined') note?: string;
-  @Header('Accept-Language') @Field('text | undefined') language?: string;
+  @Field('leyyo.core.PlainText') title!: string;
+  @Field('leyyo.core.PlainText | undefined') note?: string;
+  @Header('Accept-Language') @Field('leyyo.core.PlainText | undefined') language?: string;
 }
 
 class OrderQuery extends PageQuery {
-  @Field('text | undefined') title?: string;
+  @Field('leyyo.core.PlainText | undefined') title?: string;
 }
 
 class AvatarDto {
-  @Path() @Field('integer') orderId!: number;
-  @Field('text') caption!: string;
+  @Path() @Field('leyyo.core.Integer') orderId!: number;
+  @Field('leyyo.core.PlainText') caption!: string;
   @Upload({ types: ['image/png'] }) @Field('leyyo.http.HttpFile') image!: HttpFile;
 }
 
@@ -150,7 +150,7 @@ class OrderController extends OrderApi {
 @Controller({ path: '/health' })
 class HealthController {
   @Get()
-  @Output('text')
+  @Output('leyyo.core.PlainText')
   ping(): string {
     return 'ok';
   }
@@ -362,12 +362,12 @@ describe('[1.1] document', () => {
     });
     @Fqn('com.test.openapi.Note')
     class NoteDto {
-      @Field('text') text!: string;
-      @Field('text') @Fallback('en') language!: string;
+      @Field('leyyo.core.PlainText') text!: string;
+      @Field('leyyo.core.PlainText') @Fallback('en') language!: string;
     }
     @Fqn('com.test.openapi.Label')
     class LabelDto {
-      @Field('text') name!: string;
+      @Field('leyyo.core.PlainText') name!: string;
     }
     @Fqn('com.test.openapi.Wrap')
     class WrapDto {
@@ -446,9 +446,9 @@ describe('[1.1] document', () => {
   test('[1.1.10] an object example of the input class gives its parameters and body fields', () => {
     @Example({ token: 'k-1', title: 'Spring sale', unknown: 1 })
     class SaleDto {
-      @Header('Sale-Token') @Field('text') token!: string;
-      @Field('text') title!: string;
-      @Field('integer') count!: number;
+      @Header('Sale-Token') @Field('leyyo.core.PlainText') token!: string;
+      @Field('leyyo.core.PlainText') title!: string;
+      @Field('leyyo.core.Integer') count!: number;
     }
     @HttpApi('/sales')
     class SaleApi {
@@ -475,14 +475,14 @@ describe('[1.1] document', () => {
 
   test('[1.1.11] the versions of one method and path are one operation, a media type per version', () => {
     class TicketV2Dto {
-      @Field('integer') id!: number;
-      @Field('text') name!: string;
+      @Field('leyyo.core.Integer') id!: number;
+      @Field('leyyo.core.PlainText') name!: string;
     }
     class NewTicketDto {
-      @Field('text') title!: string;
+      @Field('leyyo.core.PlainText') title!: string;
     }
     class TicketQuery {
-      @Field('text | undefined') kind?: string;
+      @Field('leyyo.core.PlainText | undefined') kind?: string;
     }
     @HttpApi('/tickets')
     class TicketApi {

@@ -43,7 +43,7 @@ import { Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
 @Description('Someone who orders')
 class CustomerDto {
   @Description('As the post writes it') @Example('Istanbul') @Field('text') city!: string;
-  @Deprecated('use address') @Field('text | undefined') street?: string;
+  @Deprecated('use address') @Field('leyyo.core.PlainText | undefined') street?: string;
 }
 
 @HttpApi('/orders')
