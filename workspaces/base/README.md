@@ -97,6 +97,11 @@ document: `new SampleBuilder(schemas).of(schema, 'Orders.list.limit')`. The valu
 is seeded with its place, so it is the same in every build (`seed` changes it; `'random'` gives
 new values each time, for mocks).
 
+For tests and mock servers, `sampleOf(CreateOrderDto)` gives a sample of a type in one call,
+typed as the class (by FQN, `sampleOf('com.acme.orders.CreateOrderDto')`, it is `unknown`): a
+plain object, the way it arrives in a request, the same on every call; `{ seed: 'random' }` gives
+new ones.
+
 - The developer's `@Example` comes first; on a class it is an object, and the fields it leaves
   out are filled. On an array field, examples that are not arrays are its items.
 - Then the samples of the validators and types: their named property `sample` gives

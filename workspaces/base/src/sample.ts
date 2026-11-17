@@ -1,4 +1,5 @@
-import type { JsonSchema, SchemaBuilder } from './schema.ts';
+import type { PropertyDirection, TypeInput } from '@leyyo/core';
+import { SchemaBuilder, type JsonSchema } from './schema.ts';
 
 /** Options of a `SampleBuilder`. */
 export interface SampleBuilderOptions {
@@ -432,4 +433,38 @@ export class SampleBuilder {
     }
     return result;
   }
+}
+
+/** Options of `sampleOf`. */
+export interface SampleOfOptions extends SampleBuilderOptions {
+  /** The side the value is for: `input` (a request body, test input; the default) or `output`. */
+  readonly direction?: PropertyDirection;
+  /** Where the value is, for its seed; the name of the type by default. */
+  readonly place?: string;
+}
+
+/**
+ * A sample value of a type, for tests and mock servers: `sampleOf(CreateOrderDto)`, typed as the
+ * class, or by FQN, `sampleOf('com.acme.orders.CreateOrderDto')` (also a shape, from its record),
+ * `unknown` then. The value is built from the type's schema, as the `example`s of a document are:
+ * the developer's `@Example`s, the samples of the validators and formats, then the type within its
+ * limits. A DTO comes as a plain object, the way it arrives in a request. The same value on every
+ * call; `seed: 'random'` gives new ones.
+ * @throws {DeveloperError} `leyyo.core.type.unknown` for a name no type has.
+ */
+export function sampleOf<T>(
+  type: abstract new (...args: never[]) => T,
+  options?: SampleOfOptions,
+): T;
+export function sampleOf(type: TypeInput, options?: SampleOfOptions): unknown;
+export function sampleOf(type: TypeInput, options: SampleOfOptions = {}): unknown {
+  const schemas = new SchemaBuilder({ direction: options.direction ?? 'input' });
+  const schema = schemas.of(type);
+  const place =
+    options.place ??
+    (typeof type === 'function' ? type.name : typeof type === 'string' ? type : 'value');
+  return new SampleBuilder(schemas, options.seed === undefined ? {} : { seed: options.seed }).of(
+    schema,
+    place,
+  );
 }
