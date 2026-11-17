@@ -1,0 +1,304 @@
+# Use cases
+
+The reasons behind the API documents, written down for the examples, the tutorials and the
+getting-started guide (Phase 6 of leyyo/common-mono's `todo.md`), so each one can tell the story
+behind its API. One section per feature: the situation, what a NestJS team does today, what Leyyo
+offers, and what it brings. The decisions themselves are in `design.md`.
+
+## The document from what the server already runs
+
+**Situation.** An OpenAPI document is useful only while it matches the code. Every decorator
+written only for the document (`@ApiProperty`, `@ApiResponse`) is a second copy of a fact the code
+already has, and the copies drift: a field becomes optional, a rule changes, the document does
+not.
+
+**In NestJS.** `@nestjs/swagger` is native and mature. Its CLI plugin infers properties and
+optionality from the TypeScript types and reads some class-validator decorators; the rest
+(patterns, formats, examples, enums by name, error answers) is written with `@ApiProperty` and
+`@ApiResponse` by hand.
+
+**What Leyyo offers.** `@leyyo/doc-openapi` builds OpenAPI 3.1 from the metadata the server runs:
+the routes, `@Input` and `@Output`, the parameter places (`@Path`, `@Header`, the query), the
+field types, every validator's and pipe's own JSON Schema, `@Status`, `@Throws`, `@Upload`. The
+doc decorators of `@leyyo/doc` only describe.
+
+```ts
+import { OpenApiProvider } from '@leyyo/doc-openapi';
+
+OpenApiProvider.create()
+  .openapi({
+    servers: [{ url: 'https://api.example.com' }],
+    securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
+    security: [{ bearer: [] }],
+  })
+  .attach(); // served at /infra/openapi.json; add OpenApiHost to the container
+```
+
+**What it brings.**
+
+- Nothing is written twice: a rule added to a field is in the next document.
+- Rules JSON Schema cannot express are still listed (`x-leyyo-rules`), and so are the pipes the
+  server applies (`x-leyyo-pipes`), each on its own side.
+- `HttpList<T>` is written as the platform's list contract, `{ items, pagination }`.
+
+**Why it is shaped this way.** `.openapi(...)` takes only what Leyyo cannot know (servers,
+security schemes, more of `info`); everything the code knows comes from the code.
+
+## Error answers from `@Throws`
+
+**Situation.** A client needs to know that `GET /orders/:orderId` may answer 409 `OrderLockedError`
+and 404, and which body those answers have.
+
+**In NestJS.** Each error answer is an `@ApiResponse({ status, description, type })` written by
+hand next to the code that throws it; nothing links the two, so new errors are often missing from
+the document.
+
+**What Leyyo offers.** The errors a route declares with `@Throws` (an `@ErrorDef` class with its
+status) are grouped by status in the operation, with the error body `leyyo.http.Error`; a route
+with an input also answers 422.
+
+```ts
+@Get('/:orderId')
+@Input(OrderIdDto)
+@Output(OrderDto)
+@Throws(OrderLockedError, OrderGoneError) // both 409, written as one answer with their names
+one(input: OrderIdDto): Promise<OrderDto> {
+  return contract(input);
+}
+```
+
+**What it brings.**
+
+- The errors in the document are the errors the contract declares.
+- Error answers are one shape, so a front end reads every one the same way.
+
+## Separate schemas for the request and the answer
+
+**Situation.** A DTO is used both ways. A field with a default is optional in the request but
+always present in the answer; a pipe changes a value only in the answer. One schema for both lies
+about one side.
+
+**In NestJS.** `@nestjs/swagger` writes one schema per class. Teams create `CreateOrderDto` and
+`OrderResponseDto` by hand (or with `PartialType` / `OmitType`) to get two shapes.
+
+**What Leyyo offers.** Requests and answers have their own schema builders. A class whose two
+sides differ, down to the classes it holds, gets two definitions, `OrderDto` and
+`OrderDto.Response` (`RESPONSE_SUFFIX`); a class that is the same on both sides gets one.
+
+**What it brings.**
+
+- Client generators get the right optionality for each side without extra DTO classes.
+- `@Exclude` and `@Secret` fields are `writeOnly`, so they never appear as answer data.
+
+## Samples that are stable and pass the rules (2026-11-13)
+
+**Situation.** Every parameter and body in a document should show an example. Hand-written
+examples are missing or stale; random ones change the document on every build, so a diff of the
+document is noise.
+
+**In NestJS.** `example` on `@ApiProperty`, written by hand; nothing checks it against the
+validators.
+
+**What Leyyo offers.** `SampleBuilder` of `@leyyo/doc` makes an example for every parameter,
+request body and JSON answer: the developer's `@Example` first, then the validator's or type's own
+samples, then the standard format, then the type with its limits. The value is seeded by its
+place (`com.test.Order.items[1].id`), so it is the same in every build.
+
+```ts
+class CustomerDto {
+  @Description('As the post writes it')
+  @Example('Istanbul')
+  @Field('leyyo.core.PlainText')
+  city!: string;
+}
+
+OpenApiProvider.create().openapi({ samples: { seed: 'docs' } }); // or samples: false
+```
+
+**What it brings.**
+
+- Examples fit the rules: an IBAN field shows a test IBAN, a limited number stays inside its
+  limits.
+- The document changes only when the schema does.
+- Samples are visibly fake (`example.com`, test card numbers); a `@Secret` field shows `****`.
+- `seed: 'random'` gives new values on every build, for mocks and test data.
+
+## API versions in the media type (2026-11-13)
+
+**Situation.** A route has two versions of one method and path, chosen by
+`Accept: application/json; version=2`. OpenAPI has one operation per method and path.
+
+**In NestJS.** `@nestjs/swagger` handles URI versioning well (each version is another path);
+media-type versioning gives one operation with no way to show the versions apart.
+
+**What Leyyo offers.** The versions of `@Version(n)` become one operation whose request body and
+answers have one media type per version (`application/json` for 1,
+`application/json; version=2`), with `x-leyyo-versions` listing each version's `operationId` and
+`deprecated`. Versioned paths also answer 406 `UnacceptableVersionError` (and 415 with a body).
+
+**What it brings.**
+
+- A client sees every version of a route in one place, with the deprecated ones marked.
+- A route of version 1 alone is written as before, so versioning costs nothing until it is used.
+
+## Event streams in the document
+
+**Situation.** A route answers `text/event-stream` (server-sent events). A client needs the shape
+of one event and the field that is its id.
+
+**In NestJS.** `@Sse()` routes appear in the document as a plain answer; the event shape is
+written by hand, if at all.
+
+**What Leyyo offers.** An `@EventStream` route answers `text/event-stream` in the document, its
+schema the data of one event, and its description names the id field and the event name.
+
+**What it brings.**
+
+- Streams are documented like any other route, from the same `@Output`.
+
+## AsyncAPI from the senders and readers
+
+**Situation.** A service publishes and consumes Kafka topics, queue jobs, pub/sub channels and
+MQTT topics, and has a WebSocket server. Other teams need to know what it sends, what it reads,
+the payloads, the consumer groups and the versions.
+
+**In NestJS.** nestjs-asyncapi (a community package) builds AsyncAPI from its own
+`@AsyncApiPub` / `@AsyncApiSub` decorators, so every message type is declared a second time next
+to the transport's handler. Groups and payload versions are written by hand.
+
+**What Leyyo offers.** `@leyyo/doc-asyncapi` reads the decorators the messaging areas already
+have (`@Publish`, `@OnEvent`, `@Enqueue`, `@OnJob`, `@Emit`, `@OnChannel`, `@PublishTopic`,
+`@OnTopic`, `@OnMessage`) and writes AsyncAPI 3.0: a channel per target, a `send` or `receive`
+operation per method, the `@Input` DTO as the payload, the headers the areas write.
+
+```ts
+@Producer()
+class OrderProducer {
+  @Publish('orders.order-created', { dataVersion: 2 })
+  @Input(OrderCreatedV2Dto)
+  createdV2(data: OrderCreatedV2Dto): Promise<void> {
+    return published(data);
+  }
+}
+
+AsyncApiProvider.create()
+  .asyncapi({ protocols: { broker: 'kafka', mqtt: 'mqtt' } })
+  .attach(); // served at /infra/asyncapi.json; add AsyncApiHost to the container
+```
+
+**What it brings.**
+
+- One message per target and `dataVersion` (`orders.order-created.v2`), so payload versions are
+  visible.
+- Consumer groups (`x-leyyo-group`), broadcast groups and MQTT shared subscriptions are in the
+  document; `kafka` and `mqtt` bindings when the protocol is given.
+- Dead letter targets and Leyyo's own events are left out; every message has a seeded example.
+- None of the messaging packages is a dependency: the decorators are read from the registry by
+  their FQNs.
+
+## Documents without starting the application
+
+**Situation.** A CI job needs the OpenAPI file to generate a client or to check for breaking
+changes. Starting the service needs a database, a broker and secrets.
+
+**In NestJS.** The usual way is a script that boots the Nest application (or a test module) and
+calls `SwaggerModule.createDocument`. nestia (`npx nestia swagger`) writes a document from the
+sources without running the app, and does it well, with its own decorators and transform.
+
+**What Leyyo offers.** `leyyo openapi [--out <file>]` and `leyyo asyncapi [--out <file>]` of the
+leyyo CLI. The doc package declares the command in its package.json, the CLI runs its entry in
+the project's folder, and the entry loads only the built controllers, senders and readers, then
+builds the document with the code of the server.
+
+```bash
+npm run build
+leyyo openapi --out openapi.json --context-path /orders-api
+```
+
+**What it brings.**
+
+- The same document as the running service, from the same code, with no connections opened.
+- A project without the doc package is told to add it, instead of failing obscurely.
+
+## Every service's documents in one place
+
+**Situation.** With thirty services, a platform team wants one page with every route and every
+event, and the answer to "who writes and who reads `orders.order-created`?".
+
+**In NestJS.** Each service serves its own Swagger UI; collecting them is a separate portal and a
+crawler.
+
+**What Leyyo offers.** `apiDocHub.join()` registers the `api-doc` area on the hub of
+`@leyyo/core`: at start, every document of the service goes upstream as `api-doc.declared`, with
+its name, format, media type and path.
+
+```ts
+import { apiDocHub } from '@leyyo/doc';
+
+apiDocHub.join();
+```
+
+**What it brings.**
+
+- The central application shows routes and events across services, and the writers and readers
+  of each topic.
+- Nothing extra to run in each service.
+
+## Served only where it is safe (breaking security default)
+
+**Situation.** A document lists every route of a service, its parameters and its errors. Served in
+production without authentication, it is a map for an attacker.
+
+**In NestJS.** `SwaggerModule.setup` serves the document and the UI wherever it is called; teams
+guard it with an `if (env !== 'production')` or an Express basic-auth middleware in front.
+
+**What Leyyo offers.** The documents and the viewers are served only on a developer machine or in
+`development`, unless `API_DOC_IS_SERVED=true`; when served, every request runs the application's
+`http` middleware (authentication, caller checks) like a controller's route. The paths are below
+`/infra`, so the rule that closes `/infra` in front of a service closes them too.
+
+**What it brings.**
+
+- A forgotten setting cannot publish the API map of a production service.
+- When it is served on purpose, it is behind the same checks as the API.
+- A document is still built where it is not served (the CLI, the hub, `document()`).
+
+## Viewers from the package, with no inline script
+
+**Situation.** A company network blocks CDNs, and the security team sets a Content-Security-Policy
+of `'self'`. A Swagger UI page loaded from a CDN with an inline script breaks on both.
+
+**In NestJS.** `@nestjs/swagger` serves `swagger-ui-dist` from the package, which works offline;
+its page carries an inline init script, so a strict CSP needs a hash or a nonce.
+
+**What Leyyo offers.** `@leyyo/doc-swagger-ui` and `@leyyo/doc-asyncapi-ui` serve the pages and
+their files from npm packages (`swagger-ui-dist`, the standalone bundle of
+`@asyncapi/react-component`), with their settings in a file of their own (`init.js`), so the page
+has no inline script. One page shows every served document, with a picker.
+
+**What it brings.**
+
+- Works behind networks that block CDNs, and under a CSP of `'self'`.
+- The AsyncAPI viewer is as easy to add as Swagger UI, and needs no React in the application.
+
+## Personal data and secrets marked in the schema
+
+**Situation.** Reviewers and data-protection officers want to see which fields carry personal
+data; client generators should mask password fields.
+
+**In NestJS.** Nothing marks personal data; `format: 'password'` is written by hand.
+
+**What Leyyo offers.** `@Pii` and `@Secret` of `@leyyo/core` add `x-pii`; `@Secret` and
+`@Exclude` make a field `writeOnly`, and a `@Secret` text has `format: 'password'`.
+
+**What it brings.**
+
+- The document doubles as a list of personal data per endpoint.
+- Swagger UI masks secret inputs without extra decorators.
+
+## At parity with NestJS
+
+A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,
+security schemes, multipart uploads and generic list answers: `@nestjs/swagger` has all of these
+natively and is more mature. Leyyo's `@Tag`, `@Summary`, `@Description` and `@Deprecated` do the
+same; the differences are the ones above.
