@@ -1,12 +1,13 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import type { DeveloperError } from '@leyyo/core';
+import type { AnyClass, DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   BaseError,
   CALL_REQUEST,
   config,
   defineCheck,
+  Email,
   definePipe,
   ErrorDef,
   Field,
@@ -51,6 +52,7 @@ import {
   HttpServerHost,
   MemoryHttpProvider,
 } from '@leyyo/server';
+import { MaxLength } from '@leyyo/rule-validator';
 import { startLifecycle } from '../../../test/support.ts';
 
 /** An application check of every HTTP call: a bearer token, read from the caller's request. */
@@ -171,6 +173,28 @@ function document(): Doc {
     })
     .attach()
     .document([OrderController, HealthController]) as Doc;
+}
+
+/** The properties of the JSON body of `POST {path}` whose input is `dto`, without samples. */
+function bodyPropertiesOf(path: string, dto: AnyClass): unknown {
+  @HttpApi(path)
+  class BodyApi {
+    @Post()
+    @Input(dto)
+    create(input: unknown): Promise<void> {
+      return contract(input);
+    }
+  }
+  @Controller()
+  class BodyController extends BodyApi {}
+  const doc = OpenApiProvider.create()
+    .openapi({ samples: false })
+    .attach()
+    .document([BodyController]) as Doc;
+  const body = doc['paths']?.[path]?.['post']?.['requestBody'] as {
+    content: Record<string, { schema: { properties: unknown } }>;
+  };
+  return body.content['application/json']?.schema.properties;
 }
 
 afterEach(() => {
@@ -551,6 +575,53 @@ describe('[1.1] document', () => {
     testMatch.same(Object.keys(one.responses['200']?.content ?? {}), ['application/json']);
     assert.ok(!('x-leyyo-versions' in one));
     assert.equal(one.responses['406'], undefined);
+  });
+
+  test('[1.1.12] a format type gives its format and its canonical pipe, its validator alone the format (site validators)', () => {
+    // leyyo-sample-start: doc#1
+    class PersonDto {
+      @Field('leyyo.core.Email') email!: string;
+      @Field('string') @Email() emailAsSent!: string;
+    }
+    // leyyo-sample-end
+    const properties = bodyPropertiesOf('/people', PersonDto);
+    const expected =
+      // leyyo-sample-start: doc#2
+      `{
+  "email": {
+    "type": "string",
+    "format": "email",
+    "x-leyyo-pipes": [
+      {
+        "pipe": "leyyo.core.ToEmail",
+        "mode": "beforeValidate"
+      }
+    ]
+  },
+  "emailAsSent": {
+    "type": "string",
+    "format": "email"
+  }
+}`;
+    // leyyo-sample-end
+    assert.equal(JSON.stringify(properties, null, 2), expected);
+  });
+
+  test('[1.1.13] a validator of a rule package gives its keyword to the body field (site validators)', () => {
+    class BikeModelDto {
+      @Field('string') @MaxLength(200) name!: string;
+    }
+    const properties = bodyPropertiesOf('/bike-models', BikeModelDto);
+    const expected =
+      // leyyo-sample-start: doc#3
+      `{
+  "name": {
+    "type": "string",
+    "maxLength": 200
+  }
+}`;
+    // leyyo-sample-end
+    assert.equal(JSON.stringify(properties, null, 2), expected);
   });
 });
 
