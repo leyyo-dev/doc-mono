@@ -474,7 +474,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     }
     return {
       [String(status)]: {
-        description: isList(route.output) ? 'A page of records' : 'Done',
+        description: isList(route.output) ? 'A page of records' : successText(status),
         content: {
           [mediaVersion.of('application/json', route.version)]: {
             schema,
@@ -601,6 +601,25 @@ function statusOf(error: ErrorClass): number {
 }
 
 /** Whether a type is `HttpList<T>`, a page of records. */
+/**
+ * The reason phrases of the success statuses that carry a body; 'Done' is kept for an answer
+ * without one.
+ * @see RFC 9110 15.3
+ */
+const SUCCESS_TEXTS: Readonly<Record<number, string>> = {
+  200: 'OK',
+  201: 'Created',
+  202: 'Accepted',
+  203: 'Non-Authoritative Information',
+  206: 'Partial Content',
+  207: 'Multi-Status',
+};
+
+/** The description of a success answer with a body: the reason phrase of its status. */
+function successText(status: number): string {
+  return SUCCESS_TEXTS[status] ?? 'OK';
+}
+
 function isList(node: TypeNode): boolean {
   return node.kind === 'ref' && node.name === classNode(HttpList).name;
 }

@@ -328,7 +328,7 @@ describe('[1.1] document', () => {
       operationId: 'HealthController.ping',
       responses: {
         200: {
-          description: 'Done',
+          description: 'OK',
           content: {
             'application/json': {
               schema: { type: 'string', minLength: 1 },
@@ -622,6 +622,23 @@ describe('[1.1] document', () => {
 }`;
     // leyyo-sample-end
     assert.equal(JSON.stringify(properties, null, 2), expected);
+  });
+
+  test('[1.1.14] an answer with a body is described by its status, Done only an answer without one', () => {
+    const paths = document()['paths'] ?? {};
+    const descriptionsOf = (path: string, method: string): Record<string, unknown> =>
+      Object.fromEntries(
+        Object.entries(
+          (paths[path]?.[method] as { responses: Record<string, { description: string }> })
+            .responses,
+        )
+          .filter(([status]) => status.startsWith('2'))
+          .map(([status, answer]) => [status, answer.description]),
+      );
+    testMatch.same(descriptionsOf('/health', 'get'), { 200: 'OK' });
+    testMatch.same(descriptionsOf('/orders', 'post'), { 201: 'Created' });
+    testMatch.same(descriptionsOf('/orders', 'get'), { 200: 'A page of records' });
+    testMatch.same(descriptionsOf('/orders/{orderId}', 'delete'), { 204: 'Done' });
   });
 });
 
