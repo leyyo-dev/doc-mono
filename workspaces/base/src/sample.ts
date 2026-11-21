@@ -445,7 +445,7 @@ export interface SampleOfOptions extends SampleBuilderOptions {
 
 /**
  * A sample value of a type, for tests and mock servers: `sampleOf(CreateOrderDto)`, typed as the
- * class, or by FQN, `sampleOf('com.acme.orders.CreateOrderDto')` (also a shape, from its record),
+ * class, or by FQN, `sampleOf('velo.orders.CreateOrderDto')` (also a shape, from its record),
  * `unknown` then. The value is built from the type's schema, as the `example`s of a document are:
  * the developer's `@Example`s, the samples of the validators and formats, then the type within its
  * limits. A DTO comes as a plain object, the way it arrives in a request. The same value on every

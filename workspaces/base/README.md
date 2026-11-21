@@ -98,7 +98,7 @@ is seeded with its place, so it is the same in every build (`seed` changes it; `
 new values each time, for mocks).
 
 For tests and mock servers, `sampleOf(CreateOrderDto)` gives a sample of a type in one call,
-typed as the class (by FQN, `sampleOf('com.acme.orders.CreateOrderDto')`, it is `unknown`): a
+typed as the class (by FQN, `sampleOf('velo.orders.CreateOrderDto')`, it is `unknown`): a
 plain object, the way it arrives in a request, the same on every call; `{ seed: 'random' }` gives
 new ones.
 
