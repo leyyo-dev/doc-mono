@@ -646,7 +646,7 @@ describe('[1.2] serving', () => {
   test('[1.2.1] the host serves a document with a path through the HTTP server', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
-    await startLifecycle([HttpServerHost, OpenApiHost]);
+    await startLifecycle([HttpServerHost, OpenApiHost, HealthController]);
     const reply = await memory.inject({ method: 'GET', path: '/orders-api/openapi.json' });
     assert.equal(reply.status, 200);
     testMatch.like(reply.body, {
@@ -735,6 +735,24 @@ describe('[1.2] serving', () => {
       pipeline.$testReset();
       apiDocServing.$testReset();
     }
+  });
+
+  test('[1.2.6] the host documents only the controllers of its application, not of an earlier one', async () => {
+    const pathsOf = async (classes: readonly AnyClass[]): Promise<string[]> => {
+      const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+      OpenApiProvider.create().attach();
+      const lifecycle = await startLifecycle([HttpServerHost, OpenApiHost, ...classes]);
+      const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi.json' });
+      await lifecycle.stop();
+      httpServer.$testReset();
+      provider.$testClear('http-server');
+      provider.$testClear('api-doc');
+      return Object.keys((reply.body as Doc)['paths'] ?? {});
+    };
+    testMatch.same(await pathsOf([HealthController]), ['/orders-api/health']);
+    const orders = await pathsOf([OrderController]);
+    assert.ok(orders.length > 0);
+    assert.ok(!orders.includes('/orders-api/health'));
   });
 });
 

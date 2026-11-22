@@ -1,5 +1,8 @@
 import {
   classNode,
+  Container,
+  container as globalContainer,
+  containerOf,
   Injectable,
   OnReady,
   provider,
@@ -265,10 +268,14 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   }
 
   /**
-   * Builds the document of the controllers (every class with `@Controller`, or `controllers`),
-   * their paths below the context path of the attached HTTP server.
+   * Builds the document of the controllers, their paths below the context path of the attached
+   * HTTP server. `controllers` is a list of classes, or a container whose `@Controller` classes
+   * are taken; the global container by default. `OpenApiHost` gives the container of the
+   * application it runs in, so an application with its own `classes` documents only its own.
    */
-  document(controllers?: readonly AnyClass[]): Readonly<Record<string, unknown>> {
+  document(
+    controllers: readonly AnyClass[] | Container = globalContainer,
+  ): Readonly<Record<string, unknown>> {
     const builder = new SchemaBuilder({ refPrefix: REF_PREFIX });
     // Answers have builders of their own: pipes of the answer and defaults make them differ.
     const answers = new SchemaBuilder({
@@ -289,7 +296,11 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     const paths: Record<string, Record<string, unknown>> = {};
     // The versions of one method and path are one operation (OpenAPI has one per method).
     const versions = new Map<string, VersionedOperation[]>();
-    for (const cls of controllers ?? registry.classesBy(registry.get(Controller))) {
+    const classes =
+      controllers instanceof Container
+        ? controllers.classesBy(registry.get(Controller))
+        : controllers;
+    for (const cls of classes) {
       const [host] = registry.decoratorsOf(cls, { def: registry.get(Controller) });
       const given = (host?.options as ControllerOptions | undefined)?.path ?? '';
       const read = typeof given === 'function' ? given() : given;
@@ -669,11 +680,13 @@ export class OpenApiHost {
         },
       );
     }
+    // The controllers of the application this host runs in, not every class of the process.
+    const container = containerOf(this);
     for (const doc of docs) {
       server.addRoute(
         apiDocServing.document(
           joinPath(server.contextPath, doc.path ?? ''),
-          () => doc.document(),
+          () => doc.document(container),
           withHttpRequest,
         ),
       );

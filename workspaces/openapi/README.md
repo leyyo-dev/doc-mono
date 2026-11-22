@@ -78,8 +78,10 @@ OpenApiProvider.create()
   middleware (`pipeline.use(...)`: authentication, caller checks) like a controller's route.
   `.doc({ path: '/openapi.json' })` serves it
   elsewhere (one read from outside), `.doc({ path: false })` only builds it. It is built at the
-  first request; `document()` builds it at any time. `@leyyo/doc-swagger-ui` shows it in a page
-  at `/infra/openapi`.
+  first request; `document()` builds it at any time. `OpenApiHost` documents the `@Controller`
+  classes of the application it runs in (its container), so an application started with its own
+  `classes` shows only its own; `document()` takes a list of classes or a container (the global
+  one by default). `@leyyo/doc-swagger-ui` shows it in a page at `/infra/openapi`.
 - `info` comes from `.doc({ title, version, description })`; each one left out has a default:
   `title` is the application's full package name (`@velo/orders-service`), `version` its package
   version, `description` the `TITLE` of the config, else the `description` of its package.json.
