@@ -33,7 +33,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
   never needs `@leyyo/server`, which the caller hands them to.
 
 - The design and its decisions are in `docs/design.md` (the samples of the documents), the later
-  phases in `docs/todo.md`.
+  phases in `docs/todo.md` of leyyo/common-mono.
 
 ## Tests
 
