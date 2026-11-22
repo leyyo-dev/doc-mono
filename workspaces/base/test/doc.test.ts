@@ -108,8 +108,8 @@ class Tagged {
   }
 }
 
-describe('[1.1] doc decorators', () => {
-  test('[1.1.1] docOf reads what the decorators say about a member', () => {
+describe('doc decorators', () => {
+  test('[doc-t40] docOf reads what the decorators say about a member', () => {
     testMatch.same(docOf(Tagged, 'list'), {
       summary: 'Lists the orders',
       description: 'Only the caller’s orders',
@@ -119,14 +119,14 @@ describe('[1.1] doc decorators', () => {
     });
   });
 
-  test('[1.1.2] docOf of a class, of fields and of something without doc', () => {
+  test('[doc-t41] docOf of a class, of fields and of something without doc', () => {
     assert.equal(docOf(CustomerDto).description, 'Someone who orders');
     testMatch.same(docOf(AddressDto, 'city').examples, ['Istanbul', 'Ankara']);
     assert.equal(docOf(CustomerDto, 'city').deprecated, 'use address');
     testMatch.same(docOf(AddressDto, 'zip'), { examples: [], tags: [] });
   });
 
-  test('[1.1.3] a subclass that gives examples of a field replaces the parent ones', () => {
+  test('[doc-t42] a subclass that gives examples of a field replaces the parent ones', () => {
     class TownDto extends AddressDto {
       @Example('Bodrum')
       @Field('leyyo.core.PlainText')
@@ -138,8 +138,8 @@ describe('[1.1] doc decorators', () => {
   });
 });
 
-describe('[1.2] schema', () => {
-  test('[1.2.1] literals, arrays, tuples, unions and intersections', () => {
+describe('schema', () => {
+  test('[doc-t43] literals, arrays, tuples, unions and intersections', () => {
     const b = new SchemaBuilder();
     testMatch.same(b.of("'draft' | 'active'"), { enum: ['draft', 'active'] });
     testMatch.same(b.of('[com.test.doc.Iban, 1]'), {
@@ -164,7 +164,7 @@ describe('[1.2] schema', () => {
     testMatch.same(b.of('Unbound'), {});
   });
 
-  test('[1.2.2] a DTO becomes a definition with its fields, limits, doc and personal data', () => {
+  test('[doc-t44] a DTO becomes a definition with its fields, limits, doc and personal data', () => {
     const schema = schemaOf(CustomerDto);
     testMatch.like(schema, {
       $schema: JSON_SCHEMA_DIALECT,
@@ -186,7 +186,7 @@ describe('[1.2] schema', () => {
     });
   });
 
-  test('[1.2.3] a nested class without an FQN is found by the name leyyo/core gave it', () => {
+  test('[doc-t45] a nested class without an FQN is found by the name leyyo/core gave it', () => {
     const defs = schemaOf(CustomerDto)['$defs'] as Record<string, JsonSchema>;
     const [address] = Object.entries(defs).filter(([name]) => name.startsWith('AddressDto'));
     testMatch.same(address?.[1], {
@@ -204,7 +204,7 @@ describe('[1.2] schema', () => {
     });
   });
 
-  test('[1.2.4] a generic DTO gets one definition per set of arguments', () => {
+  test('[doc-t46] a generic DTO gets one definition per set of arguments', () => {
     const b = new SchemaBuilder({ refPrefix: '#/components/schemas/' });
     const ref = b.of(generic(PageDto, AddressDto));
     const [name] = Object.keys(b.defs).filter((n) => n.startsWith('PageDto'));
@@ -216,7 +216,7 @@ describe('[1.2] schema', () => {
     });
   });
 
-  test('[1.2.5] fields lists the fields of a class with whether they are required', () => {
+  test('[doc-t47] fields lists the fields of a class with whether they are required', () => {
     const fields = new SchemaBuilder().fields(AddressDto);
     testMatch.same(
       fields.map((f) => [f.name, f.isRequired]),
@@ -226,7 +226,7 @@ describe('[1.2] schema', () => {
       ],
     );
   });
-  test('[1.2.6] a validator wins over the keywords of the field', () => {
+  test('[doc-t48] a validator wins over the keywords of the field', () => {
     class Stamped {
       @Description('When it was made')
       @ServerSet()
@@ -239,7 +239,7 @@ describe('[1.2] schema', () => {
     testMatch.like(fields[1]?.schema, { type: 'string', maxLength: 4 });
   });
 
-  test('[1.2.7] read-only and write-only at once is a developer error', () => {
+  test('[doc-t49] read-only and write-only at once is a developer error', () => {
     class Broken {
       @ServerSet() @Exclude() @Field('leyyo.core.PlainText') token!: string;
     }
@@ -249,7 +249,7 @@ describe('[1.2] schema', () => {
     );
   });
 
-  test('[1.2.8] built-in types describe themselves; collections add their arguments', () => {
+  test('[doc-t50] built-in types describe themselves; collections add their arguments', () => {
     const b = new SchemaBuilder();
     testMatch.same(b.of('Set<leyyo.core.PlainText>'), {
       type: 'array',
@@ -268,7 +268,7 @@ describe('[1.2] schema', () => {
     testMatch.same(b.of('date'), { type: 'string', format: 'date-time' });
   });
 
-  test('[1.2.9] scoped rules go into items, propertyNames and additionalProperties', () => {
+  test('[doc-t51] scoped rules go into items, propertyNames and additionalProperties', () => {
     class Labels {
       @Field('leyyo.core.PlainText[] | null') @MaxLength.items(8) tags!: string[] | null;
       @Field('Record<string, string>')
@@ -292,7 +292,7 @@ describe('[1.2] schema', () => {
     testMatch.same(port?.schema, { type: 'integer', minimum: 1, maximum: 65535 });
   });
 
-  test('[1.2.10] the same keyword twice goes into allOf; rules without keywords are listed', () => {
+  test('[doc-t52] the same keyword twice goes into allOf; rules without keywords are listed', () => {
     const Prefix = defineValidator<string>({
       fqn: 'com.test.doc.Prefix',
       message: 'Must start with {{prefix}}',
@@ -322,7 +322,7 @@ describe('[1.2] schema', () => {
     });
   });
 
-  test('[1.2.11] pipes speak for their side: a default makes an input field optional', () => {
+  test('[doc-t53] pipes speak for their side: a default makes an input field optional', () => {
     const Fallback = definePipe<string>({
       fqn: 'com.test.doc.Fallback',
       mode: 'beforeCast',
@@ -351,7 +351,7 @@ describe('[1.2] schema', () => {
     assert.equal(output[0]?.isRequired, true);
   });
 
-  test('[1.2.12] urls, emails and hosts of leyyo/core keep what their validators check', () => {
+  test('[doc-t54] urls, emails and hosts of leyyo/core keep what their validators check', () => {
     class Contact {
       @Field('string') @Url() site!: string;
       @Field('string') @Url({ protocols: ['https', 'git+ssh'] }) repo!: string;
@@ -374,7 +374,7 @@ describe('[1.2] schema', () => {
     assert.equal(pattern.test('http://a.example'), false);
   });
 
-  test('[1.2.13] pipes without keywords are listed in x-leyyo-pipes, on their own side', () => {
+  test('[doc-t55] pipes without keywords are listed in x-leyyo-pipes, on their own side', () => {
     const Trim = definePipe({
       fqn: 'com.test.doc.Trim',
       mode: 'beforeValidate',
@@ -400,7 +400,7 @@ describe('[1.2] schema', () => {
     });
   });
 
-  test('[1.2.14] nameSuffix names the class definitions of a builder apart', () => {
+  test('[doc-t56] nameSuffix names the class definitions of a builder apart', () => {
     @Fqn('com.test.doc.Part')
     class Part {
       @Field('leyyo.core.PlainText') name!: string;
@@ -410,7 +410,7 @@ describe('[1.2] schema', () => {
     testMatch.same(Object.keys(builder.defs), ['com.test.doc.Part.Response']);
   });
 
-  test('[1.2.15] rule options that share an object are written; a class instance is left out', () => {
+  test('[doc-t57] rule options that share an object are written; a class instance is left out', () => {
     const Shape = defineValidator<Record<string, unknown>>({
       fqn: 'com.test.doc.Shape',
       message: 'Wrong shape',
@@ -463,13 +463,13 @@ class TestDocProvider extends ApiDocProvider<undefined> {
   }
 }
 
-describe('[1.3] api-doc area', () => {
+describe('api-doc area', () => {
   afterEach(() => {
     provider.$testClear('api-doc');
     provider.$testForgetPending();
   });
 
-  test('[1.3.1] a provider takes the options of .doc(...), the application by default', () => {
+  test('[doc-t58] a provider takes the options of .doc(...), the application by default', () => {
     const doc = TestDocProvider.create()
       .doc({ path: '/doc.json', title: 'Orders', version: '2.0.0', description: 'All orders' })
       .attach();
@@ -485,7 +485,7 @@ describe('[1.3] api-doc area', () => {
     assert.equal(provider.get(ApiDocProvider, 'plain'), plain);
   });
 
-  test('[1.3.2] the area holds one provider per name; a path must look like one', () => {
+  test('[doc-t59] the area holds one provider per name; a path must look like one', () => {
     TestDocProvider.create().attach();
     assert.equal(
       testTool.codeOf(() => TestDocProvider.create().attach()),
@@ -501,7 +501,7 @@ describe('[1.3] api-doc area', () => {
     );
   });
 
-  test('[1.3.4] a document JSON cannot write, or a failing build, fails that request only; the next builds it again', async () => {
+  test('[doc-t60] a document JSON cannot write, or a failing build, fails that request only; the next builds it again', async () => {
     let builds = 0;
     const route = apiDocServing.document('/infra/doc.json', () => {
       builds++;
@@ -536,8 +536,8 @@ describe('[1.3] api-doc area', () => {
   });
 });
 
-describe('[1.5] hub', () => {
-  test('[1.5.1] declares every API document of the service upstream, nothing without one', () => {
+describe('hub', () => {
+  test('[doc-t61] declares every API document of the service upstream, nothing without one', () => {
     const area = apiDocHub.area();
     assert.equal(area.name, 'api-doc');
     assert.equal(area.declare?.(), undefined);
@@ -560,7 +560,7 @@ describe('[1.5] hub', () => {
     }
   });
 
-  test('[1.5.2] joins the hub once', () => {
+  test('[doc-t62] joins the hub once', () => {
     const area = vi.spyOn(hub, 'area').mockImplementation(() => undefined);
     try {
       apiDocHub.join();
@@ -572,7 +572,7 @@ describe('[1.5] hub', () => {
     }
   });
 
-  test('[1.3.3] the text comes from .doc(...), else TITLE of the config, else the package', () => {
+  test('[doc-t63] the text comes from .doc(...), else TITLE of the config, else the package', () => {
     const keys: Record<string, string> = { TITLE: 'Orders service' };
     config.load({
       sources: [testTool.source(keys)],
@@ -588,7 +588,7 @@ describe('[1.5] hub', () => {
   });
 });
 
-describe('[1.6] CLI entries', () => {
+describe('CLI entries', () => {
   const requestOf = (args: readonly string[], dir = ''): CliRequest => ({
     command: 'openapi',
     args,
@@ -596,7 +596,7 @@ describe('[1.6] CLI entries', () => {
     definitions: [{ kind: 'controller', name: 'X', dir, file: 'src/x.ts' }],
   });
 
-  test('[1.6.1] the request comes from the leyyo CLI only', () => {
+  test('[doc-t64] the request comes from the leyyo CLI only', () => {
     vi.stubEnv('LEYYO_CLI_REQUEST', '');
     try {
       assert.throws(
@@ -613,7 +613,7 @@ describe('[1.6] CLI entries', () => {
     }
   });
 
-  test('[1.6.2] flags and the options of .doc(...): the project, each replaced by its flag', () => {
+  test('[doc-t65] flags and the options of .doc(...): the project, each replaced by its flag', () => {
     const request = requestOf(['--out', 'x.json', '--title=Orders API']);
     assert.equal(apiDocCli.flag(request, 'out'), 'x.json');
     assert.equal(apiDocCli.flag(request, 'missing'), undefined);
@@ -625,7 +625,7 @@ describe('[1.6] CLI entries', () => {
     });
   });
 
-  test('[1.6.3] loads the built files of the kinds asked for; a file not built is refused', async () => {
+  test('[doc-t66] loads the built files of the kinds asked for; a file not built is refused', async () => {
     const folder = vitestKit.tempFolder({});
     const request = requestOf([], folder.path);
     await assert.rejects(
@@ -638,7 +638,7 @@ describe('[1.6] CLI entries', () => {
     assert.equal((globalThis as Record<string, unknown>)['leyyoDocCliLoaded'], true);
   });
 
-  test('[1.6.4] writes the document to --out, else to stdout', () => {
+  test('[doc-t67] writes the document to --out, else to stdout', () => {
     const out = vitestKit.tempFolder({}).pathOf('doc.json');
     apiDocCli.write(requestOf(['--out', out]), { a: 1 });
     testMatch.same(JSON.parse(fs.readFileSync(out, 'utf8')), { a: 1 });
@@ -652,13 +652,13 @@ describe('[1.6] CLI entries', () => {
   });
 });
 
-describe('[1.4] package', () => {
-  test('[1.4.1] sets its key on globalThis under the shared symbol', () => {
+describe('package', () => {
+  test('[doc-t68] sets its key on globalThis under the shared symbol', () => {
     assert.equal((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/doc/registry')], true);
     assert.equal(packageGuard.has('@leyyo/doc'), true);
   });
 
-  test('[1.4.2] importing it again throws the duplicate error with its name', async () => {
+  test('[doc-t69] importing it again throws the duplicate error with its name', async () => {
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
     const error = await testTool.rejectionOf(import('@leyyo/doc'));
@@ -696,8 +696,8 @@ function sampleOf(type: string, place = 'x', seed?: string): unknown {
   return new SampleBuilder(schemas, seed === undefined ? {} : { seed }).of(schema, place);
 }
 
-describe('[1.7] samples', () => {
-  test('[1.7.1] formats, enums and constants', () => {
+describe('samples', () => {
+  test('[doc-t70] formats, enums and constants', () => {
     assert.match(String(sampleOf('date')), /^2026-\d{2}-\d{2}T/);
     assert.ok(
       (["'draft'", "'active'"].map((v) => v.slice(1, -1)) as unknown[]).includes(
@@ -716,14 +716,14 @@ describe('[1.7] samples', () => {
     assert.equal(samples.of({ enum: ['a', 'b', 'c'], not: { enum: ['a', 'b'] } }, 'a'), 'c');
   });
 
-  test('[1.7.2] the same place gives the same value; other places and seeds others', () => {
+  test('[doc-t71] the same place gives the same value; other places and seeds others', () => {
     assert.equal(sampleOf('date', 'a'), sampleOf('date', 'a'));
     assert.notEqual(sampleOf('date', 'a'), sampleOf('date', 'b'));
     assert.notEqual(sampleOf('date', 'a'), sampleOf('date', 'a', 'other'));
     assert.notEqual(sampleOf('date', 'a', 'random'), sampleOf('date', 'a', 'random'));
   });
 
-  test('[1.7.3] numbers and texts stay inside their limits', () => {
+  test('[doc-t72] numbers and texts stay inside their limits', () => {
     const samples = new SampleBuilder(new SchemaBuilder());
     for (let index = 0; index < 50; index++) {
       const place = `n${String(index)}`;
@@ -744,7 +744,7 @@ describe('[1.7] samples', () => {
     }
   });
 
-  test('[1.7.4] arrays have 1 or 2 items inside their limits, unique when they must be', () => {
+  test('[doc-t73] arrays have 1 or 2 items inside their limits, unique when they must be', () => {
     const samples = new SampleBuilder(new SchemaBuilder());
     const counts = new Set<number>();
     for (let index = 0; index < 30; index++) {
@@ -767,7 +767,7 @@ describe('[1.7] samples', () => {
     );
   });
 
-  test('[1.7.5] unions pick a branch; null only alone; nothing known gives a plain value', () => {
+  test('[doc-t74] unions pick a branch; null only alone; nothing known gives a plain value', () => {
     const kinds = new Set<string>();
     for (let index = 0; index < 30; index++) {
       kinds.add(typeof sampleOf('leyyo.core.PlainText | leyyo.core.Integer', `u${String(index)}`));
@@ -780,7 +780,7 @@ describe('[1.7] samples', () => {
     assert.equal(sampleOf('null'), null);
   });
 
-  test('[1.7.6] a DTO: examples first, then validator samples, secrets as stars, no loops', () => {
+  test('[doc-t75] a DTO: examples first, then validator samples, secrets as stars, no loops', () => {
     @Example({ name: 'Acme' })
     @Fqn('com.test.doc.Account')
     class AccountDto {
@@ -815,13 +815,13 @@ describe('[1.7] samples', () => {
   });
 });
 
-describe('[1.8] test temp folders', () => {
-  test('[1.8.1] each test file runs in a temp folder of its own, named after this repository', () => {
+describe('test temp folders', () => {
+  test('[doc-t76] each test file runs in a temp folder of its own, named after this repository', () => {
     assert.equal(testTemp.prefix, 'leyyo-test-doc-mono-');
     assert.equal(path.basename(os.tmpdir()).startsWith(testTemp.prefix), true);
   });
 
-  test('[1.8.2] a run sweeps the folders of this repository left a day ago; the rest stay', () => {
+  test('[doc-t77] a run sweeps the folders of this repository left a day ago; the rest stay', () => {
     const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'outer-'));
     const old = path.join(outer, `${testTemp.prefix}old`);
     const fresh = path.join(outer, `${testTemp.prefix}new`);

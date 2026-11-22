@@ -164,8 +164,8 @@ afterEach(() => {
   provider.$testForgetPending();
 });
 
-describe('[1.1] document', () => {
-  test('[1.1.1] channels, operations and messages of the producers and listeners', () => {
+describe('document', () => {
+  test('[doc-t27] channels, operations and messages of the producers and listeners', () => {
     const doc = AsyncApiProvider.create()
       .doc({ title: 'orders', version: '1.2.3' })
       .asyncapi({ servers: { kafka: { host: 'kafka:9092', protocol: 'kafka' } } })
@@ -217,7 +217,7 @@ describe('[1.1] document', () => {
     });
   });
 
-  test('[1.1.2] the document is valid AsyncAPI 3.0', async () => {
+  test('[doc-t28] the document is valid AsyncAPI 3.0', async () => {
     const doc = AsyncApiProvider.create().attach().document(classes);
     const { diagnostics } = await new Parser().parse(JSON.stringify(doc));
     // Warnings and hints of its style rules are fine.
@@ -227,7 +227,7 @@ describe('[1.1] document', () => {
     testMatch.same(received, []);
   });
 
-  test('[1.1.3] without classes it reads every producer and listener of the registry', () => {
+  test('[doc-t29] without classes it reads every producer and listener of the registry', () => {
     const doc = AsyncApiProvider.create().attach().document() as Doc;
     testMatch.same(
       Object.keys(doc['operations'] ?? {}),
@@ -235,7 +235,7 @@ describe('[1.1] document', () => {
     );
   });
 
-  test('[1.1.4] every message has an example of its headers and payload; samples: false none', () => {
+  test('[doc-t30] every message has an example of its headers and payload; samples: false none', () => {
     const doc = AsyncApiProvider.create().attach().document(classes) as Doc;
     const message = doc['components']?.['messages']?.['orders.order-created.v2'] as {
       readonly examples: readonly Record<string, Record<string, unknown>>[];
@@ -254,14 +254,14 @@ describe('[1.1] document', () => {
   });
 });
 
-describe('[1.4] other areas', () => {
+describe('other areas', () => {
   const doc = (): Doc =>
     AsyncApiProvider.create()
       .asyncapi({ protocols: { broker: 'kafka', mqtt: 'mqtt' } })
       .attach()
       .document([...classes, ...others]) as Doc;
 
-  test('[1.4.1] queues, pub/sub channels and MQTT topics are channels of their area', () => {
+  test('[doc-t31] queues, pub/sub channels and MQTT topics are channels of their area', () => {
     const d = doc();
     testMatch.same(Object.keys(d['channels'] ?? {}).sort(), [
       'mqtt.devices___telemetry',
@@ -288,7 +288,7 @@ describe('[1.4] other areas', () => {
     });
   });
 
-  test('[1.4.2] bindings follow the protocols: Kafka groups, MQTT qos and retain, ws', () => {
+  test('[doc-t32] bindings follow the protocols: Kafka groups, MQTT qos and retain, ws', () => {
     const d = doc();
     testMatch.like(d['operations']?.['OrderBillingListener.created'], {
       bindings: { kafka: { groupId: { enum: [testMatch.text(/\.order-billing$/)] } } },
@@ -307,7 +307,7 @@ describe('[1.4] other areas', () => {
     assert.ok(!('bindings' in (plain['operations']?.['OrderBillingListener.created'] ?? {})));
   });
 
-  test('[1.4.3] the WebSocket server is a channel; a message type is a receive with its reply', () => {
+  test('[doc-t33] the WebSocket server is a channel; a message type is a receive with its reply', () => {
     const d = doc();
     testMatch.like(d['channels']?.['ws'], { address: '/ws' });
     testMatch.like(d['operations']?.['OrderSocket.create'], {
@@ -323,13 +323,13 @@ describe('[1.4] other areas', () => {
     assert.ok(!('headers' in (d['components']?.['messages']?.['ws.orders.create'] as object)));
   });
 
-  test('[1.4.4] the document of every area is valid AsyncAPI 3.0', async () => {
+  test('[doc-t34] the document of every area is valid AsyncAPI 3.0', async () => {
     const { diagnostics } = await new Parser().parse(JSON.stringify(doc()));
     const isError = (x: { readonly severity: number }): boolean => x.severity === 0;
     testMatch.same(diagnostics.filter(isError), []);
   });
 
-  test('[1.4.5] service names the start of the groups, instead of the one of the process', () => {
+  test('[doc-t35] service names the start of the groups, instead of the one of the process', () => {
     const d = AsyncApiProvider.create('named')
       .asyncapi({ service: 'orders-service' })
       .attach()
@@ -340,8 +340,8 @@ describe('[1.4] other areas', () => {
   });
 });
 
-describe('[1.2] serving', () => {
-  test('[1.2.1] the host serves the document at /infra/asyncapi.json', async () => {
+describe('serving', () => {
+  test('[doc-t36] the host serves the document at /infra/asyncapi.json', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = AsyncApiProvider.create().attach();
     assert.equal(doc.path, ASYNCAPI_DEFAULT_PATH);
@@ -351,7 +351,7 @@ describe('[1.2] serving', () => {
     testMatch.like(reply.body, { asyncapi: ASYNCAPI_VERSION });
   });
 
-  test('[1.2.2] a served document needs an HTTP server; path: false needs nothing', () => {
+  test('[doc-t37] a served document needs an HTTP server; path: false needs nothing', () => {
     const host = new AsyncApiHost();
     AsyncApiProvider.create('built').doc({ path: false }).attach();
     host.serve();
@@ -365,8 +365,8 @@ describe('[1.2] serving', () => {
   });
 });
 
-describe('[1.3] package', () => {
-  test('[1.3.1] registers itself once per process', async () => {
+describe('package', () => {
+  test('[doc-t38] registers itself once per process', async () => {
     assert.equal(packageGuard.has('@leyyo/doc-asyncapi'), true);
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');

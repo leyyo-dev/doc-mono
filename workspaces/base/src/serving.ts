@@ -10,6 +10,8 @@ import {
   DeveloperError,
   defineHost,
   Fqn,
+  Output,
+  RawInput,
   token,
   type CallRequest,
   type HandlerPlan,
@@ -135,6 +137,8 @@ const endpointDef = builtin('leyyo.doc.ApiDocEndpoint', () =>
 @hostDef.decorate()
 class ApiDocCalls {
   @endpointDef.decorate()
+  @RawInput()
+  @Output('undefined')
   async answer(_input: unknown, ctx?: HandlerContext): Promise<void> {
     const call = ctx?.find(CALL);
     if (call !== undefined) {

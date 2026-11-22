@@ -19,8 +19,8 @@ afterEach(() => {
 const start = (): Promise<Lifecycle> =>
   startLifecycle([HttpServerHost, AsyncApiHost, AsyncApiUiHost]);
 
-describe('[1.1] page', () => {
-  test('[1.1.1] serves the page at /infra/asyncapi, pointing at the document, with its files', async () => {
+describe('page', () => {
+  test('[doc-t23] serves the page at /infra/asyncapi, pointing at the document, with its files', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     AsyncApiProvider.create().attach();
     await start();
@@ -46,7 +46,7 @@ describe('[1.1] page', () => {
     }
   });
 
-  test('[1.1.2] several documents get a picker; the page may move', async () => {
+  test('[doc-t24] several documents get a picker; the page may move', async () => {
     const memory = MemoryHttpProvider.create().http({}).attach();
     AsyncApiProvider.create().doc({ title: 'events' }).attach();
     AsyncApiProvider.create('admin')
@@ -62,7 +62,7 @@ describe('[1.1] page', () => {
     );
   });
 
-  test('[1.1.3] without a served document, a server or a valid path it is a developer error', () => {
+  test('[doc-t25] without a served document, a server or a valid path it is a developer error', () => {
     const host = new AsyncApiUiHost();
     assert.equal(
       testTool.codeOf(() => {
@@ -87,8 +87,8 @@ describe('[1.1] page', () => {
   });
 });
 
-describe('[1.2] package', () => {
-  test('[1.2.1] registers itself once per process', async () => {
+describe('package', () => {
+  test('[doc-t26] registers itself once per process', async () => {
     assert.equal(packageGuard.has('@leyyo/doc-asyncapi-ui'), true);
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');

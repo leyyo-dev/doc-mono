@@ -44,6 +44,8 @@ OpenApiProvider.create()
 **Why it is shaped this way.** `.openapi(...)` takes only what Leyyo cannot know (servers,
 security schemes, more of `info`); everything the code knows comes from the code.
 
+**doc-u9**
+
 ## Error answers from `@Throws`
 
 **Situation.** A client needs to know that `GET /orders/:orderId` may answer 409 `OrderLockedError`
@@ -72,6 +74,8 @@ one(input: OrderIdDto): Promise<OrderDto> {
 - The errors in the document are the errors the contract declares.
 - Error answers are one shape, so a front end reads every one the same way.
 
+**doc-u10**
+
 ## Separate schemas for the request and the answer
 
 **Situation.** A DTO is used both ways. A field with a default is optional in the request but
@@ -89,6 +93,8 @@ sides differ, down to the classes it holds, gets two definitions, `OrderDto` and
 
 - Client generators get the right optionality for each side without extra DTO classes.
 - `@Exclude` and `@Secret` fields are `writeOnly`, so they never appear as answer data.
+
+**doc-u11**
 
 ## Samples that are stable and pass the rules (2026-11-13)
 
@@ -123,6 +129,8 @@ OpenApiProvider.create().openapi({ samples: { seed: 'docs' } }); // or samples: 
 - Samples are visibly fake (`example.com`, test card numbers); a `@Secret` field shows `****`.
 - `seed: 'random'` gives new values on every build, for mocks and test data.
 
+**doc-u12**
+
 ## API versions in the media type (2026-11-13)
 
 **Situation.** A route has two versions of one method and path, chosen by
@@ -141,6 +149,8 @@ answers have one media type per version (`application/json` for 1,
 - A client sees every version of a route in one place, with the deprecated ones marked.
 - A route of version 1 alone is written as before, so versioning costs nothing until it is used.
 
+**doc-u13**
+
 ## Event streams in the document
 
 **Situation.** A route answers `text/event-stream` (server-sent events). A client needs the shape
@@ -155,6 +165,8 @@ schema the data of one event, and its description names the id field and the eve
 **What it brings.**
 
 - Streams are documented like any other route, from the same `@Output`.
+
+**doc-u14**
 
 ## AsyncAPI from the senders and readers
 
@@ -196,6 +208,8 @@ AsyncApiProvider.create()
 - None of the messaging packages is a dependency: the decorators are read from the registry by
   their FQNs.
 
+**doc-u15**
+
 ## Documents without starting the application
 
 **Situation.** A CI job needs the OpenAPI file to generate a client or to check for breaking
@@ -219,6 +233,8 @@ leyyo openapi --out openapi.json --context-path /orders-api
 
 - The same document as the running service, from the same code, with no connections opened.
 - A project without the doc package is told to add it, instead of failing obscurely.
+
+**doc-u16**
 
 ## Every service's documents in one place
 
@@ -244,6 +260,8 @@ apiDocHub.join();
   of each topic.
 - Nothing extra to run in each service.
 
+**doc-u17**
+
 ## Served only where it is safe (breaking security default)
 
 **Situation.** A document lists every route of a service, its parameters and its errors. Served in
@@ -263,6 +281,8 @@ guard it with an `if (env !== 'production')` or an Express basic-auth middleware
 - When it is served on purpose, it is behind the same checks as the API.
 - A document is still built where it is not served (the CLI, the hub, `document()`).
 
+**doc-u18**
+
 ## Viewers from the package, with no inline script
 
 **Situation.** A company network blocks CDNs, and the security team sets a Content-Security-Policy
@@ -281,6 +301,8 @@ has no inline script. One page shows every served document, with a picker.
 - Works behind networks that block CDNs, and under a CSP of `'self'`.
 - The AsyncAPI viewer is as easy to add as Swagger UI, and needs no React in the application.
 
+**doc-u19**
+
 ## Personal data and secrets marked in the schema
 
 **Situation.** Reviewers and data-protection officers want to see which fields carry personal
@@ -296,9 +318,13 @@ data; client generators should mask password fields.
 - The document doubles as a list of personal data per endpoint.
 - Swagger UI masks secret inputs without extra decorators.
 
+**doc-u20**
+
 ## At parity with NestJS
 
 A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,
 security schemes, multipart uploads and generic list answers: `@nestjs/swagger` has all of these
 natively and is more mature. Leyyo's `@Tag`, `@Summary`, `@Description` and `@Deprecated` do the
 same; the differences are the ones above.
+
+**doc-u21**

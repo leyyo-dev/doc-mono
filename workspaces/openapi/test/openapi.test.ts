@@ -130,6 +130,7 @@ class OrderApi {
   @Delete('/:orderId')
   @Deprecated('use archive')
   @Input(OrderIdDto)
+  @Output('undefined')
   remove(input: OrderIdDto): Promise<void> {
     return contract(input);
   }
@@ -137,6 +138,7 @@ class OrderApi {
   @Post('/:orderId/avatar')
   @Status(202)
   @Input(AvatarDto)
+  @Output('undefined')
   avatar(input: AvatarDto): Promise<void> {
     return contract(input);
   }
@@ -181,6 +183,7 @@ function bodyPropertiesOf(path: string, dto: AnyClass): unknown {
   class BodyApi {
     @Post()
     @Input(dto)
+    @Output('undefined')
     create(input: unknown): Promise<void> {
       return contract(input);
     }
@@ -204,8 +207,8 @@ afterEach(() => {
   provider.$testForgetPending();
 });
 
-describe('[1.1] document', () => {
-  test('[1.1.1] the document has the info of .doc(...) and the parts of .openapi(...)', () => {
+describe('document', () => {
+  test('[doc-t82] the document has the info of .doc(...) and the parts of .openapi(...)', () => {
     const doc = document();
     testMatch.like(doc, {
       openapi: OPENAPI_VERSION,
@@ -229,7 +232,7 @@ describe('[1.1] document', () => {
     ]);
   });
 
-  test('[1.1.2] parameters come from the path, the query and the headers; DTOs are references', () => {
+  test('[doc-t83] parameters come from the path, the query and the headers; DTOs are references', () => {
     const paths = document()['paths'] ?? {};
     testMatch.like(paths['/orders/{orderId}']?.['get'], {
       operationId: 'OrderController.one',
@@ -257,7 +260,7 @@ describe('[1.1] document', () => {
     );
   });
 
-  test('[1.1.3] a list answers with items and pagination, without paging headers', () => {
+  test('[doc-t84] a list answers with items and pagination, without paging headers', () => {
     const doc = document();
     const answer = (
       doc['paths']?.['/orders']?.['get']?.['responses'] as Record<string, Record<string, unknown>>
@@ -288,7 +291,7 @@ describe('[1.1] document', () => {
     });
   });
 
-  test('[1.1.4] the body holds the body fields; uploads make it a multipart form', () => {
+  test('[doc-t85] the body holds the body fields; uploads make it a multipart form', () => {
     const paths = document()['paths'] ?? {};
     testMatch.like(paths['/orders']?.['post'], {
       tags: ['orders', 'writes'],
@@ -318,7 +321,7 @@ describe('[1.1] document', () => {
     });
   });
 
-  test('[1.1.5] deprecated routes, answers without a body and the error schema', () => {
+  test('[doc-t86] deprecated routes, answers without a body and the error schema', () => {
     const doc = document();
     testMatch.like(doc['paths']?.['/orders/{orderId}']?.['delete'], {
       deprecated: true,
@@ -346,13 +349,13 @@ describe('[1.1] document', () => {
     });
   });
 
-  test('[1.1.6] paths are below the context path of the HTTP server', () => {
+  test('[doc-t87] paths are below the context path of the HTTP server', () => {
     MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = OpenApiProvider.create().attach().document([HealthController]) as Doc;
     testMatch.same(Object.keys(doc['paths'] ?? {}), ['/orders-api/health']);
   });
 
-  test('[1.1.8] an event stream route answers text/event-stream with the schema of one event', () => {
+  test('[doc-t88] an event stream route answers text/event-stream with the schema of one event', () => {
     @HttpApi('/feeds')
     class FeedApi {
       @Get('/orders')
@@ -374,7 +377,7 @@ describe('[1.1] document', () => {
     assert.ok(ok['200']?.description.includes('order-changed'));
   });
 
-  test('[1.1.7] a class whose answer differs from its request gets a definition of its own', () => {
+  test('[doc-t89] a class whose answer differs from its request gets a definition of its own', () => {
     const Fallback = definePipe<string>({
       fqn: 'com.test.openapi.Fallback',
       mode: 'beforeCast',
@@ -441,7 +444,7 @@ describe('[1.1] document', () => {
     });
   });
 
-  test('[1.1.9] parameters, bodies and answers carry a sample; .openapi({ samples: false }) none', () => {
+  test('[doc-t90] parameters, bodies and answers carry a sample; .openapi({ samples: false }) none', () => {
     const paths = document()['paths'] ?? {};
     const one = paths['/orders/{orderId}']?.['get'] ?? {};
     const [orderId] = one['parameters'] as Record<string, unknown>[];
@@ -467,7 +470,7 @@ describe('[1.1] document', () => {
     assert.ok(!JSON.stringify(plain).includes('"example"'));
   });
 
-  test('[1.1.10] an object example of the input class gives its parameters and body fields', () => {
+  test('[doc-t91] an object example of the input class gives its parameters and body fields', () => {
     @Example({ token: 'k-1', title: 'Spring sale', unknown: 1 })
     class SaleDto {
       @Header('Sale-Token') @Field('leyyo.core.PlainText') token!: string;
@@ -478,6 +481,7 @@ describe('[1.1] document', () => {
     class SaleApi {
       @Post()
       @Input(SaleDto)
+      @Output('undefined')
       create(input: SaleDto): Promise<void> {
         return contract(input);
       }
@@ -497,7 +501,7 @@ describe('[1.1] document', () => {
     assert.ok(!('token' in body));
   });
 
-  test('[1.1.11] the versions of one method and path are one operation, a media type per version', () => {
+  test('[doc-t92] the versions of one method and path are one operation, a media type per version', () => {
     class TicketV2Dto {
       @Field('leyyo.core.Integer') id!: number;
       @Field('leyyo.core.PlainText') name!: string;
@@ -577,7 +581,7 @@ describe('[1.1] document', () => {
     assert.equal(one.responses['406'], undefined);
   });
 
-  test('[1.1.12] a format type gives its format and its canonical pipe, its validator alone the format (site validators)', () => {
+  test('[doc-t93] a format type gives its format and its canonical pipe, its validator alone the format (site validators)', () => {
     // leyyo-sample-start: doc#1
     class PersonDto {
       @Field('leyyo.core.Email') email!: string;
@@ -607,7 +611,7 @@ describe('[1.1] document', () => {
     assert.equal(JSON.stringify(properties, null, 2), expected);
   });
 
-  test('[1.1.13] a validator of a rule package gives its keyword to the body field (site validators)', () => {
+  test('[doc-t94] a validator of a rule package gives its keyword to the body field (site validators)', () => {
     class BikeModelDto {
       @Field('string') @MaxLength(200) name!: string;
     }
@@ -624,7 +628,7 @@ describe('[1.1] document', () => {
     assert.equal(JSON.stringify(properties, null, 2), expected);
   });
 
-  test('[1.1.14] an answer with a body is described by its status, Done only an answer without one', () => {
+  test('[doc-t95] an answer with a body is described by its status, Done only an answer without one', () => {
     const paths = document()['paths'] ?? {};
     const descriptionsOf = (path: string, method: string): Record<string, unknown> =>
       Object.fromEntries(
@@ -642,8 +646,8 @@ describe('[1.1] document', () => {
   });
 });
 
-describe('[1.2] serving', () => {
-  test('[1.2.1] the host serves a document with a path through the HTTP server', async () => {
+describe('serving', () => {
+  test('[doc-t96] the host serves a document with a path through the HTTP server', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
     await startLifecycle([HttpServerHost, OpenApiHost, HealthController]);
@@ -656,7 +660,7 @@ describe('[1.2] serving', () => {
     testMatch.same(await memory.inject({ method: 'GET', path: '/orders-api/openapi.json' }), reply);
   });
 
-  test('[1.2.2] a document with a path needs an HTTP server; one with path: false needs nothing', () => {
+  test('[doc-t97] a document with a path needs an HTTP server; one with path: false needs nothing', () => {
     const host = new OpenApiHost();
     OpenApiProvider.create('plain').doc({ path: false }).attach();
     host.serve();
@@ -669,7 +673,7 @@ describe('[1.2] serving', () => {
     );
   });
 
-  test('[1.2.3] without a path the document is served at /infra/openapi.json', async () => {
+  test('[doc-t98] without a path the document is served at /infra/openapi.json', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     const doc = OpenApiProvider.create().attach();
     assert.equal(doc.path, OPENAPI_DEFAULT_PATH);
@@ -679,7 +683,7 @@ describe('[1.2] serving', () => {
     testMatch.like(reply.body, { openapi: OPENAPI_VERSION });
   });
 
-  test('[1.2.4] documents are served only in development, on a developer machine or when API_DOC_IS_SERVED is on', () => {
+  test('[doc-t99] documents are served only in development, on a developer machine or when API_DOC_IS_SERVED is on', () => {
     const servedWith = (keys: Record<string, unknown>): boolean => {
       config.load({ sources: [testTool.source(keys)] });
       try {
@@ -707,7 +711,7 @@ describe('[1.2] serving', () => {
     }
   });
 
-  test("[1.2.5] a document runs the application's http middleware, as a controller's route", async () => {
+  test("[doc-t100] a document runs the application's http middleware, as a controller's route", async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     OpenApiProvider.create().attach();
     apiDocServing.$testReset();
@@ -737,7 +741,7 @@ describe('[1.2] serving', () => {
     }
   });
 
-  test('[1.2.6] the host documents only the controllers of its application, not of an earlier one', async () => {
+  test('[doc-t101] the host documents only the controllers of its application, not of an earlier one', async () => {
     const pathsOf = async (classes: readonly AnyClass[]): Promise<string[]> => {
       const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
       OpenApiProvider.create().attach();
@@ -756,8 +760,8 @@ describe('[1.2] serving', () => {
   });
 });
 
-describe('[1.3] package', () => {
-  test('[1.3.1] sets its key on globalThis under the shared symbol', () => {
+describe('package', () => {
+  test('[doc-t102] sets its key on globalThis under the shared symbol', () => {
     assert.equal(
       (globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/doc-openapi/registry')],
       true,
@@ -765,7 +769,7 @@ describe('[1.3] package', () => {
     assert.equal(packageGuard.has('@leyyo/doc-openapi'), true);
   });
 
-  test('[1.3.2] importing it again throws the duplicate error with its name', async () => {
+  test('[doc-t103] importing it again throws the duplicate error with its name', async () => {
     vi.resetModules();
     for (const name of ['@leyyo/core', '@leyyo/common-http', '@leyyo/server', '@leyyo/doc']) {
       packageGuard.$testReset(name);

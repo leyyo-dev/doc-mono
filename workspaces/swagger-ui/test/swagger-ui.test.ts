@@ -41,8 +41,8 @@ internalDef.setCallback((ctx) => ctx.find(CALL_REQUEST)?.headers['x-internal'] =
 const start = (): Promise<Lifecycle> =>
   startLifecycle([HttpServerHost, OpenApiHost, SwaggerUiHost]);
 
-describe('[1.1] page', () => {
-  test('[1.1.1] serves the page at /infra/openapi, pointing at the document, with its files', async () => {
+describe('page', () => {
+  test('[doc-t104] serves the page at /infra/openapi, pointing at the document, with its files', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     OpenApiProvider.create().attach();
     await start();
@@ -71,7 +71,7 @@ describe('[1.1] page', () => {
     assert.equal(doc.status, 200);
   });
 
-  test('[1.1.2] several documents get a picker; the page may move', async () => {
+  test('[doc-t105] several documents get a picker; the page may move', async () => {
     const memory = MemoryHttpProvider.create().http({}).attach();
     OpenApiProvider.create().doc({ title: 'public' }).attach();
     OpenApiProvider.create('admin').doc({ title: 'admin', path: '/infra/admin.json' }).attach();
@@ -87,7 +87,7 @@ describe('[1.1] page', () => {
     assert.equal((await memory.inject({ method: 'GET', path: '/infra/openapi' })).status, 404);
   });
 
-  test('[1.1.3] without a served document, a server or a valid path it is a developer error', () => {
+  test('[doc-t106] without a served document, a server or a valid path it is a developer error', () => {
     const host = new SwaggerUiHost();
     assert.equal(
       testTool.codeOf(() => {
@@ -111,7 +111,7 @@ describe('[1.1] page', () => {
     );
   });
 
-  test('[1.1.4] an application that attaches the server and the document at bootstrap is served', async () => {
+  test('[doc-t107] an application that attaches the server and the document at bootstrap is served', async () => {
     let memory: MemoryHttpProvider | undefined;
     @Injectable()
     class AppSetup {
@@ -127,7 +127,7 @@ describe('[1.1] page', () => {
     assert.equal(doc?.status, 200);
   });
 
-  test("[1.1.5] the page and its files run the application's http middleware; off outside development", async () => {
+  test("[doc-t108] the page and its files run the application's http middleware; off outside development", async () => {
     const memory = MemoryHttpProvider.create().http({}).attach();
     OpenApiProvider.create().attach();
     apiDocServing.$testReset();
@@ -165,8 +165,8 @@ describe('[1.1] page', () => {
   });
 });
 
-describe('[1.2] package', () => {
-  test('[1.2.1] registers itself once per process', async () => {
+describe('package', () => {
+  test('[doc-t109] registers itself once per process', async () => {
     assert.equal(packageGuard.has('@leyyo/doc-swagger-ui'), true);
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');

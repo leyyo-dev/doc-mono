@@ -14,8 +14,8 @@ class AddressDto {
   @Field('leyyo.core.Integer') floor!: number;
 }
 
-describe('[2.1] sampleOf', () => {
-  test('[2.1.1] gives a plain object the input pipeline takes', () => {
+describe('sampleOf', () => {
+  test('[doc-t78] gives a plain object the input pipeline takes', () => {
     const sample = sampleOf(AddressDto);
     assert.ok(['Istanbul', 'Ankara'].includes(sample.city));
     assert.equal(Number.isInteger(sample.floor), true);
@@ -23,7 +23,7 @@ describe('[2.1] sampleOf', () => {
     testMatch.same([parsed.city, parsed.floor], [sample.city, sample.floor]);
   });
 
-  test('[2.1.2] the same value on every call, by class or by FQN; random with seed random', () => {
+  test('[doc-t79] the same value on every call, by class or by FQN; random with seed random', () => {
     testMatch.same(sampleOf(AddressDto), sampleOf(AddressDto));
     testMatch.same(
       sampleOf('com.test.sample.Address', { place: 'AddressDto' }),
@@ -48,8 +48,8 @@ class TruckDto {
   @Field('number') load!: number;
 }
 
-describe('[2.2] unions told apart', () => {
-  test('[2.2.1] a union told apart by a field is oneOf with a discriminator and its mapping', () => {
+describe('unions told apart', () => {
+  test('[doc-t80] a union told apart by a field is oneOf with a discriminator and its mapping', () => {
     class Garage {
       @Field('com.test.sample.Car | com.test.sample.Truck') vehicle!: CarDto | TruckDto;
     }
@@ -64,7 +64,7 @@ describe('[2.2] unions told apart', () => {
     });
   });
 
-  test('[2.2.2] a sample of such a union is a member with its own value of the field', () => {
+  test('[doc-t81] a sample of such a union is a member with its own value of the field', () => {
     class Garage {
       @Field('com.test.sample.Car | com.test.sample.Truck') vehicle!: CarDto | TruckDto;
     }

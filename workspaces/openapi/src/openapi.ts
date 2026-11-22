@@ -462,13 +462,14 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     sampler: SampleBuilder | undefined,
     place: string,
   ): JsonSchema {
+    const output = hasBody(route.output) ? route.output : undefined;
     const status =
-      route.status ?? (route.output === undefined ? 204 : route.method === 'POST' ? 201 : 200);
-    if (route.output === undefined) {
+      route.status ?? (output === undefined ? 204 : route.method === 'POST' ? 201 : 200);
+    if (output === undefined) {
       return { [String(status)]: { description: 'Done' } };
     }
     // HttpList is a DTO like any other: `{ items, pagination }`.
-    const schema = builder.of(route.output);
+    const schema = builder.of(output);
     const stream = route.eventStream;
     if (stream !== undefined) {
       // OpenAPI 3.1 has no item schema of a stream: the schema is of one event's data.
@@ -485,7 +486,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     }
     return {
       [String(status)]: {
-        description: isList(route.output) ? 'A page of records' : successText(status),
+        description: isList(output) ? 'A page of records' : successText(status),
         content: {
           [mediaVersion.of('application/json', route.version)]: {
             schema,
@@ -630,6 +631,18 @@ const SUCCESS_TEXTS: Readonly<Record<number, string>> = {
 function successText(status: number): string {
   return SUCCESS_TEXTS[status] ?? 'OK';
 }
+
+/**
+ * Whether an output type carries a body: not missing and not `@Output('undefined')` (or a recorded
+ * `void`), which a handler that answers nothing declares since a handler without an output type
+ * is refused.
+ */
+function hasBody(node: TypeNode | undefined): node is TypeNode {
+  return !(node === undefined || (node.kind === 'ref' && NO_BODY.has(node.name)));
+}
+
+/** The output types of a handler that answers nothing. */
+const NO_BODY: ReadonlySet<string> = new Set(['undefined', 'void']);
 
 function isList(node: TypeNode): boolean {
   return node.kind === 'ref' && node.name === classNode(HttpList).name;
