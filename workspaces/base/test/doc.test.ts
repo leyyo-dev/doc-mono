@@ -597,6 +597,9 @@ describe('CLI entries', () => {
   });
 
   test('[doc-t64] the request comes from the leyyo CLI only', () => {
+    // Only this variable goes back: vi.unstubAllEnvs() would also undo the TMPDIR of the file's
+    // temp folder, which vitestKit.useTempRoot stubs through Vitest too.
+    const before = process.env['LEYYO_CLI_REQUEST'];
     vi.stubEnv('LEYYO_CLI_REQUEST', '');
     try {
       assert.throws(
@@ -609,7 +612,7 @@ describe('CLI entries', () => {
       vi.stubEnv('LEYYO_CLI_REQUEST', file);
       assert.equal(apiDocCli.request().project.name, '@acme/orders-service');
     } finally {
-      vi.unstubAllEnvs();
+      vi.stubEnv('LEYYO_CLI_REQUEST', before);
     }
   });
 

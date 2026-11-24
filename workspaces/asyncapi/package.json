@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-asyncapi",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "The AsyncAPI 3.0 provider of the Leyyo api-doc area: builds the document of the event contracts (producers and listeners of leyyo/broker-mono) and serves it",
   "keywords": [
     "leyyo",
@@ -11,13 +11,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/doc-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/doc-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/doc-mono/issues"
+    "url": "https://github.com/leyyo-dev/doc-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/doc-mono.git",
+    "url": "git+https://github.com/leyyo-dev/doc-mono.git",
     "directory": "workspaces/asyncapi"
   },
   "license": "ISC",

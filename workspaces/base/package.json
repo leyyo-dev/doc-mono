@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "The api-doc area of the Leyyo platform for Node.js: its providers' base, the doc decorators and the JSON Schema of types and DTOs",
   "keywords": [
     "leyyo",
@@ -11,13 +11,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/doc-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/doc-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/doc-mono/issues"
+    "url": "https://github.com/leyyo-dev/doc-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/doc-mono.git",
+    "url": "git+https://github.com/leyyo-dev/doc-mono.git",
     "directory": "workspaces/base"
   },
   "license": "ISC",
