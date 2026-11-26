@@ -9,7 +9,7 @@ import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
 import { Dispatcher, Enqueue, enqueued, OnJob, Worker } from '@leyyo/queue';
 import { Emit, emitted, OnChannel, Publisher, Subscriber } from '@leyyo/pubsub';
 import { MqttPublisher, MqttSubscriber, OnTopic, PublishTopic, publishedTopic } from '@leyyo/mqtt';
-import { OnMessage, WsController } from '@leyyo/websocket';
+import { OnAuthenticate, OnMessage, WsController } from '@leyyo/websocket';
 import {
   ASYNCAPI_DEFAULT_PATH,
   ASYNCAPI_VERSION,
@@ -143,6 +143,62 @@ class OrderSocket {
   }
 }
 
+@WsController()
+class LiveSocket {
+  @OnAuthenticate()
+  authenticated(): void {
+    return undefined;
+  }
+}
+
+/** A `ws` provider with a plug that describes its messages, as `wsLive(...)` of Live does. */
+const liveWs = {
+  area: 'ws',
+  path: '/ws',
+  library: 'ws',
+  plugs: [
+    {
+      name: 'live',
+      catalog: {
+        takes: [
+          {
+            type: 'subscribe',
+            summary: 'Subscribes to topics',
+            payload: {
+              type: 'object',
+              required: ['topics'],
+              properties: {
+                topics: { type: 'array', items: { type: 'string', enum: ['user.record-updated'] } },
+              },
+            },
+            reply: { type: 'object', properties: { topics: { type: 'array' } } },
+          },
+        ],
+        sends: [
+          {
+            type: 'user.record-updated',
+            payload: {
+              type: 'object',
+              required: ['id', 'revision'],
+              properties: { id: { type: 'string' }, revision: { type: 'integer' } },
+            },
+            isTopic: true,
+            details: {
+              permission: { action: 'list', resource: 'app.User' },
+              isolation: ['tenant'],
+            },
+          },
+          {
+            type: 'resync',
+            payload: { type: 'object', properties: { topic: { type: 'string' } } },
+          },
+        ],
+      },
+    },
+    { name: 'silent' },
+  ],
+};
+
 const others = [
   MailDispatcher,
   MailWorker,
@@ -162,6 +218,7 @@ afterEach(() => {
   provider.$testClear('http-server');
   provider.$testClear('api-doc');
   provider.$testForgetPending();
+  vi.restoreAllMocks();
 });
 
 describe('document', () => {
@@ -337,6 +394,64 @@ describe('other areas', () => {
     testMatch.like(d['operations']?.['OrderBillingListener.created'], {
       'x-leyyo-group': 'orders-service.order-billing',
     });
+  });
+});
+
+describe('plugs of the WebSocket server', () => {
+  const live = (): Doc => {
+    const list = provider.list.bind(provider);
+    vi.spyOn(provider, 'list').mockImplementation(() => [
+      ...list(),
+      liveWs as unknown as ReturnType<typeof list>[number],
+    ]);
+    return AsyncApiProvider.create('live').attach().document([LiveSocket]) as Doc;
+  };
+
+  test('[doc-t118] the auth message and a plug’s catalog: a receive per type it takes, a send per topic and notice', () => {
+    const d = live();
+    testMatch.like(d['channels']?.['ws'], {
+      address: '/ws',
+      messages: {
+        'ws.auth': {},
+        'ws.subscribe': {},
+        'ws.subscribe.reply': {},
+        'ws.user.record-updated': {},
+        'ws.resync': {},
+      },
+    });
+    testMatch.like(d['operations']?.['ws.auth'], {
+      action: 'receive',
+      reply: { messages: [{ $ref: '#/channels/ws/messages/ws.auth.reply' }] },
+      'x-leyyo-handlers': ['LiveSocket.authenticated'],
+    });
+    testMatch.like(d['operations']?.['live.subscribe'], {
+      action: 'receive',
+      summary: 'Subscribes to topics',
+      reply: { messages: [{ $ref: '#/channels/ws/messages/ws.subscribe.reply' }] },
+      'x-leyyo-plug': 'live',
+    });
+    testMatch.like(d['operations']?.['live.user.record-updated'], {
+      action: 'send',
+      messages: [{ $ref: '#/channels/ws/messages/ws.user.record-updated' }],
+      'x-leyyo-topic': true,
+      'x-leyyo-permission': { action: 'list', resource: 'app.User' },
+      'x-leyyo-isolation': ['tenant'],
+    });
+    testMatch.like(d['operations']?.['live.resync'], { action: 'send' });
+    assert.ok(!('x-leyyo-topic' in (d['operations']?.['live.resync'] ?? {})));
+    testMatch.like(d['components']?.['messages']?.['ws.user.record-updated'], {
+      payload: { required: ['id', 'revision'] },
+      examples: [{ payload: { id: testMatch.text(/./) } }],
+    });
+  });
+
+  test('[doc-t119] the document with a plug is valid AsyncAPI 3.0; without a ws provider only auth is written', async () => {
+    const { diagnostics } = await new Parser().parse(JSON.stringify(live()));
+    const isError = (x: { readonly severity: number }): boolean => x.severity === 0;
+    testMatch.same(diagnostics.filter(isError), []);
+    vi.restoreAllMocks();
+    const bare = AsyncApiProvider.create('bare').attach().document([LiveSocket]) as Doc;
+    testMatch.same(Object.keys(bare['operations'] ?? {}), ['ws.auth']);
   });
 });
 

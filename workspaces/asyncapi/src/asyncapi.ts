@@ -228,7 +228,61 @@ const AREAS: readonly AreaSpec[] = [
 ];
 
 /** The decorators of leyyo/websocket-mono. */
-const WS = { controller: 'leyyo.websocket.WsController', message: 'leyyo.websocket.OnMessage' };
+const WS = {
+  controller: 'leyyo.websocket.WsController',
+  message: 'leyyo.websocket.OnMessage',
+  authenticate: 'leyyo.websocket.OnAuthenticate',
+};
+
+/**
+ * The `auth` message of the WebSocket server: the credential headers as texts, answered `true`
+ * when every `@OnAuthenticate` handler passed.
+ */
+const AUTH: { readonly payload: JsonSchema; readonly reply: JsonSchema } = {
+  payload: {
+    type: 'object',
+    required: ['authorization'],
+    properties: { authorization: { type: 'string', description: 'Bearer <token>' } },
+    additionalProperties: { type: 'string' },
+  },
+  reply: { type: 'boolean', const: true },
+};
+
+/**
+ * A message of a plug's catalog (`WsPlugMessageSpec` of `@leyyo/websocket`), read by its shape so
+ * the package is no dependency.
+ */
+interface PlugMessage {
+  readonly type: string;
+  readonly summary?: string;
+  readonly payload: JsonSchema;
+  readonly reply?: JsonSchema;
+  readonly isTopic?: boolean;
+  readonly details?: Readonly<Record<string, unknown>>;
+}
+
+/** A plug of the `ws` provider with its catalog (`WsPlug`, `WsPlugCatalog`), read by its shape. */
+interface PlugView {
+  readonly name: string;
+  readonly catalog: {
+    readonly takes: readonly PlugMessage[];
+    readonly sends: readonly PlugMessage[];
+  };
+}
+
+/** The plugs of the `ws` provider that describe their messages (`catalog`). */
+function plugsOf(ws: { readonly plugs?: unknown } | undefined): PlugView[] {
+  const plugs = Array.isArray(ws?.plugs) ? (ws.plugs as unknown[]) : [];
+  return plugs.filter((p): p is PlugView => {
+    const catalog = (p as { readonly catalog?: unknown } | null)?.catalog as
+      { readonly takes?: unknown; readonly sends?: unknown } | undefined;
+    return (
+      typeof (p as { readonly name?: unknown }).name === 'string' &&
+      Array.isArray(catalog?.takes) &&
+      Array.isArray(catalog.sends)
+    );
+  });
+}
 
 /** Whether a target belongs in the document: not a dead letter target, not one of Leyyo's own. */
 function isShown(target: string): boolean {
@@ -256,10 +310,14 @@ interface ChannelDraft {
   readonly extra?: JsonSchema;
 }
 
-/** A message of the document: its payload type and the version of its shape. */
+/**
+ * A message of the document: its payload type (or the JSON Schema a plug gives) and the version of
+ * its shape.
+ */
 interface MessageDraft {
   readonly dataVersion: number;
   readonly type: TypeInput | undefined;
+  readonly schema?: JsonSchema;
   readonly hasHeaders: boolean;
 }
 
@@ -319,7 +377,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
       draft: MessageDraft,
     ): { readonly $ref: string } => {
       const known = messages.get(name);
-      if (known?.type === undefined) {
+      if (known?.type === undefined && known?.schema === undefined) {
         messages.set(name, draft);
       }
       const channel = channels.get(channelId);
@@ -339,7 +397,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
       given === false ? undefined : new SampleBuilder(builder, given === true ? {} : given);
     const componentMessages: Record<string, JsonSchema> = {};
     for (const [name, draft] of [...messages.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-      const payload = draft.type === undefined ? {} : builder.of(draft.type);
+      const payload = draft.schema ?? (draft.type === undefined ? {} : builder.of(draft.type));
       const example =
         sampler === undefined
           ? undefined
@@ -384,7 +442,10 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     payload: JsonSchema,
     contentType: string,
   ): JsonSchema | undefined {
-    const value = draft.type === undefined ? undefined : sampler.of(payload, name);
+    const value =
+      draft.type === undefined && draft.schema === undefined
+        ? undefined
+        : sampler.of(payload, name);
     if (value === undefined && !draft.hasHeaders) {
       return undefined;
     }
@@ -519,11 +580,12 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     const controllers = classes.filter((cls) =>
       registry.decoratorsOf(cls).some((e) => e.member === undefined && e.def.fqn === WS.controller),
     );
-    if (controllers.length === 0) {
+    const ws = provider.list().find((p) => p.area === 'ws') as
+      { readonly path?: unknown; readonly library?: unknown; readonly plugs?: unknown } | undefined;
+    const plugs = plugsOf(ws);
+    if (controllers.length === 0 && plugs.length === 0) {
       return;
     }
-    const ws = provider.list().find((p) => p.area === 'ws') as
-      { readonly path?: unknown; readonly library?: unknown } | undefined;
     const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
     const address = joinPath(contextPath, typeof ws?.path === 'string' ? ws.path : '/ws');
     const library = typeof ws?.library === 'string' ? ws.library : undefined;
@@ -564,6 +626,91 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
           ...this._about(cls, entry.member),
         };
       }
+    }
+    this._auth(controllers, operations, message);
+    for (const plug of plugs) {
+      this._plug(plug, operations, message);
+    }
+  }
+
+  /**
+   * The `auth` message of the WebSocket server, when a controller has an `@OnAuthenticate`
+   * handler: without one the server takes no `auth` message.
+   */
+  private _auth(
+    controllers: readonly AnyClass[],
+    operations: Record<string, JsonSchema>,
+    message: (channelId: string, name: string, draft: MessageDraft) => { readonly $ref: string },
+  ): void {
+    const handlers = controllers.flatMap((cls) =>
+      registry
+        .decoratorsOf(cls)
+        .filter((e) => e.member !== undefined && e.def.fqn === WS.authenticate)
+        .map((e) => `${cls.name}.${e.member ?? ''}`),
+    );
+    if (handlers.length === 0) {
+      return;
+    }
+    const draft = { dataVersion: 1, type: undefined, hasHeaders: false };
+    operations['ws.auth'] = {
+      action: 'receive',
+      channel: { $ref: '#/channels/ws' },
+      summary:
+        "Authenticates the connection: the credentials replace those of the connection's request",
+      messages: [message('ws', 'ws.auth', { ...draft, schema: AUTH.payload })],
+      reply: {
+        channel: { $ref: '#/channels/ws' },
+        messages: [message('ws', 'ws.auth.reply', { ...draft, schema: AUTH.reply })],
+      },
+      'x-leyyo-message-type': 'auth',
+      'x-leyyo-handlers': handlers,
+    };
+  }
+
+  /**
+   * The messages of a plug of the WebSocket server, from its catalog: a `receive` per type it
+   * takes (with a `reply` when it answers), a `send` per topic and notice it sends; operations
+   * named `<plug>.<type>`, the facts of `details` as `x-leyyo-<name>`.
+   */
+  private _plug(
+    plug: PlugView,
+    operations: Record<string, JsonSchema>,
+    message: (channelId: string, name: string, draft: MessageDraft) => { readonly $ref: string },
+  ): void {
+    const draft = { dataVersion: 1, type: undefined, hasHeaders: false };
+    const extra = (m: PlugMessage): JsonSchema => ({
+      'x-leyyo-message-type': m.type,
+      'x-leyyo-plug': plug.name,
+      ...(m.isTopic === true ? { 'x-leyyo-topic': true } : {}),
+      ...Object.fromEntries(
+        Object.entries(m.details ?? {}).map(([k, v]) => [`x-leyyo-${keyOf(k)}`, v]),
+      ),
+      ...(m.summary === undefined ? {} : { summary: m.summary }),
+    });
+    for (const m of plug.catalog.takes) {
+      const name = `ws.${keyOf(m.type)}`;
+      operations[`${plug.name}.${m.type}`] = {
+        action: 'receive',
+        channel: { $ref: '#/channels/ws' },
+        messages: [message('ws', name, { ...draft, schema: m.payload })],
+        ...(m.reply === undefined
+          ? {}
+          : {
+              reply: {
+                channel: { $ref: '#/channels/ws' },
+                messages: [message('ws', `${name}.reply`, { ...draft, schema: m.reply })],
+              },
+            }),
+        ...extra(m),
+      };
+    }
+    for (const m of plug.catalog.sends.filter((s) => isShown(s.type))) {
+      operations[`${plug.name}.${m.type}`] = {
+        action: 'send',
+        channel: { $ref: '#/channels/ws' },
+        messages: [message('ws', `ws.${keyOf(m.type)}`, { ...draft, schema: m.payload })],
+        ...extra(m),
+      };
     }
   }
 

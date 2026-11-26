@@ -322,6 +322,27 @@ never lists or shows a `writeOnly` field, a request never a `readOnly` one.
 
 **doc-u20**
 
+## Live events of the WebSocket server (2026-11-26)
+
+**Situation.** A service sends record events to the screens over its socket
+(`@leyyo/websocket-live`) and takes calls and subscriptions on it. The front-end team needs the
+topics, the messages and their shapes in the same place as the service's other events.
+
+**In NestJS.** Nothing reads a gateway's events; nestjs-asyncapi needs a decorator per message,
+written a second time.
+
+**What Leyyo offers.** The `ws` channel of the AsyncAPI document carries the `auth` message (when
+an `@OnAuthenticate` handler exists) and the catalog of every plug of the `ws` provider: a
+`receive` with its `reply` per type it takes, a `send` per topic and notice, the topic's permission
+and isolation as `x-leyyo-permission` and `x-leyyo-isolation`, with samples like every message.
+
+**What it brings.**
+
+- The live topics need no second declaration: the plug's catalog is the source.
+- leyyo/doc-mono and leyyo/websocket-mono import nothing of each other.
+
+**doc-u120** doc-t118, doc-t119, websocket-t151
+
 ## At parity with NestJS
 
 A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,

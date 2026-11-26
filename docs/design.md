@@ -106,3 +106,25 @@ per method and path, so the versions are one operation:
   added to the operations of versioned paths: several versions, or one version other than 1. A
   route of version 1 alone is written as before versioning.
 - Error answers have no version: `application/json` with `leyyo.http.Error`.
+
+## Plugs of the WebSocket server (2026-11-26)
+
+The AsyncAPI document writes the messages of the plugs of the `ws` provider (Live of
+leyyo/websocket-mono, todo websocket-115 of leyyo/common-mono) from their `catalog`, plain JSON
+with JSON Schemas, read from `plugs` of the provider in `provider.list()` of `@leyyo/core`.
+
+- **Why there**: the document already reads the `ws` provider's `path` and `library` from the
+  provider registry. A plug holds its own contract, so the registry is the meeting point: doc-mono
+  imports no WebSocket package and websocket-mono imports nothing of doc-mono, and the core is
+  unchanged.
+- **Not the call endpoints** (`callEndpointTool.declared`): they carry a path and a type, no
+  payloads, permissions or isolation, and they go upstream to the central application, where JSON
+  Schemas would weigh every report. The server reports the plugs' types and topics there for the
+  map of who serves what; the document needs more.
+- **Not a catalog in the core**: an event-type catalog for every transport would touch every
+  repository for one reader; the plug's catalog is enough while Live is the only plug.
+- **Not the static manifest** of `@leyyo/build`: the topics are runtime values of the setup, which
+  the manifest does not run. For the same reason `leyyo asyncapi` (no provider attached) writes no
+  plug messages.
+- The payloads are written as given, not through `SchemaBuilder` (there is no DTO class behind
+  them); the samples come from `SampleBuilder` as for every message.
