@@ -232,6 +232,7 @@ const WS = {
   controller: 'leyyo.websocket.WsController',
   message: 'leyyo.websocket.OnMessage',
   authenticate: 'leyyo.websocket.OnAuthenticate',
+  api: 'leyyo.websocket.WsApi',
 };
 
 /**
@@ -334,7 +335,9 @@ interface MessageDraft {
  *   (`queue.emails.send-welcome`, `mqtt.devices__deviceId__telemetry`); dead letter targets and
  *   Leyyo's own (`leyyo.*`) are left out.
  * - leyyo/websocket-mono: the path of the `ws` provider is a channel (`ws`), every `@OnMessage`
- *   type a `receive` operation with its `@Input` DTO, and a `reply` with its `@Output` DTO.
+ *   type a `receive` operation with its `@Input` DTO, and a `reply` with its `@Output` DTO; the
+ *   messages a controller's contract (`@WsApi`) sends unasked (`sends`) a `send` operation each,
+ *   with the type of its data.
  *   Socket.IO is written the same way: its events are the message types. Rooms are joined in code
  *   (`ctx.get(WS_CONNECTION).join(...)`) and messages sent out (`toRoom`) are not declared, so
  *   neither is in the document.
@@ -627,9 +630,47 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
         };
       }
     }
+    this._sends(controllers, operations, message);
     this._auth(controllers, operations, message);
     for (const plug of plugs) {
       this._plug(plug, operations, message);
+    }
+  }
+
+  /**
+   * The messages the WebSocket server sends unasked, as the contracts (`@WsApi`) of its
+   * controllers declare them (`sends`: type to the type of its data): a `send` operation each,
+   * named `<controller>.<type>`, every type once.
+   */
+  private _sends(
+    controllers: readonly AnyClass[],
+    operations: Record<string, JsonSchema>,
+    message: (channelId: string, name: string, draft: MessageDraft) => { readonly $ref: string },
+  ): void {
+    const seen = new Set<string>();
+    for (const cls of controllers) {
+      const api = registry
+        .decoratorsOf(cls)
+        .find((e) => e.member === undefined && e.def.fqn === WS.api);
+      const sends = optionsOf(optionsOf(api?.options)['sends']);
+      for (const [type, data] of Object.entries(sends)) {
+        if (seen.has(type) || !isShown(type)) {
+          continue;
+        }
+        seen.add(type);
+        operations[`${cls.name}.${type}`] = {
+          action: 'send',
+          channel: { $ref: '#/channels/ws' },
+          messages: [
+            message('ws', `ws.${keyOf(type)}`, {
+              dataVersion: 1,
+              type: data as TypeInput,
+              hasHeaders: false,
+            }),
+          ],
+          'x-leyyo-message-type': type,
+        };
+      }
     }
   }
 

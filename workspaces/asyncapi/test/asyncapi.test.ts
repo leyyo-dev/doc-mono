@@ -2,7 +2,16 @@ import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { Parser } from '@asyncapi/parser';
 import type { DeveloperError } from '@leyyo/core';
-import { Field, Fqn, Input, Output, packageGuard, provider } from '@leyyo/core';
+import {
+  Field,
+  Fqn,
+  Input,
+  Output,
+  packageGuard,
+  provider,
+  registry,
+  type DecoratorDef,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { Description, Summary } from '@leyyo/doc';
 import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
@@ -143,6 +152,28 @@ class OrderSocket {
   }
 }
 
+@Fqn('com.test.asyncapi.OrderChanged')
+class OrderChangedDto {
+  @Field('leyyo.core.PlainText') orderId!: string;
+}
+
+/**
+ * `@WsApi` of `@leyyo/websocket` (2.0.21 and later); a stand-in of the same FQN while an older one
+ * is installed. The document reads it by its FQN only.
+ */
+const wsApiDef = (registry.find('leyyo.websocket.WsApi') ??
+  registry.define({
+    fqn: 'leyyo.websocket.WsApi',
+    targets: ['class'],
+    contexts: ['ws'],
+  })) as DecoratorDef<{ readonly sends?: Readonly<Record<string, unknown>> }>;
+
+@wsApiDef.decorate({ sends: { 'orders.changed': OrderChangedDto, 'leyyo.own': 'string' } })
+class OrderEventsApi {}
+
+@WsController()
+class OrderEventsSocket extends OrderEventsApi {}
+
 @WsController()
 class LiveSocket {
   @OnAuthenticate()
@@ -207,6 +238,7 @@ const others = [
   CommandPublisher,
   TelemetrySubscriber,
   OrderSocket,
+  OrderEventsSocket,
 ];
 
 type Doc = Record<string, Record<string, Record<string, unknown>>>;
@@ -378,6 +410,21 @@ describe('other areas', () => {
       payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreated' },
     });
     assert.ok(!('headers' in (d['components']?.['messages']?.['ws.orders.create'] as object)));
+  });
+
+  test('[doc-t121] the messages a contract (@WsApi) sends unasked are send operations with their data', () => {
+    const d = doc();
+    testMatch.same(d['operations']?.['OrderEventsSocket.orders.changed'], {
+      action: 'send',
+      channel: { $ref: '#/channels/ws' },
+      messages: [{ $ref: '#/channels/ws/messages/ws.orders.changed' }],
+      'x-leyyo-message-type': 'orders.changed',
+    });
+    testMatch.like(d['components']?.['messages']?.['ws.orders.changed'], {
+      payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderChanged' },
+    });
+    // Leyyo's own types are left out.
+    assert.ok(!('OrderEventsSocket.leyyo.own' in (d['operations'] ?? {})));
   });
 
   test('[doc-t34] the document of every area is valid AsyncAPI 3.0', async () => {
