@@ -16,6 +16,7 @@ import {
   Field,
   Fqn,
   generic,
+  HIDDEN_ERROR_NAME,
   Host,
   hub,
   logger,
@@ -753,7 +754,7 @@ describe('api-doc area', () => {
         const failed = await route.handle(request);
         assert.equal(failed.status, 500);
         // The developer's text never leaves the process.
-        testMatch.like(failed.body, { name: 'InternalError', message: 'Internal error' });
+        testMatch.like(failed.body, { name: HIDDEN_ERROR_NAME, message: 'Internal error' });
         assert.equal(builds, expected);
       }
       const reply = await route.handle(request);
