@@ -343,6 +343,47 @@ and isolation as `x-leyyo-permission` and `x-leyyo-isolation`, with samples like
 
 **doc-u120** doc-t118, doc-t119, websocket-t151
 
+## Definition names that never move (2026-11-26)
+
+**Situation.** A client is generated from the OpenAPI document of a service. The names of the
+schemas in `components` are the names of its types; when they change between two builds of the
+same code, every generated client changes too.
+
+**In NestJS.** `@nestjs/swagger` takes the class name as the schema name; two classes of one name
+share one entry, the later one winning.
+
+**What Leyyo offers.** The schema builder names a definition from its type expression, each class
+by `contractNames` of `@leyyo/core`: its FQN, the name the framework derived for a class it made
+(`velo.orders.OrderView`, `leyyo.http.HttpList_velo.orders.OrderView`), or the class name with the
+warning `leyyo.core.fqn.missing`. A document's builders share one scope of names: a name already
+given to another type is the developer error `leyyo.core.contract.name-clash`, never `_2`.
+
+**What it brings.**
+
+- The same code gives the same document, whatever order its modules load in.
+- A clash is found when the document is built, with both types and the field that met them.
+
+**doc-u128** doc-t46, doc-t124, doc-t126, doc-t127
+
+**doc-d129** doc-t113, doc-t123 — Two `CustomerDto` without FQNs in one document: Leyyo stops with both named; Nest keeps one of them
+
+## A body typed by an interface in OpenAPI (2026-11-26)
+
+**Situation.** A contract may take an interface instead of a DTO class
+(`create(input: NewRefund)`); `leyyo gen` records its fields in `types.json` and the server reads
+and validates them from there. The OpenAPI document looked only for a class, so such a route had
+no request body and no 422 answer, while the server refused a wrong body with 422.
+
+**What Leyyo offers.** The document takes the class the server validates with (the class core
+makes for the interface of `types.json`) and the sources the server reads (`inputShapes`): a field
+the path names is a path parameter, the others the body of a `POST` or the query of a `GET`, and
+the route answers 422 like one with a DTO class.
+
+**Why.** The document describes what the server does; one shape for both means they never
+disagree.
+
+**doc-u131** doc-t130
+
 ## At parity with NestJS
 
 A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,

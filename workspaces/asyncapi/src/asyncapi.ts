@@ -1,4 +1,5 @@
 import {
+  contractNames,
   Injectable,
   messagingPolicyTool,
   OnReady,
@@ -369,7 +370,11 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
    */
   document(classes?: readonly AnyClass[]): Readonly<Record<string, unknown>> {
     // A message goes both ways (sent by one side, read by the other): every field stays.
-    const builder = new SchemaBuilder({ refPrefix: SCHEMAS, keepOtherSide: true });
+    const builder = new SchemaBuilder({
+      refPrefix: SCHEMAS,
+      keepOtherSide: true,
+      names: contractNames.scope('AsyncAPI'),
+    });
     const channels = new Map<string, ChannelDraft>();
     const messages = new Map<string, MessageDraft>();
     const operations: Record<string, JsonSchema> = {};

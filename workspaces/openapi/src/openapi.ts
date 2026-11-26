@@ -1,5 +1,7 @@
 import {
   classNode,
+  classOfNode,
+  contractNames,
   Container,
   container as globalContainer,
   containerOf,
@@ -28,12 +30,12 @@ import {
 } from '@leyyo/doc';
 import {
   HttpList,
+  inputShapes,
   joinPath,
   mediaVersion,
   routesOf,
   UnacceptableVersionError,
   UnsupportedVersionError,
-  sourcesOf,
   type ErrorClass,
   type HttpRoute,
   type HttpSource,
@@ -224,6 +226,12 @@ const ERROR_BODY: JsonSchema = {
       description: 'The errors of a multiple error, one level.',
       items: ERROR_ITEM,
     },
+    status: {
+      type: 'integer',
+      minimum: 400,
+      maximum: 599,
+      description: 'The status of the answer, as the HTTP status gives it.',
+    },
     time: { type: 'integer', description: 'When the answer was made, UTC epoch milliseconds.' },
     correlation: { type: 'string', description: 'The correlation id of the call.' },
     services: {
@@ -276,10 +284,13 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   document(
     controllers: readonly AnyClass[] | Container = globalContainer,
   ): Readonly<Record<string, unknown>> {
-    const builder = new SchemaBuilder({ refPrefix: REF_PREFIX });
+    // One name per type in the document, for the requests and the answers alike.
+    const names = contractNames.scope('OpenAPI');
+    const builder = new SchemaBuilder({ refPrefix: REF_PREFIX, names });
     // Answers have builders of their own: pipes of the answer and defaults make them differ.
     const answers = new SchemaBuilder({
       refPrefix: REF_PREFIX,
+      names,
       direction: 'output',
       nameSuffix: RESPONSE_SUFFIX,
     });
@@ -357,10 +368,10 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     const classDoc = docOf(cls);
     const doc = docOf(cls, route.member);
     const tags = [...new Set([...classDoc.tags, ...doc.tags])];
-    const input =
-      route.inputClass === undefined ? [] : this._inputOf(route, route.inputClass, builder);
+    const inputClass = inputClassOf(route);
+    const input = inputClass === undefined ? [] : this._inputOf(route, inputClass, builder);
     // An object `@Example` of the input class gives the values of the fields it names.
-    const given = (route.inputClass === undefined ? [] : docOf(route.inputClass).examples).find(
+    const given = (inputClass === undefined ? [] : docOf(inputClass).examples).find(
       (e): e is Record<string, unknown> => typeof e === 'object' && e !== null,
     );
     const parameters = input
@@ -397,18 +408,21 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           }),
       responses: {
         ...this._success(route, answers, samplers?.output, `${operationId}.response`),
-        ...this._errors(route),
+        ...this._errors(route, inputClass !== undefined),
       },
     };
   }
 
-  /** Every field of the input with its source, as the server reads it (`sourcesOf`). */
+  /**
+   * Every field of the input with its source, as the server reads it (`inputShapes`): the fields
+   * of a DTO class from their own sources, those of an interface by the path and the method.
+   */
   private _inputOf(
     route: HttpRoute,
     cls: AnyClass,
     builder: SchemaBuilder,
   ): readonly { readonly field: FieldSchema; readonly source: HttpSource; readonly key: string }[] {
-    const sources = new Map(sourcesOf(route, cls).map((s) => [s.field, s]));
+    const sources = new Map(inputShapes.of(route).sources.map((s) => [s.field, s]));
     const args = route.input?.kind === 'ref' ? route.input.args : [];
     // Both list the fields of the class; the builder adds their schemas.
     return builder.fields(cls, args).flatMap((field) => {
@@ -498,7 +512,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   }
 
   /** The declared errors by status, and 422 for an invalid input. */
-  private _errors(route: HttpRoute): JsonSchema {
+  private _errors(route: HttpRoute, hasInput: boolean): JsonSchema {
     const answers = new Map<number, ErrorAnswer>();
     const add = (status: number, name: string): void => {
       const answer = answers.get(status) ?? { status, names: [] };
@@ -508,9 +522,11 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       answers.set(status, answer);
     };
     for (const error of route.throws) {
+      // The wire names it by its FQN; a class without one is warned about.
+      contractNames.nameOf(error);
       add(statusOf(error), error.name);
     }
-    if (route.inputClass !== undefined) {
+    if (hasInput) {
       add(422, 'invalid input');
     }
     return Object.fromEntries(
@@ -525,6 +541,19 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         ]),
     );
   }
+}
+
+/**
+ * The class the input of a route is validated with: its DTO class, else the class core makes for
+ * an interface of `types.json` (a shape, `classOfNode`), as the server's pipeline finds it; the
+ * server reads the fields of both through `inputShapes` (doc-122).
+ */
+function inputClassOf(route: HttpRoute): AnyClass | undefined {
+  if (route.inputClass !== undefined) {
+    return route.inputClass;
+  }
+  const node = route.input;
+  return node?.kind === 'ref' ? classOfNode(node) : undefined;
 }
 
 /** One version of an operation. */

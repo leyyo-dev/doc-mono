@@ -6,6 +6,7 @@ import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
   config,
+  contractNames,
   definePipe,
   defineType,
   defineValidator,
@@ -17,7 +18,9 @@ import {
   generic,
   Host,
   hub,
+  logger,
   packageGuard,
+  PartialType,
   Pii,
   Port,
   provider,
@@ -234,15 +237,13 @@ describe('schema', () => {
     });
   });
 
-  test('[doc-t46] a generic DTO gets one definition per set of arguments', () => {
+  test('[doc-t46] a generic DTO gets one definition per set of arguments, named without a counter', () => {
     const b = new SchemaBuilder({ refPrefix: '#/components/schemas/' });
     const ref = b.of(generic(PageDto, AddressDto));
-    const [name] = Object.keys(b.defs).filter((n) => n.startsWith('PageDto'));
-    assert.match(name ?? '', /^PageDto_\d+_AddressDto_\d+$/);
-    testMatch.same(ref, { $ref: `#/components/schemas/${name ?? ''}` });
-    const page = b.defs[name ?? ''];
-    testMatch.like(page?.['properties'], {
-      items: { type: 'array', items: { $ref: testMatch.text(/AddressDto/) } },
+    // Classes without an FQN are named by their class names (and warned about), never numbered.
+    testMatch.same(ref, { $ref: '#/components/schemas/PageDto_AddressDto' });
+    testMatch.like(b.defs['PageDto_AddressDto']?.['properties'], {
+      items: { type: 'array', items: { $ref: '#/components/schemas/AddressDto' } },
     });
   });
 
@@ -318,20 +319,115 @@ describe('schema', () => {
     });
   });
 
-  test('[doc-t113] two type expressions with one structural name get a suffix, never one definition', () => {
+  test('[doc-t113] two type expressions with one structural name are a developer error, never a suffix', () => {
     const b = new SchemaBuilder();
     const text = b.of("com.test.doc.Pair<'1', 1>");
-    const number = b.of("com.test.doc.Pair<1, '1'>");
     testMatch.same(text, { $ref: '#/$defs/com.test.doc.Pair_1_1' });
-    testMatch.same(number, { $ref: '#/$defs/com.test.doc.Pair_1_1_2' });
-    testMatch.like(b.defs['com.test.doc.Pair_1_1'], {
-      properties: { first: { const: '1' }, second: { const: 1 } },
-    });
-    testMatch.like(b.defs['com.test.doc.Pair_1_1_2'], {
-      properties: { first: { const: 1 }, second: { const: '1' } },
-    });
     // The same expression again keeps its name.
-    testMatch.same(b.of("com.test.doc.Pair<1, '1'>"), number);
+    testMatch.same(b.of("com.test.doc.Pair<'1', 1>"), text);
+    const error = testTool.errorOf(() => b.of("com.test.doc.Pair<1, '1'>"));
+    testMatch.like(error, {
+      code: 'leyyo.core.contract.name-clash',
+      params: {
+        name: 'com.test.doc.Pair_1_1',
+        first: "com.test.doc.Pair<'1', 1>",
+        second: "com.test.doc.Pair<1, '1'>",
+      },
+    });
+  });
+
+  test('[doc-t123] two classes of one name without FQNs, from two packages, are a developer error naming both', () => {
+    const fromSales = (() => {
+      class CustomerDto {
+        @Field('leyyo.core.PlainText') name!: string;
+      }
+      return CustomerDto;
+    })();
+    const fromBilling = (() => {
+      class CustomerDto {
+        @Field('leyyo.core.PlainText') taxId!: string;
+      }
+      return CustomerDto;
+    })();
+    class SaleDto {
+      @Field(fromSales) customer!: unknown;
+    }
+    class InvoiceDto {
+      @Field(fromBilling) customer!: unknown;
+    }
+    const b = new SchemaBuilder();
+    b.of(SaleDto);
+    testMatch.like(
+      testTool.errorOf(() => b.of(InvoiceDto)),
+      {
+        code: 'leyyo.core.contract.name-clash',
+        params: {
+          contract: 'JSON Schema',
+          name: 'CustomerDto',
+          first: 'CustomerDto (a class without an FQN) (at SaleDto.customer)',
+          second: 'CustomerDto (a class without an FQN) (at InvoiceDto.customer)',
+        },
+      },
+    );
+  });
+
+  test('[doc-t124] a class met twice in one document is one definition', () => {
+    @Fqn('com.test.doc.Twice')
+    class TwiceDto {
+      @Field('leyyo.core.PlainText') id!: string;
+    }
+    @Fqn('com.test.doc.TwiceHolder')
+    class HolderDto {
+      @Field(TwiceDto) first!: unknown;
+      @Field(TwiceDto) second!: unknown;
+    }
+    const b = new SchemaBuilder();
+    b.of(HolderDto);
+    b.of(TwiceDto);
+    testMatch.same(Object.keys(b.defs).sort(), ['com.test.doc.Twice', 'com.test.doc.TwiceHolder']);
+  });
+
+  test('[doc-t125] a class without an FQN is warned about once, however often it is written', () => {
+    class LooseDto {
+      @Field('leyyo.core.PlainText') id!: string;
+    }
+    const lines = logger.$testCapture();
+    new SchemaBuilder().of(LooseDto);
+    new SchemaBuilder().of(generic(PageDto, LooseDto));
+    testMatch.like(
+      lines.filter((l) => l.error?.params?.['class'] === 'LooseDto'),
+      [{ error: { code: 'leyyo.core.fqn.missing' } }],
+    );
+  });
+
+  test('[doc-t126] a class the framework makes is named from its source, a generic of it too', () => {
+    @Fqn('com.test.doc.Order')
+    class Order {
+      @Field('leyyo.core.PlainText') id!: string;
+    }
+    class View extends PartialType(Order) {
+      @Field('leyyo.core.Integer | undefined') _revision?: number;
+    }
+    contractNames.derive(View, {
+      name: (c) => `${c.nameOf(Order)}View`,
+      origin: (c) => `the view of ${c.nameOf(Order)}`,
+    });
+    const b = new SchemaBuilder();
+    testMatch.same(b.of(View), { $ref: '#/$defs/com.test.doc.OrderView' });
+    testMatch.same(b.of(generic(PageDto, View)), {
+      $ref: '#/$defs/PageDto_com.test.doc.OrderView',
+    });
+  });
+
+  test('[doc-t127] a mapped type written as it is takes the namespace of its base', () => {
+    @Fqn('com.test.doc.Draft')
+    class Draft {
+      @Field('leyyo.core.PlainText') id!: string;
+    }
+    const b = new SchemaBuilder();
+    testMatch.same(b.of(PartialType(Draft)), { $ref: '#/$defs/com.test.doc.PartialDraft' });
+    // Two calls of one mapping are one type, not a clash.
+    testMatch.same(b.of(PartialType(Draft)), { $ref: '#/$defs/com.test.doc.PartialDraft' });
   });
 
   test('[doc-t114] a request leaves out read-only fields, an answer write-only ones', () => {

@@ -1,5 +1,6 @@
 import {
   classOfNode,
+  contractNames,
   DeveloperError,
   fieldsOf,
   formatType,
@@ -10,6 +11,7 @@ import {
   toNode,
   variants,
   type AnyClass,
+  type ContractNameScope,
   type FieldPipe,
   type FieldSpec,
   type FieldValidator,
@@ -62,6 +64,12 @@ export interface SchemaBuilderOptions {
    * read; on for documents whose values go both ways (the messages of AsyncAPI).
    */
   readonly keepOtherSide?: boolean;
+  /**
+   * The names of the document the definitions go into, shared by its builders (requests and
+   * answers of one OpenAPI document); a scope of its own by default. Two types with one name are
+   * the developer error `leyyo.core.contract.name-clash`.
+   */
+  readonly names?: ContractNameScope;
 }
 
 /** One field of a DTO class as a schema, with what the document needs besides it. */
@@ -102,7 +110,11 @@ function nameOfNode(node: TypeNode): string {
     case 'intersection':
       return node.items.map((i) => nameOfNode(i)).join('_and_');
     case 'ref':
-      return [namePart(node.name), ...node.args.map((i) => nameOfNode(i))].join('_');
+      // A class by its contract name: its FQN, the name derived from its source, or its class name.
+      return [
+        namePart(contractNames.nameOfNode(node)),
+        ...node.args.map((i) => nameOfNode(i)),
+      ].join('_');
   }
 }
 
@@ -230,8 +242,10 @@ export class SchemaBuilder {
   private readonly _defs: Record<string, JsonSchema> = {};
   /** The definition name of each class type met, by its type expression (`formatType`). */
   private readonly _names = new Map<string, string>();
-  /** The type expression each definition name was given to, so a name is never shared. */
-  private readonly _owners = new Map<string, string>();
+  /** The names of the document: one type per name. */
+  private readonly _scope: ContractNameScope;
+  /** The class and field being written, for the error of a name clash. */
+  private _place: string | undefined;
   private readonly _building = new Set<string>();
   /** The sample values of the types and validators, by the schema object they belong to. */
   private readonly _samples = new WeakMap<JsonSchema, readonly unknown[]>();
@@ -241,6 +255,7 @@ export class SchemaBuilder {
     this._direction = options.direction ?? 'input';
     this._nameSuffix = options.nameSuffix ?? '';
     this._keepOtherSide = options.keepOtherSide ?? false;
+    this._scope = options.names ?? contractNames.scope('JSON Schema');
   }
 
   /** The side the schemas describe: `input` or `output`. */
@@ -299,7 +314,14 @@ export class SchemaBuilder {
     const bindings = this._bindingsOf(cls, args);
     return fieldsOf(cls).map((spec) => {
       const node = bindings.size === 0 ? spec.node : substituteType(spec.node, bindings);
-      const schema = this._field(cls, spec, node);
+      const outer = this._place;
+      this._place = `${cls.name}.${spec.name}`;
+      let schema: JsonSchema;
+      try {
+        schema = this._field(cls, spec, node);
+      } finally {
+        this._place = outer;
+      }
       // A client may leave out a field with a default.
       const hasDefault = this._direction === 'input' && 'default' in schema;
       const isRequired =
@@ -448,7 +470,7 @@ export class SchemaBuilder {
   }
 
   private _classRef(cls: AnyClass, node: TypeNode & { readonly kind: 'ref' }): JsonSchema {
-    const name = this._nameOf(node).concat(this._nameSuffix);
+    const name = this._nameOf(node);
     if (!(name in this._defs) && !this._building.has(name)) {
       this._building.add(name);
       this._defs[name] = this._object(cls, node.args);
@@ -458,8 +480,9 @@ export class SchemaBuilder {
   }
 
   /**
-   * The definition name of a class type, unique in this builder: the structure of the type
-   * (`nameOfNode`), with `_2`, `_3`, ... when another type expression already has that name.
+   * The definition name of a class type: the structure of the type (`nameOfNode`), its classes by
+   * their contract names. Two type expressions of one name are the developer error
+   * `leyyo.core.contract.name-clash`, never a number that changes with the order they are met.
    */
   private _nameOf(node: TypeNode & { readonly kind: 'ref' }): string {
     const key = formatType(node);
@@ -467,13 +490,12 @@ export class SchemaBuilder {
     if (known !== undefined) {
       return known;
     }
-    const base = nameOfNode(node);
-    let name = base;
-    for (let index = 2; this._owners.has(name); index++) {
-      name = `${base}_${String(index)}`;
-    }
+    const name = this._scope.claim(nameOfNode(node).concat(this._nameSuffix), {
+      key: contractNames.keyOf(node).concat(this._nameSuffix),
+      label: contractNames.labelOf(node),
+      ...(this._place === undefined ? {} : { from: this._place }),
+    });
     this._names.set(key, name);
-    this._owners.set(name, key);
     return name;
   }
 
@@ -647,7 +669,7 @@ export class SchemaBuilder {
 
 /**
  * The JSON Schema of a type, with the definitions of the classes it uses:
- * `schemaOf(OrderDto)` → `{ $schema, $ref: '#/$defs/OrderDto$1', $defs: { ... } }`.
+ * `schemaOf(OrderDto)` → `{ $schema, $ref: '#/$defs/velo.orders.OrderDto', $defs: { ... } }`.
  */
 export function schemaOf(type: TypeInput): JsonSchema {
   const builder = new SchemaBuilder();

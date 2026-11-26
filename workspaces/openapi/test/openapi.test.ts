@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { AnyClass, DeveloperError } from '@leyyo/core';
@@ -15,11 +18,13 @@ import {
   Fqn,
   Input,
   Output,
+  packageAssets,
   packageGuard,
   pipeline,
   provider,
   UnauthorizedError,
   defineNamespace,
+  typeRecords,
 } from '@leyyo/core';
 import { apiDocServing, Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
 import {
@@ -692,6 +697,74 @@ describe('document', () => {
     testMatch.same(descriptionsOf('/orders', 'post'), { 201: 'Created' });
     testMatch.same(descriptionsOf('/orders', 'get'), { 200: 'A page of records' });
     testMatch.same(descriptionsOf('/orders/{orderId}', 'delete'), { 204: 'Done' });
+  });
+
+  test('[doc-t130] an input typed by an interface of types.json has its body, parameters and 422', () => {
+    /** A refund, as a contract takes it: an interface, not a DTO class. */
+    interface NewRefund {
+      orderId: string;
+      amount: number;
+      reason?: string;
+    }
+    @HttpApi('/orders/:orderId/refunds')
+    @Fqn('com.test.openapi.RefundApi')
+    class RefundApi {
+      @Post()
+      create(input: NewRefund): Promise<void> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class RefundController extends RefundApi {}
+    // The types.json `leyyo gen` writes for the contract, as the application's.
+    const dir = mkdtempSync(join(tmpdir(), 'leyyo-openapi-interface-'));
+    onTestFinished(() => {
+      packageAssets.$testReset();
+      typeRecords.$testReset();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    mkdirSync(join(dir, 'leyyo'));
+    writeFileSync(
+      join(dir, 'leyyo', 'types.json'),
+      JSON.stringify({
+        version: 1,
+        package: { name: 'app' },
+        types: {
+          'com.test.openapi.NewRefund': {
+            fields: {
+              orderId: { type: 'leyyo.core.PlainText' },
+              amount: { type: 'leyyo.core.Integer' },
+              reason: { type: 'leyyo.core.PlainText | undefined' },
+            },
+          },
+        },
+        handlers: {
+          'com.test.openapi.RefundApi.create': {
+            input: 'com.test.openapi.NewRefund',
+            output: 'undefined',
+          },
+        },
+      }),
+    );
+    packageAssets.useAppDir(dir);
+    typeRecords.$testReset();
+    const doc = OpenApiProvider.create()
+      .openapi({ samples: false })
+      .attach()
+      .document([RefundController]) as Doc;
+    const post = doc['paths']?.['/orders/{orderId}/refunds']?.['post'];
+    assert.ok(post !== undefined);
+    // The path names `orderId`; the other fields go to the body of a POST, as the server reads them.
+    testMatch.like(post['parameters'], [{ name: 'orderId', in: 'path', required: true }]);
+    const request = (post['requestBody'] as { content: Record<string, { schema: JsonSchemaLike }> })
+      .content['application/json'];
+    testMatch.like(request?.schema, {
+      type: 'object',
+      properties: { amount: { type: 'integer' }, reason: { type: 'string' } },
+      required: ['amount'],
+    });
+    const responses = post['responses'] as Record<string, { description: string }>;
+    assert.equal(responses['422']?.description, 'invalid input');
   });
 });
 
