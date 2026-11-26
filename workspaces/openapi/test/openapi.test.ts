@@ -18,6 +18,7 @@ import {
   pipeline,
   provider,
   UnauthorizedError,
+  defineNamespace,
 } from '@leyyo/core';
 import { apiDocServing, Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
 import {
@@ -55,6 +56,9 @@ import {
 import { MaxLength } from '@leyyo/rule-validator';
 import { startLifecycle } from '../../../test/support.ts';
 
+/** The FQN prefix of the errors of this test file. */
+const FQN = defineNamespace('com.test.openapi');
+
 /** An application check of every HTTP call: a bearer token, read from the caller's request. */
 const bearerDef = defineCheck({
   fqn: 'com.test.openapi.Bearer',
@@ -68,10 +72,10 @@ bearerDef.setCallback(
     ctx.find(HTTP_REQUEST) !== undefined,
 );
 
-@ErrorDef({ fqn: 'com.test.openapi.OrderLockedError', status: 409, message: 'Order is locked' })
+@ErrorDef(FQN, { status: 409, message: 'Order is locked' })
 class OrderLockedError extends BaseError {}
 
-@ErrorDef({ fqn: 'com.test.openapi.OrderGoneError', status: 409, message: 'Order is gone' })
+@ErrorDef(FQN, { status: 409, message: 'Order is gone' })
 class OrderGoneError extends BaseError {}
 
 @Fqn('com.test.openapi.Order')
