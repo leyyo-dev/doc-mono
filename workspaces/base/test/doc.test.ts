@@ -5,6 +5,7 @@ import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
 import {
+  BundledAssetSource,
   config,
   contractNames,
   definePipe,
@@ -20,6 +21,7 @@ import {
   Host,
   hub,
   logger,
+  packageAssets,
   packageGuard,
   PartialType,
   Pii,
@@ -1082,5 +1084,42 @@ describe('test temp folders', () => {
     );
     testMatch.same(testTemp.sweep(path.join(outer, 'missing')), []);
     assert.equal(path.basename(testTemp.create(outer)).startsWith(testTemp.prefix), true);
+  });
+
+  test('[doc-t136] the files of a viewer are read through the asset source: a bundle on an edge runtime', async () => {
+    packageAssets.useSource(
+      new BundledAssetSource({
+        'node_modules/viewer-dist/package.json': '{ "version": "1.0.0" }',
+        'node_modules/viewer-dist/css/app.css': 'body {}',
+      }),
+    );
+    apiDocServing.$testReset();
+    try {
+      const routes = apiDocServing.viewer({
+        base: '/docs',
+        page: '<html></html>',
+        init: '',
+        files: [
+          {
+            published: 'app.css',
+            source: () =>
+              apiDocServing.installedFile('viewer-dist', import.meta.url, 'css/app.css'),
+            contentType: 'text/css',
+          },
+        ],
+      });
+      const file = routes[2];
+      assert.ok(file !== undefined);
+      const reply = await file.handle({ headers: {}, query: {} });
+      assert.equal(reply.status, 200);
+      assert.equal(new TextDecoder().decode(reply.body as Uint8Array), 'body {}');
+      assert.throws(
+        () => apiDocServing.installedFile('not-there', import.meta.url, 'x.js'),
+        testMatch.error({ code: 'leyyo.doc.viewer.not-installed' }),
+      );
+    } finally {
+      packageAssets.$testReset();
+      apiDocServing.$testReset();
+    }
   });
 });

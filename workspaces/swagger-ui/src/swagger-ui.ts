@@ -1,5 +1,3 @@
-import { createRequire } from 'node:module';
-import path from 'node:path';
 import {
   DeveloperError,
   Injectable,
@@ -92,11 +90,6 @@ class SwaggerUiImpl implements SwaggerUi {
  */
 export const swaggerUi: SwaggerUi = new SwaggerUiImpl();
 
-/** The folder of `swagger-ui-dist`. */
-function distFolder(): string {
-  return path.dirname(createRequire(import.meta.url).resolve('swagger-ui-dist/package.json'));
-}
-
 /**
  * Serves Swagger UI through the attached HTTP server: the page, its settings (`init.js`) and the
  * files of `swagger-ui-dist`, for every OpenAPI document that is served. Add it to the container
@@ -154,7 +147,7 @@ export class SwaggerUiHost {
         init: this._init(urls),
         files: Object.entries(FILES).map(([file, contentType]) => ({
           published: file,
-          source: () => path.join(distFolder(), file),
+          source: () => apiDocServing.installedFile('swagger-ui-dist', import.meta.url, file),
           contentType,
         })),
       },

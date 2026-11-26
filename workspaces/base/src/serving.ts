@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import type { HandlerContext } from '@leyyo/core';
 import {
   builtin,
@@ -14,6 +13,7 @@ import {
   Fqn,
   type HandlerPlan,
   Output,
+  packageAssets,
   RawInput,
   token,
 } from '@leyyo/core';
@@ -52,7 +52,11 @@ export type ApiDocPrepare<R extends CallRequest = CallRequest> = (
 export interface ApiDocViewerFile {
   /** The path below the page: `swagger-ui.css`. */
   readonly published: string;
-  /** Where the file is read from, when it is first asked for. */
+  /**
+   * Where the file is read from, when it is first asked for: a location of the asset source of
+   * `packageAssets` (a path on Node.js, a key of the bundle on an edge runtime), as
+   * `apiDocServing.installedFile` gives it.
+   */
   readonly source: () => string;
   /** Its media type. */
   readonly contentType: string;
@@ -110,6 +114,14 @@ export interface ApiDocServing {
     viewer: ApiDocViewer,
     prepare?: ApiDocPrepare<R>,
   ): readonly ApiDocRoute<R>[];
+  /**
+   * The location of `file` of the package `name` installed for the module at `from`
+   * (`import.meta.url` of the viewer), found by the asset source of `packageAssets`: on Node.js
+   * `node_modules/<name>` next to the module or above it, on an edge runtime the package's files
+   * in the bundle.
+   * @throws {DeveloperError} `leyyo.doc.viewer.not-installed` when the package is not installed.
+   */
+  installedFile(name: string, from: string, file: string): string;
   /** Forgets the compiled handler of the routes, so the next request compiles it again. Only for tests. */
   $testReset(): void;
 }
@@ -216,12 +228,49 @@ class ApiDocServingImpl implements ApiDocServing {
       let content: Uint8Array | undefined;
       routes.push(
         this._route(`${viewer.base}/${file.published}`, file.contentType, prepare, () => {
-          content ??= fs.readFileSync(file.source());
+          content ??= this._read(file.source());
           return content;
         }),
       );
     }
     return routes;
+  }
+
+  installedFile(name: string, from: string, file: string): string {
+    const source = packageAssets.source;
+    const found = source.installed(name, from);
+    if (found === undefined) {
+      throw new DeveloperError(
+        'leyyo.doc.viewer.not-installed',
+        `The viewer of the API documents needs ${name}, which is not installed`,
+        {
+          package: name,
+          hint: 'A viewer serves the files of the package that draws its page; the package is a dependency of the viewer package and is read from where it is installed (on an edge runtime, from the bundle).',
+          fix: `Install it next to the viewer: npm install ${name}; for a bundle, include it in the files of leyyo-build assets.`,
+        },
+      );
+    }
+    return source.join(found.location, ...file.split('/'));
+  }
+
+  /**
+   * The bytes of a viewer's file.
+   * @throws {DeveloperError} `leyyo.doc.viewer.missing-file` when the file is not there.
+   */
+  private _read(location: string): Uint8Array {
+    const content = packageAssets.source.readBytes(location);
+    if (content === undefined) {
+      throw new DeveloperError(
+        'leyyo.doc.viewer.missing-file',
+        `A file of the viewer of the API documents is missing: ${location}`,
+        {
+          location,
+          hint: 'The viewer serves the files of its package as they are installed; a version of the package without this file, or a bundle without it, cannot draw the page.',
+          fix: 'Install the version of the package the viewer package depends on (npm install), or include the file in the bundle.',
+        },
+      );
+    }
+    return content;
   }
 
   /** A GET route answering text or bytes, never cached by proxies in front of the service. */

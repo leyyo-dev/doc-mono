@@ -22,6 +22,7 @@ import {
   packageGuard,
   pipeline,
   provider,
+  registry,
   UnauthorizedError,
   defineNamespace,
   typeRecords,
@@ -273,11 +274,12 @@ describe('document', () => {
         contact: { name: 'Team' },
       },
       servers: [{ url: 'https://api.example.com' }],
-      security: [{ bearer: [] }],
       tags: [{ name: 'orders' }],
       externalDocs: { url: 'https://example.com' },
       components: { securitySchemes: { bearer: { type: 'http' } } },
     });
+    // The requirements are written to each operation (doc-t133), never to the document.
+    assert.ok(!('security' in doc));
     testMatch.same(Object.keys(doc['paths'] ?? {}), [
       '/orders/{orderId}',
       '/orders',
@@ -383,6 +385,7 @@ describe('document', () => {
     });
     testMatch.same(doc['paths']?.['/health']?.['get'], {
       operationId: 'HealthController.ping',
+      security: [{ bearer: [] }],
       responses: {
         200: {
           description: 'OK',
@@ -483,6 +486,7 @@ describe('document', () => {
         note + RESPONSE_SUFFIX,
         'com.test.openapi.Wrap',
         ERROR_SCHEMA,
+        'leyyo.core.ValidationError',
       ].sort(),
     );
     testMatch.same(schemas['com.test.openapi.Wrap']?.['properties'], {
@@ -765,6 +769,165 @@ describe('document', () => {
     });
     const responses = post['responses'] as Record<string, { description: string }>;
     assert.equal(responses['422']?.description, 'invalid input');
+  });
+
+  test('[doc-t133] security is written per operation: a route @Public opens has none', () => {
+    // As `@Public` of `@leyyo/security`: tagged `opens-security`.
+    const publicDef = registry.define({
+      fqn: 'com.test.openapi.Public',
+      targets: ['class', 'method'],
+      tags: ['security', 'opens-security'],
+    });
+    const Public = publicDef.factory(() => publicDef.decorate());
+    @HttpApi('/shop')
+    class ShopApi {
+      @Get('/open')
+      @Public()
+      @Output('leyyo.core.PlainText')
+      open(): Promise<string> {
+        return contract();
+      }
+
+      // Security written below `@Public` still applies.
+      @Get('/mine')
+      @Public()
+      @bearerDef.decorate()
+      @Output('leyyo.core.PlainText')
+      mine(): Promise<string> {
+        return contract();
+      }
+
+      @Get('/closed')
+      @Output('leyyo.core.PlainText')
+      closed(): Promise<string> {
+        return contract();
+      }
+    }
+    @Controller()
+    class ShopController extends ShopApi {}
+    @HttpApi('/catalog')
+    @Public()
+    class CatalogApi {
+      @Get()
+      @Output('leyyo.core.PlainText')
+      list(): Promise<string> {
+        return contract();
+      }
+    }
+    @Controller()
+    class CatalogController extends CatalogApi {}
+    const doc = OpenApiProvider.create()
+      .openapi({ samples: false, security: [{ bearer: [] }] })
+      .attach()
+      .document([ShopController, CatalogController]) as Doc;
+    const securityOf = (path: string): unknown => doc['paths']?.[path]?.['get']?.['security'];
+    testMatch.same(securityOf('/shop/open'), []);
+    testMatch.same(securityOf('/shop/mine'), [{ bearer: [] }]);
+    testMatch.same(securityOf('/shop/closed'), [{ bearer: [] }]);
+    testMatch.same(securityOf('/catalog'), []);
+    assert.ok(!('security' in doc));
+    // Without requirements nothing is written.
+    const plain = OpenApiProvider.create('plain')
+      .openapi({ samples: false })
+      .attach()
+      .document([ShopController]) as Doc;
+    assert.ok(!('security' in (plain['paths']?.['/shop/closed']?.['get'] ?? {})));
+  });
+
+  test('[doc-t134] a route @Public opens has an optional caller when the app reads one', () => {
+    const publicDef = registry.define({
+      fqn: 'com.test.openapi.OpenRoute',
+      targets: ['class', 'method'],
+      tags: ['security', 'opens-security'],
+    });
+    // As `@ReadCaller` of `@leyyo/security`: an app middleware tagged `reads-caller`.
+    const readCaller = defineCheck({
+      fqn: 'com.test.openapi.ReadCaller',
+      contexts: ['http'],
+      tags: ['reads-caller'],
+      failure: UnauthorizedError,
+    });
+    @HttpApi('/news')
+    class NewsApi {
+      @Get()
+      @publicDef.decorate()
+      @Output('leyyo.core.PlainText')
+      list(): Promise<string> {
+        return contract();
+      }
+    }
+    @Controller()
+    class NewsController extends NewsApi {}
+    pipeline.use(readCaller);
+    onTestFinished(() => {
+      pipeline.$testReset();
+    });
+    const doc = OpenApiProvider.create()
+      .openapi({ samples: false, security: [{ bearer: [] }, { apiKey: [] }] })
+      .attach()
+      .document([NewsController]) as Doc;
+    testMatch.same(doc['paths']?.['/news']?.['get']?.['security'], [
+      {},
+      { bearer: [] },
+      { apiKey: [] },
+    ]);
+  });
+
+  test('[doc-t135] each error class has a schema of its own, named by its FQN', () => {
+    const doc = document();
+    const ref = (name: string): { $ref: string } => ({ $ref: `#/components/schemas/${name}` });
+    const locked = 'com.test.openapi.OrderLockedError';
+    const gone = 'com.test.openapi.OrderGoneError';
+    const invalid = 'leyyo.core.ValidationError';
+    const responses = doc['paths']?.['/orders/{orderId}']?.['get']?.['responses'] as Record<
+      string,
+      { content: Record<string, unknown> }
+    >;
+    // Several errors of one status: one of them, told apart by `name`.
+    testMatch.same(responses['409']?.content, {
+      'application/json': {
+        schema: {
+          oneOf: [ref(locked), ref(gone)],
+          discriminator: {
+            propertyName: 'name',
+            mapping: { [locked]: ref(locked).$ref, [gone]: ref(gone).$ref },
+          },
+        },
+      },
+    });
+    testMatch.same(responses['422']?.content, { 'application/json': { schema: ref(invalid) } });
+    const schemas = doc['components']?.['schemas'] ?? {};
+    for (const name of [locked, gone, invalid]) {
+      testMatch.same(schemas[name], {
+        allOf: [ref(ERROR_SCHEMA), { type: 'object', properties: { name: { const: name } } }],
+      });
+    }
+    // The errors of a version the route lacks have theirs too.
+    @HttpApi('/receipts')
+    class ReceiptApi {
+      @Post()
+      @Version(2)
+      @Input(NewOrderDto)
+      @Output('undefined')
+      @Throws(OrderLockedError)
+      create(input: NewOrderDto): Promise<void> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class ReceiptController extends ReceiptApi {}
+    const versioned = OpenApiProvider.create('versioned')
+      .openapi({ samples: false })
+      .attach()
+      .document([ReceiptController]) as Doc;
+    const post = versioned['paths']?.['/receipts']?.['post']?.['responses'] as Record<
+      string,
+      { content: Record<string, { schema: unknown }> }
+    >;
+    const schemaOf = (status: string): unknown => post[status]?.content['application/json']?.schema;
+    testMatch.same(schemaOf('406'), ref('leyyo.http.UnacceptableVersionError'));
+    testMatch.same(schemaOf('415'), ref('leyyo.http.UnsupportedVersionError'));
+    testMatch.same(schemaOf('409'), ref(locked));
   });
 });
 

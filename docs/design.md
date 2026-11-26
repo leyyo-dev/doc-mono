@@ -105,7 +105,8 @@ per method and path, so the versions are one operation:
 - 406 `UnacceptableVersionError` (and 415 `UnsupportedVersionError` when there is a body) is
   added to the operations of versioned paths: several versions, or one version other than 1. A
   route of version 1 alone is written as before versioning.
-- Error answers have no version: `application/json` with `leyyo.http.Error`.
+- Error answers have no version: `application/json` with the error's own schema on
+  `leyyo.http.Error`.
 
 ## Plugs of the WebSocket server (2026-11-26)
 
@@ -128,3 +129,22 @@ with JSON Schemas, read from `plugs` of the provider in `provider.list()` of `@l
   plug messages.
 - The payloads are written as given, not through `SchemaBuilder` (there is no DTO class behind
   them); the samples come from `SampleBuilder` as for every message.
+
+## Security and errors per operation (2026-11-27, doc-110)
+
+- `security` of `.openapi(...)` is written to each operation, not to the document: an operation
+  `@Public` opens shows that it needs nothing. Open is decided as the handler compiler of core
+  decides it, by tags only (`opens-security`, `security`), so the document needs no
+  `@leyyo/security`: `@Public` on the method drops the app's and the class's security middleware,
+  on the class the app's; a security middleware written below it keeps the route secured.
+- An open route answers `[]`, or `[{}, ...security]` when an app middleware tagged `reads-caller`
+  runs in `http` (`@ReadCaller` of `@leyyo/security`, which the security package adds at start):
+  the empty requirement is the OpenAPI form of "optional", so a client may still send its
+  credentials and the route sees the caller. Without it the credentials would be read nowhere, and
+  `[]` says so.
+- Versions of one method and path take the latest version's `security`, as they take its other
+  parts.
+- Each error class is a schema of its own, `allOf` the shared body and `name: { const }`, named by
+  `contractNames.nameOf` (FQN, else the class name with `leyyo.core.fqn.missing`) and claimed in the
+  document's name scope, so it can never clash with a DTO silently. A status of several errors is
+  `oneOf` them with a `discriminator` on `name`, the field every error body carries.

@@ -1,5 +1,3 @@
-import { createRequire } from 'node:module';
-import path from 'node:path';
 import {
   DeveloperError,
   Injectable,
@@ -85,13 +83,6 @@ class AsyncApiUiImpl implements AsyncApiUi {
 /** The AsyncAPI viewer for the served documents. */
 export const asyncApiUi: AsyncApiUi = new AsyncApiUiImpl();
 
-/** The folder of `@asyncapi/react-component`. */
-function packageFolder(): string {
-  return path.dirname(
-    createRequire(import.meta.url).resolve('@asyncapi/react-component/package.json'),
-  );
-}
-
 /**
  * Serves the AsyncAPI viewer through the attached HTTP server: the page, its settings
  * (`init.js`) and the files of `@asyncapi/react-component`, for every AsyncAPI document that is
@@ -149,7 +140,8 @@ export class AsyncApiUiHost {
         init: this._init(urls),
         files: FILES.map(([published, file, contentType]) => ({
           published,
-          source: () => path.join(packageFolder(), file),
+          source: () =>
+            apiDocServing.installedFile('@asyncapi/react-component', import.meta.url, file),
           contentType,
         })),
       },

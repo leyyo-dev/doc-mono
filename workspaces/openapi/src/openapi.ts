@@ -7,10 +7,13 @@ import {
   containerOf,
   Injectable,
   OnReady,
+  pipeline,
   provider,
   registry,
+  ValidationError,
   setupError,
   type AnyClass,
+  type ContractNameScope,
   type ProviderFactory,
   type TypeNode,
   type HandlerContext,
@@ -66,7 +69,12 @@ export interface OpenApiOptions {
   readonly servers?: readonly Readonly<Record<string, unknown>>[];
   /** Security Scheme Objects by name, written to `components.securitySchemes`. */
   readonly securitySchemes?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-  /** Security Requirement Objects every operation needs, e.g. `[{ bearer: [] }]`. */
+  /**
+   * Security Requirement Objects of the secured operations, e.g. `[{ bearer: [] }]`: written to
+   * each operation, never to the document. An operation `@Public` opens (a decorator tagged
+   * `opens-security`) gets `[]`, or `[{}, ...security]` when the application still reads an optional
+   * caller there (an app middleware tagged `reads-caller`: `@ReadCaller` of `@leyyo/security`).
+   */
   readonly security?: readonly Readonly<Record<string, readonly string[]>>[];
   /** Tag Objects: descriptions of the tags `@Tag` gives. */
   readonly tags?: readonly Readonly<Record<string, unknown>>[];
@@ -106,7 +114,10 @@ export const OPENAPI_DEFAULT_PATH = '/infra/openapi.json';
  */
 export const OPENAPI_VERSION = '3.1.0';
 
-/** Name of the schema of error answers in `components.schemas`. */
+/**
+ * Name of the schema of error answers in `components.schemas`: the body every error shares; each
+ * error class has a schema of its own on it, named as the wire names it (its FQN).
+ */
 export const ERROR_SCHEMA = 'leyyo.http.Error';
 
 const REF_PREFIX = '#/components/schemas/';
@@ -246,7 +257,74 @@ const ERROR_BODY: JsonSchema = {
 /** An error answer of one status: the errors that give it. */
 interface ErrorAnswer {
   readonly status: number;
+  /** How the description names them: the class names (`invalid input` for the input's errors). */
   readonly names: string[];
+  readonly classes: ErrorClass[];
+}
+
+/** The definitions of the error classes of one document, one each, named as the wire names it. */
+class ErrorSchemas {
+  readonly defs: Record<string, JsonSchema> = {};
+
+  constructor(private readonly _names: ContractNameScope) {}
+
+  /**
+   * The `$ref` of an error class: its FQN, else its class name with the warning
+   * `leyyo.core.fqn.missing` (`contractNames.nameOf`), the name the error body carries.
+   * @throws {DeveloperError} `leyyo.core.contract.name-clash` when another type has the name.
+   */
+  refOf(error: ErrorClass): string {
+    const name = contractNames.nameOf(error);
+    this._names.claim(name, { key: contractNames.keyOfClass(error), label: name });
+    this.defs[name] ??= {
+      allOf: [
+        { $ref: `${REF_PREFIX}${ERROR_SCHEMA}` },
+        { type: 'object', properties: { name: { const: name } } },
+      ],
+    };
+    return `${REF_PREFIX}${name}`;
+  }
+
+  /**
+   * The JSON content of an error answer: the error's schema, or `oneOf` them told apart by `name`
+   * when several errors give the status.
+   */
+  contentOf(refs: readonly string[]): JsonSchema {
+    const unique = [...new Set(refs)];
+    const [first] = unique;
+    const schema =
+      unique.length === 1 && first !== undefined
+        ? { $ref: first }
+        : {
+            oneOf: unique.map(($ref) => ({ $ref })),
+            discriminator: {
+              propertyName: 'name',
+              mapping: Object.fromEntries(unique.map((r) => [r.slice(REF_PREFIX.length), r])),
+            },
+          };
+    return { 'application/json': { schema } };
+  }
+}
+
+/** The `$ref`s of the error schemas an answer's JSON content holds (`ErrorSchemas.contentOf`). */
+function errorRefsOf(answer: unknown): string[] {
+  const content = (answer as { readonly content?: Record<string, unknown> } | undefined)?.content;
+  const schema = (content?.['application/json'] as { readonly schema?: JsonSchema } | undefined)
+    ?.schema;
+  if (schema === undefined) {
+    return [];
+  }
+  const ref = schema['$ref'];
+  if (typeof ref === 'string') {
+    return [ref];
+  }
+  const oneOf = schema['oneOf'];
+  return Array.isArray(oneOf)
+    ? oneOf.flatMap((o: unknown) => {
+        const r = (o as { readonly $ref?: unknown }).$ref;
+        return typeof r === 'string' ? [r] : [];
+      })
+    : [];
 }
 
 /**
@@ -286,6 +364,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   ): Readonly<Record<string, unknown>> {
     // One name per type in the document, for the requests and the answers alike.
     const names = contractNames.scope('OpenAPI');
+    const errors = new ErrorSchemas(names);
     const builder = new SchemaBuilder({ refPrefix: REF_PREFIX, names });
     // Answers have builders of their own: pipes of the answer and defaults make them differ.
     const answers = new SchemaBuilder({
@@ -319,7 +398,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       for (const route of routesOf(cls, basePath)) {
         const path = joinPath(contextPath, route.path).replaceAll(/:([^/]+)/g, '{$1}');
         const method = route.method.toLowerCase();
-        const operation = this._operation(cls, route, builder, answers, samplers);
+        const operation = this._operation(cls, route, builder, answers, samplers, errors);
         const key = `${method} ${path}`;
         versions.set(key, [...(versions.get(key) ?? []), { version: route.version, operation }]);
         paths[path] = { ...paths[path], [method]: operation };
@@ -328,7 +407,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     for (const [key, operations] of versions) {
       const [method = '', path = ''] = key.split(' ', 2);
       if (operations.length > 1 || operations.some((o) => o.version !== 1)) {
-        paths[path] = { ...paths[path], [method]: mergeVersions(operations) };
+        paths[path] = { ...paths[path], [method]: mergeVersions(operations, errors) };
       }
     }
     const o = this._options;
@@ -343,7 +422,6 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         ...(this.description === undefined ? {} : { description: this.description }),
       },
       ...(o.servers === undefined ? {} : { servers: o.servers }),
-      ...(o.security === undefined ? {} : { security: o.security }),
       ...(o.tags === undefined ? {} : { tags: o.tags }),
       ...(o.externalDocs === undefined ? {} : { externalDocs: o.externalDocs }),
       paths: renameRefs(paths, rename),
@@ -351,6 +429,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         schemas: {
           ...defs,
           [ERROR_SCHEMA]: ERROR_BODY,
+          ...errors.defs,
         },
         ...(o.securitySchemes === undefined ? {} : { securitySchemes: o.securitySchemes }),
       },
@@ -363,6 +442,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     builder: SchemaBuilder,
     answers: SchemaBuilder,
     samplers: Samplers | undefined,
+    errors: ErrorSchemas,
   ): JsonSchema {
     const operationId = `${cls.name}.${route.member}`;
     const classDoc = docOf(cls);
@@ -394,6 +474,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       ...(doc.deprecated === undefined && classDoc.deprecated === undefined
         ? {}
         : { deprecated: true }),
+      ...this._securityOf(cls, route.member),
       ...(parameters.length === 0 ? {} : { parameters }),
       ...(body.length === 0
         ? {}
@@ -408,9 +489,31 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           }),
       responses: {
         ...this._success(route, answers, samplers?.output, `${operationId}.response`),
-        ...this._errors(route, inputClass !== undefined),
+        ...this._errors(route, inputClass !== undefined, errors),
       },
     };
+  }
+
+  /**
+   * The `security` of an operation: the document's requirements, `[]` for one `@Public` opens, or
+   * `[{}, ...security]` there when the application reads an optional caller (`OpenApiOptions.security`);
+   * nothing without requirements.
+   */
+  private _securityOf(
+    cls: AnyClass,
+    member: string,
+  ): { readonly security?: readonly Readonly<Record<string, readonly string[]>>[] } {
+    const security = this._options.security;
+    if (security === undefined) {
+      return {};
+    }
+    if (!isOpen(cls, member)) {
+      return { security };
+    }
+    const readsCaller = pipeline.middleware.some(
+      (m) => m.def.tags.includes('reads-caller') && (m.def.contexts ?? []).includes('http'),
+    );
+    return { security: readsCaller ? [{}, ...security] : [] };
   }
 
   /**
@@ -511,23 +614,24 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     };
   }
 
-  /** The declared errors by status, and 422 for an invalid input. */
-  private _errors(route: HttpRoute, hasInput: boolean): JsonSchema {
+  /** The declared errors by status, and 422 (`ValidationError`) for an invalid input. */
+  private _errors(route: HttpRoute, hasInput: boolean, errors: ErrorSchemas): JsonSchema {
     const answers = new Map<number, ErrorAnswer>();
-    const add = (status: number, name: string): void => {
-      const answer = answers.get(status) ?? { status, names: [] };
+    const add = (status: number, name: string, error: ErrorClass): void => {
+      const answer = answers.get(status) ?? { status, names: [], classes: [] };
       if (!answer.names.includes(name)) {
         answer.names.push(name);
+      }
+      if (!answer.classes.includes(error)) {
+        answer.classes.push(error);
       }
       answers.set(status, answer);
     };
     for (const error of route.throws) {
-      // The wire names it by its FQN; a class without one is warned about.
-      contractNames.nameOf(error);
-      add(statusOf(error), error.name);
+      add(statusOf(error), error.name, error);
     }
     if (hasInput) {
-      add(422, 'invalid input');
+      add(422, 'invalid input', ValidationError);
     }
     return Object.fromEntries(
       [...answers.values()]
@@ -536,7 +640,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           String(a.status),
           {
             description: a.names.join(', '),
-            content: { 'application/json': { schema: { $ref: `${REF_PREFIX}${ERROR_SCHEMA}` } } },
+            content: errors.contentOf(a.classes.map((c) => errors.refOf(c))),
           },
         ]),
     );
@@ -562,13 +666,36 @@ interface VersionedOperation {
   readonly operation: JsonSchema;
 }
 
-/** An error answer of the versions: the standard error body, its names in the description. */
-function versionError(given: unknown, name: string): JsonSchema {
+/**
+ * An error answer of the versions: the errors the operation gives with the status and the
+ * version's error, their names in the description.
+ */
+function versionError(given: unknown, error: ErrorClass, errors: ErrorSchemas): JsonSchema {
   const description = (given as { readonly description?: unknown } | undefined)?.description;
   return {
-    description: typeof description === 'string' ? `${description}, ${name}` : name,
-    content: { 'application/json': { schema: { $ref: `${REF_PREFIX}${ERROR_SCHEMA}` } } },
+    description: typeof description === 'string' ? `${description}, ${error.name}` : error.name,
+    content: errors.contentOf([...errorRefsOf(given), errors.refOf(error)]),
   };
+}
+
+/**
+ * Whether `@Public` (a decorator tagged `opens-security`) opens the route and no security
+ * middleware is left in its chain, as the handler compiler of core drops them: on the method it
+ * drops the app's and the class's, on the class the app's; what is written below it still applies.
+ */
+function isOpen(cls: AnyClass, member: string): boolean {
+  const opens = registry.decoratorsOf(cls, { tags: ['opens-security'] });
+  const isMethodOpen = opens.some((e) => e.member === member);
+  if (!isMethodOpen && !opens.some((e) => e.member === undefined)) {
+    return false;
+  }
+  return !registry
+    .decoratorsOf(cls, { tags: ['security'], category: 'middleware' })
+    .some(
+      (e) =>
+        !e.def.tags.includes('opens-security') &&
+        (e.member === member || (!isMethodOpen && e.member === undefined)),
+    );
 }
 
 /**
@@ -577,7 +704,10 @@ function versionError(given: unknown, name: string): JsonSchema {
  * version 1, `application/json; version=2`, ...), the parameters of every version, 406 (and 415
  * with a body) for a version the route lacks, and `x-leyyo-versions` with the operation of each.
  */
-function mergeVersions(operations: readonly VersionedOperation[]): JsonSchema {
+function mergeVersions(
+  operations: readonly VersionedOperation[],
+  errors: ErrorSchemas,
+): JsonSchema {
   const sorted = [...operations].sort((a, b) => a.version - b.version);
   const latest = sorted.at(-1)?.operation ?? {};
   type Part = Readonly<Record<string, unknown>>;
@@ -600,18 +730,26 @@ function mergeVersions(operations: readonly VersionedOperation[]): JsonSchema {
     for (const [status, answer] of Object.entries(partOf(operation['responses']))) {
       const known = responses[status];
       const part = partOf(answer);
+      // The errors of a status in several versions: every one of them.
+      const refs = [...errorRefsOf(known), ...errorRefsOf(part)];
       responses[status] = {
         ...known,
         ...part,
         ...(known?.['content'] === undefined && part['content'] === undefined
           ? {}
-          : { content: { ...partOf(known?.['content']), ...partOf(part['content']) } }),
+          : {
+              content: {
+                ...partOf(known?.['content']),
+                ...partOf(part['content']),
+                ...(refs.length === 0 ? {} : errors.contentOf(refs)),
+              },
+            }),
       };
     }
   }
-  responses['406'] = versionError(responses['406'], UnacceptableVersionError.name);
+  responses['406'] = versionError(responses['406'], UnacceptableVersionError, errors);
   if (bodies.length > 0) {
-    responses['415'] = versionError(responses['415'], UnsupportedVersionError.name);
+    responses['415'] = versionError(responses['415'], UnsupportedVersionError, errors);
   }
   return {
     ...latest,
@@ -641,7 +779,6 @@ function statusOf(error: ErrorClass): number {
   return typeof status === 'number' ? status : 500;
 }
 
-/** Whether a type is `HttpList<T>`, a page of records. */
 /**
  * The reason phrases of the success statuses that carry a body; 'Done' is kept for an answer
  * without one.
@@ -673,6 +810,7 @@ function hasBody(node: TypeNode | undefined): node is TypeNode {
 /** The output types of a handler that answers nothing. */
 const NO_BODY: ReadonlySet<string> = new Set(['undefined', 'void']);
 
+/** Whether a type is `HttpList<T>`, a page of records. */
 function isList(node: TypeNode): boolean {
   return node.kind === 'ref' && node.name === classNode(HttpList).name;
 }
