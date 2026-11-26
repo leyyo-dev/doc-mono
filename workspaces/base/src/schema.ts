@@ -55,6 +55,13 @@ export interface SchemaBuilderOptions {
    * builders (requests and answers of one document) never clash; none by default.
    */
   readonly nameSuffix?: string;
+  /**
+   * Keeps the fields only the other side has: `writeOnly` fields (`@Exclude`, `@Secret`) in
+   * `output` schemas and `readOnly` fields in `input` ones, marked as such. Off by default, so an
+   * answer never lists a field the server does not send and a request never one it does not
+   * read; on for documents whose values go both ways (the messages of AsyncAPI).
+   */
+  readonly keepOtherSide?: boolean;
 }
 
 /** One field of a DTO class as a schema, with what the document needs besides it. */
@@ -73,6 +80,35 @@ const SECRET = 'leyyo.core.Secret';
 
 const isOptionalMember = (node: TypeNode): boolean =>
   node.kind === 'ref' && node.name === 'undefined';
+
+/** A part of a definition name: letters, digits, `.` and `-`; anything else becomes `_`. */
+const namePart = (text: string): string => text.replaceAll(/[^A-Za-z0-9.-]+/g, '_');
+
+/**
+ * The definition name of a type, its structure spelled out, so different type expressions get
+ * different names: `Result<OrderDto[]>` → `Result_OrderDto_Array`, `Pair<A | B>` →
+ * `Pair_A_or_B`, `Pair<A & B>` → `Pair_A_and_B`, `Pair<A, B>` → `Pair_A_B`.
+ */
+function nameOfNode(node: TypeNode): string {
+  switch (node.kind) {
+    case 'literal':
+      return namePart(String(node.value));
+    case 'array':
+      return `${nameOfNode(node.item)}_Array`;
+    case 'tuple':
+      return ['Tuple', ...node.items.map((i) => nameOfNode(i))].join('_');
+    case 'union':
+      return node.items.map((i) => nameOfNode(i)).join('_or_');
+    case 'intersection':
+      return node.items.map((i) => nameOfNode(i)).join('_and_');
+    case 'ref':
+      return [namePart(node.name), ...node.args.map((i) => nameOfNode(i))].join('_');
+  }
+}
+
+/** Whether a field schema says the field is only on the other side of `direction`. */
+const isOtherSide = (schema: JsonSchema, direction: PropertyDirection): boolean =>
+  schema[direction === 'output' ? 'writeOnly' : 'readOnly'] === true;
 
 const COLLECTIONS = ['Array', 'List', 'Set'];
 const KEYED = ['Map', 'Record'];
@@ -190,7 +226,12 @@ export class SchemaBuilder {
   private readonly _refPrefix: string;
   private readonly _direction: PropertyDirection;
   private readonly _nameSuffix: string;
+  private readonly _keepOtherSide: boolean;
   private readonly _defs: Record<string, JsonSchema> = {};
+  /** The definition name of each class type met, by its type expression (`formatType`). */
+  private readonly _names = new Map<string, string>();
+  /** The type expression each definition name was given to, so a name is never shared. */
+  private readonly _owners = new Map<string, string>();
   private readonly _building = new Set<string>();
   /** The sample values of the types and validators, by the schema object they belong to. */
   private readonly _samples = new WeakMap<JsonSchema, readonly unknown[]>();
@@ -199,6 +240,17 @@ export class SchemaBuilder {
     this._refPrefix = options.refPrefix ?? '#/$defs/';
     this._direction = options.direction ?? 'input';
     this._nameSuffix = options.nameSuffix ?? '';
+    this._keepOtherSide = options.keepOtherSide ?? false;
+  }
+
+  /** The side the schemas describe: `input` or `output`. */
+  get direction(): PropertyDirection {
+    return this._direction;
+  }
+
+  /** Whether the schemas keep the fields only the other side has (`keepOtherSide`). */
+  get keepsOtherSide(): boolean {
+    return this._keepOtherSide;
   }
 
   /** The definitions of the classes met so far, by name. */
@@ -231,6 +283,19 @@ export class SchemaBuilder {
    * such as the parameters and the body of an HTTP request.
    */
   fields(cls: AnyClass, args: readonly TypeNode[] = []): readonly FieldSchema[] {
+    return this._allFields(cls, args).filter((f) => !this._isDropped(f));
+  }
+
+  /**
+   * Whether a field is left out on this builder's side: a `writeOnly` field of an answer, a
+   * `readOnly` field of a request.
+   */
+  private _isDropped(field: FieldSchema): boolean {
+    return !this._keepOtherSide && isOtherSide(field.schema, this._direction);
+  }
+
+  /** Every field of a class as a schema, also those of the other side. */
+  private _allFields(cls: AnyClass, args: readonly TypeNode[]): readonly FieldSchema[] {
     const bindings = this._bindingsOf(cls, args);
     return fieldsOf(cls).map((spec) => {
       const node = bindings.size === 0 ? spec.node : substituteType(spec.node, bindings);
@@ -383,10 +448,7 @@ export class SchemaBuilder {
   }
 
   private _classRef(cls: AnyClass, node: TypeNode & { readonly kind: 'ref' }): JsonSchema {
-    const name = formatType(node)
-      .replaceAll(/[^A-Za-z0-9._-]+/g, '_')
-      .replace(/_+$/, '')
-      .concat(this._nameSuffix);
+    const name = this._nameOf(node).concat(this._nameSuffix);
     if (!(name in this._defs) && !this._building.has(name)) {
       this._building.add(name);
       this._defs[name] = this._object(cls, node.args);
@@ -395,14 +457,42 @@ export class SchemaBuilder {
     return { $ref: `${this._refPrefix}${name}` };
   }
 
+  /**
+   * The definition name of a class type, unique in this builder: the structure of the type
+   * (`nameOfNode`), with `_2`, `_3`, ... when another type expression already has that name.
+   */
+  private _nameOf(node: TypeNode & { readonly kind: 'ref' }): string {
+    const key = formatType(node);
+    const known = this._names.get(key);
+    if (known !== undefined) {
+      return known;
+    }
+    const base = nameOfNode(node);
+    let name = base;
+    for (let index = 2; this._owners.has(name); index++) {
+      name = `${base}_${String(index)}`;
+    }
+    this._names.set(key, name);
+    this._owners.set(name, key);
+    return name;
+  }
+
   private _object(cls: AnyClass, args: readonly TypeNode[]): JsonSchema {
-    const fields = this.fields(cls, args);
+    const all = this._allFields(cls, args);
+    const fields = all.filter((f) => !this._isDropped(f));
+    const dropped = all.filter((f) => this._isDropped(f)).map((f) => f.name);
     const doc = docOf(cls);
     const required = fields.filter((f) => f.isRequired).map((f) => f.name);
+    // An object example of the class never shows a field this side leaves out.
+    const examples = doc.examples.map((e) =>
+      dropped.length === 0 || typeof e !== 'object' || e === null || Array.isArray(e)
+        ? e
+        : Object.fromEntries(Object.entries(e).filter(([name]) => !dropped.includes(name))),
+    );
     return {
       type: 'object',
       ...(doc.description === undefined ? {} : { description: doc.description }),
-      ...(doc.examples.length === 0 ? {} : { examples: doc.examples }),
+      ...(examples.length === 0 ? {} : { examples }),
       ...(doc.deprecated === undefined ? {} : { deprecated: true }),
       properties: Object.fromEntries(fields.map((f) => [f.name, f.schema])),
       ...(required.length === 0 ? {} : { required }),

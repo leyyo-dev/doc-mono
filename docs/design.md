@@ -63,6 +63,11 @@ are items (`@Example('a') @Example('b')` gives `['a', 'b']`).
   not hold real data; the JSDoc of `@Example` says so.
 - A `@Secret` field is written with `format: 'password'` (OpenAPI's hint, Swagger UI masks the
   input), and its sample is `****`: four stars, or `minLength` of them, at most `maxLength`.
+- Each side has only its own fields (2026-11-26): an answer (`direction: 'output'`) leaves out
+  the `writeOnly` fields (`@Exclude`, `@Secret`) from its schema, `required`, the class's object
+  examples and the sample; a request leaves out the `readOnly` ones. Leaving them out, rather than
+  keeping them marked, keeps client generators and the samples from showing a password the
+  server never sends. AsyncAPI keeps both (`keepOtherSide`): a message goes both ways.
 
 ### Where the samples go
 

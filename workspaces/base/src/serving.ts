@@ -3,18 +3,19 @@ import type { HandlerContext } from '@leyyo/core';
 import {
   builtin,
   CALL_REQUEST,
+  type CallRequest,
   CommonConfig,
   compileHandler,
   config,
   defineEndpoint,
-  DeveloperError,
   defineHost,
+  deployment,
+  DeveloperError,
   Fqn,
+  type HandlerPlan,
   Output,
   RawInput,
   token,
-  type CallRequest,
-  type HandlerPlan,
 } from '@leyyo/core';
 import { ApiDocConfig } from './api-doc.config.ts';
 
@@ -162,8 +163,9 @@ class ApiDocServingImpl implements ApiDocServing {
     if (given !== undefined) {
       return given;
     }
+    // A stated development environment only: an unstated one is production (deployment of core).
     const common = config.isLoaded ? config.get(CommonConfig) : new CommonConfig();
-    return common.isLocal || common.deployEnv === 'development';
+    return common.isLocal || deployment.environment === 'development';
   }
 
   document<R extends CallRequest>(

@@ -1,4 +1,4 @@
-import { afterEach, describe, test, vi } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { AnyClass, DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -8,6 +8,7 @@ import {
   config,
   defineCheck,
   Email,
+  Exclude,
   definePipe,
   ErrorDef,
   Field,
@@ -164,6 +165,9 @@ class HealthController {
   }
 }
 
+/** A schema or media object of the document. */
+type JsonSchemaLike = Record<string, unknown>;
+
 type Doc = Record<string, Record<string, Record<string, Record<string, unknown>>>>;
 
 function document(): Doc {
@@ -211,7 +215,48 @@ afterEach(() => {
   provider.$testForgetPending();
 });
 
+@Fqn('com.test.openapi.Login')
+class LoginDto {
+  @Field('leyyo.core.PlainText') user!: string;
+  @Field('leyyo.core.PlainText') @Exclude() password!: string;
+}
+
+@HttpApi('/logins')
+class LoginApi {
+  @Post()
+  @Input(LoginDto)
+  @Output(LoginDto)
+  create(input: LoginDto): Promise<LoginDto> {
+    return contract(input);
+  }
+}
+
+@Controller()
+class LoginController extends LoginApi {}
+
 describe('document', () => {
+  test('[doc-t117] a write-only field is in the request body, never in the answer or its sample', () => {
+    const doc = OpenApiProvider.create().attach().document([LoginController]) as Doc;
+    const post = doc['paths']?.['/logins']?.['post'];
+    assert.ok(post !== undefined);
+    const request = (post['requestBody'] as { content: Record<string, { schema: JsonSchemaLike }> })
+      .content['application/json'];
+    testMatch.like(request?.schema, {
+      properties: { password: { writeOnly: true } },
+      required: ['user', 'password'],
+    });
+    const answer = (
+      post['responses'] as Record<string, { content: Record<string, JsonSchemaLike> }>
+    )['201']?.content['application/json'];
+    assert.ok(answer !== undefined);
+    assert.ok(!('password' in (answer['example'] as object)));
+    const schemas = doc['components']?.['schemas'] as Record<string, JsonSchemaLike>;
+    const ref = String((answer['schema'] as JsonSchemaLike)['$ref']);
+    const def = schemas[ref.slice(ref.lastIndexOf('/') + 1)];
+    testMatch.same(def?.['required'], ['user']);
+    testMatch.same(Object.keys(def?.['properties'] as object), ['user']);
+  });
+
   test('[doc-t82] the document has the info of .doc(...) and the parts of .openapi(...)', () => {
     const doc = document();
     testMatch.like(doc, {
@@ -687,7 +732,7 @@ describe('serving', () => {
     testMatch.like(reply.body, { openapi: OPENAPI_VERSION });
   });
 
-  test('[doc-t99] documents are served only in development, on a developer machine or when API_DOC_IS_SERVED is on', () => {
+  test('[doc-t99] documents are served only in a stated development, on a developer machine or when API_DOC_IS_SERVED is on', () => {
     const servedWith = (keys: Record<string, unknown>): boolean => {
       config.load({ sources: [testTool.source(keys)] });
       try {
@@ -696,7 +741,8 @@ describe('serving', () => {
         config.$testReset();
       }
     };
-    assert.equal(servedWith({}), true);
+    // No environment stated: production for the security checks of core.
+    assert.equal(servedWith({}), false);
     assert.equal(servedWith({ DEPLOY_ENV: 'development' }), true);
     for (const env of ['production', 'staging', 'test']) {
       assert.equal(servedWith({ DEPLOY_ENV: env }), false, env);
@@ -716,6 +762,11 @@ describe('serving', () => {
   });
 
   test("[doc-t100] a document runs the application's http middleware, as a controller's route", async () => {
+    // Served only in a stated development (deployment.environment of core).
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: 'development' })] });
+    onTestFinished(() => {
+      config.$testReset();
+    });
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     OpenApiProvider.create().attach();
     apiDocServing.$testReset();
@@ -746,6 +797,11 @@ describe('serving', () => {
   });
 
   test('[doc-t101] the host documents only the controllers of its application, not of an earlier one', async () => {
+    // Served only in a stated development (deployment.environment of core).
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: 'development' })] });
+    onTestFinished(() => {
+      config.$testReset();
+    });
     const pathsOf = async (classes: readonly AnyClass[]): Promise<string[]> => {
       const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
       OpenApiProvider.create().attach();

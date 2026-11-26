@@ -92,7 +92,8 @@ sides differ, down to the classes it holds, gets two definitions, `OrderDto` and
 **What it brings.**
 
 - Client generators get the right optionality for each side without extra DTO classes.
-- `@Exclude` and `@Secret` fields are `writeOnly`, so they never appear as answer data.
+- `@Exclude` and `@Secret` fields are `writeOnly` and left out of answers (their schema,
+  `required` and samples); read-only fields are left out of requests the same way.
 
 **doc-u11**
 
@@ -311,7 +312,8 @@ data; client generators should mask password fields.
 **In NestJS.** Nothing marks personal data; `format: 'password'` is written by hand.
 
 **What Leyyo offers.** `@Pii` and `@Secret` of `@leyyo/core` add `x-pii`; `@Secret` and
-`@Exclude` make a field `writeOnly`, and a `@Secret` text has `format: 'password'`.
+`@Exclude` make a field `writeOnly`, and a `@Secret` text has `format: 'password'`. An answer
+never lists or shows a `writeOnly` field, a request never a `readOnly` one.
 
 **What it brings.**
 

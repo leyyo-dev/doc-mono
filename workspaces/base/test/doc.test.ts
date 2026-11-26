@@ -92,6 +92,24 @@ class CustomerDto {
   @Field('com.test.doc.Customer | undefined') referrer?: CustomerDto;
 }
 
+@Fqn('com.test.doc.Item')
+class ItemDto {
+  @Field('leyyo.core.PlainText') name!: string;
+}
+
+@Fqn('com.test.doc.Result')
+@Dto({ params: ['T'] })
+class ResultDto {
+  @Field('T') value: unknown;
+}
+
+@Fqn('com.test.doc.Pair')
+@Dto({ params: ['A', 'B'] })
+class PairDto {
+  @Field('A') first: unknown;
+  @Field('B') second: unknown;
+}
+
 @Dto({ params: ['T'] })
 class PageDto<T> {
   @Field('T[]') items: T[] = [];
@@ -184,6 +202,18 @@ describe('schema', () => {
         referrer: { $ref: '#/$defs/com.test.doc.Customer' },
       },
     });
+    // An answer never has the write-only field: not in its properties, not in `required`.
+    const answers = new SchemaBuilder({ direction: 'output' });
+    answers.of(CustomerDto);
+    const answer = answers.defs['com.test.doc.Customer'];
+    testMatch.same(answer?.['required'], ['name', 'address']);
+    testMatch.same(Object.keys(answer?.['properties'] as Record<string, unknown>), [
+      'name',
+      'iban',
+      'address',
+      'city',
+      'referrer',
+    ]);
   });
 
   test('[doc-t45] a nested class without an FQN is found by the name leyyo/core gave it', () => {
@@ -234,7 +264,8 @@ describe('schema', () => {
       createdAt!: string;
       @Field('com.test.doc.Iban') @MaxLength(4) iban!: string;
     }
-    const fields = new SchemaBuilder().fields(Stamped);
+    // An answer: a request leaves read-only fields out.
+    const fields = new SchemaBuilder({ direction: 'output' }).fields(Stamped);
     testMatch.like(fields[0]?.schema, { readOnly: true, description: 'Set by the server' });
     testMatch.like(fields[1]?.schema, { type: 'string', maxLength: 4 });
   });
@@ -247,6 +278,115 @@ describe('schema', () => {
       testTool.codeOf(() => new SchemaBuilder().fields(Broken)),
       'leyyo.doc.read-write-conflict',
     );
+  });
+
+  test('[doc-t111] a generic of a list and of one item get two definitions', () => {
+    const b = new SchemaBuilder();
+    const many = b.of('com.test.doc.Result<com.test.doc.Item[]>');
+    const one = b.of('com.test.doc.Result<com.test.doc.Item>');
+    testMatch.same(many, { $ref: '#/$defs/com.test.doc.Result_com.test.doc.Item_Array' });
+    testMatch.same(one, { $ref: '#/$defs/com.test.doc.Result_com.test.doc.Item' });
+    // The class with its arguments is the same type as its expression.
+    testMatch.same(b.of(generic(ResultDto, ItemDto)), one);
+    testMatch.like(b.defs['com.test.doc.Result_com.test.doc.Item_Array'], {
+      properties: { value: { type: 'array', items: { $ref: '#/$defs/com.test.doc.Item' } } },
+    });
+    testMatch.like(b.defs['com.test.doc.Result_com.test.doc.Item'], {
+      properties: { value: { $ref: '#/$defs/com.test.doc.Item' } },
+    });
+  });
+
+  test('[doc-t112] two arguments, a union, an intersection and a nested generic differ', () => {
+    const b = new SchemaBuilder();
+    const names = [
+      'com.test.doc.Pair<com.test.doc.Item, leyyo.core.Integer>',
+      'com.test.doc.Pair<com.test.doc.Item | leyyo.core.Integer, null>',
+      'com.test.doc.Pair<com.test.doc.Item & leyyo.core.Integer, null>',
+      'com.test.doc.Pair<com.test.doc.Result<com.test.doc.Item>, null>',
+      "com.test.doc.Pair<[com.test.doc.Item, 'a'], null>",
+    ].map((t) => b.of(t)['$ref']);
+    testMatch.same(names, [
+      '#/$defs/com.test.doc.Pair_com.test.doc.Item_leyyo.core.Integer',
+      '#/$defs/com.test.doc.Pair_com.test.doc.Item_or_leyyo.core.Integer_null',
+      '#/$defs/com.test.doc.Pair_com.test.doc.Item_and_leyyo.core.Integer_null',
+      '#/$defs/com.test.doc.Pair_com.test.doc.Result_com.test.doc.Item_null',
+      '#/$defs/com.test.doc.Pair_Tuple_com.test.doc.Item_a_null',
+    ]);
+    testMatch.same(b.of(generic(PairDto, ItemDto, 'leyyo.core.Integer'))['$ref'], names[0]);
+    testMatch.like(b.defs['com.test.doc.Pair_com.test.doc.Item_or_leyyo.core.Integer_null'], {
+      properties: { first: { anyOf: [{ $ref: '#/$defs/com.test.doc.Item' }, {}] } },
+    });
+  });
+
+  test('[doc-t113] two type expressions with one structural name get a suffix, never one definition', () => {
+    const b = new SchemaBuilder();
+    const text = b.of("com.test.doc.Pair<'1', 1>");
+    const number = b.of("com.test.doc.Pair<1, '1'>");
+    testMatch.same(text, { $ref: '#/$defs/com.test.doc.Pair_1_1' });
+    testMatch.same(number, { $ref: '#/$defs/com.test.doc.Pair_1_1_2' });
+    testMatch.like(b.defs['com.test.doc.Pair_1_1'], {
+      properties: { first: { const: '1' }, second: { const: 1 } },
+    });
+    testMatch.like(b.defs['com.test.doc.Pair_1_1_2'], {
+      properties: { first: { const: 1 }, second: { const: '1' } },
+    });
+    // The same expression again keeps its name.
+    testMatch.same(b.of("com.test.doc.Pair<1, '1'>"), number);
+  });
+
+  test('[doc-t114] a request leaves out read-only fields, an answer write-only ones', () => {
+    @Fqn('com.test.doc.Member')
+    @Example({ id: 'a1', login: 'alice', secret: 'hunter2' })
+    class MemberDto {
+      @ServerSet() @Field('leyyo.core.PlainText') id!: string;
+      @Field('leyyo.core.PlainText') login!: string;
+      @Example('hunter2') @Field('leyyo.core.PlainText') @Secret() secret!: string;
+    }
+    const requests = new SchemaBuilder();
+    testMatch.same(
+      requests.fields(MemberDto).map((f) => f.name),
+      ['login', 'secret'],
+    );
+    requests.of(MemberDto);
+    testMatch.like(requests.defs['com.test.doc.Member'], {
+      required: ['login', 'secret'],
+      examples: [{ login: 'alice', secret: 'hunter2' }],
+    });
+    const answers = new SchemaBuilder({ direction: 'output' });
+    answers.of(MemberDto);
+    const answer = answers.defs['com.test.doc.Member'];
+    testMatch.like(answer, {
+      required: ['id', 'login'],
+      examples: [{ id: 'a1', login: 'alice' }],
+    });
+    testMatch.same(Object.keys(answer?.['properties'] ?? {}), ['id', 'login']);
+    // The samples of each side leave them out too.
+    const answerSample = new SampleBuilder(answers).of(
+      { $ref: '#/$defs/com.test.doc.Member' },
+      'account',
+    ) as Record<string, unknown>;
+    assert.ok(!('secret' in answerSample));
+    assert.equal(typeof answerSample['id'], 'string');
+    const requestSample = new SampleBuilder(requests).of(
+      { $ref: '#/$defs/com.test.doc.Member' },
+      'account',
+    ) as Record<string, unknown>;
+    assert.ok(!('id' in requestSample));
+    assert.ok('secret' in requestSample);
+  });
+
+  test('[doc-t115] keepOtherSide keeps the fields of the other side, marked', () => {
+    const answers = new SchemaBuilder({ direction: 'output', keepOtherSide: true });
+    assert.equal(answers.keepsOtherSide, true);
+    assert.equal(answers.direction, 'output');
+    const password = answers.fields(CustomerDto).find((f) => f.name === 'password');
+    testMatch.like(password?.schema, { writeOnly: true });
+    answers.of(CustomerDto);
+    const sample = new SampleBuilder(answers).of(
+      { $ref: '#/$defs/com.test.doc.Customer' },
+      'customer',
+    ) as Record<string, unknown>;
+    assert.ok('password' in sample);
   });
 
   test('[doc-t50] built-in types describe themselves; collections add their arguments', () => {

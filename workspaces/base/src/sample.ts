@@ -397,7 +397,16 @@ export class SampleBuilder {
     const properties = isObject(schema['properties'])
       ? (schema['properties'] as Record<string, JsonSchema>)
       : {};
+    // A field of the other side (a `writeOnly` one in an answer) is never in a sample.
+    const hidden = this._schemas.keepsOtherSide
+      ? undefined
+      : this._schemas.direction === 'output'
+        ? 'writeOnly'
+        : 'readOnly';
     for (const [name, property] of Object.entries(properties)) {
+      if (hidden !== undefined && property[hidden] === true) {
+        continue;
+      }
       const value = this._value(property, `${place}.${name}`);
       if (value !== NONE && value !== undefined) {
         result[name] = value;

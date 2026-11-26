@@ -307,7 +307,8 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
    * decorators, or `classes`).
    */
   document(classes?: readonly AnyClass[]): Readonly<Record<string, unknown>> {
-    const builder = new SchemaBuilder({ refPrefix: SCHEMAS });
+    // A message goes both ways (sent by one side, read by the other): every field stays.
+    const builder = new SchemaBuilder({ refPrefix: SCHEMAS, keepOtherSide: true });
     const channels = new Map<string, ChannelDraft>();
     const messages = new Map<string, MessageDraft>();
     const operations: Record<string, JsonSchema> = {};
