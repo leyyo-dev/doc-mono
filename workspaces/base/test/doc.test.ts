@@ -747,7 +747,7 @@ describe('api-doc area', () => {
       if (builds === 1) {
         throw new TypeError('the routes are not ready');
       }
-      return builds === 2 ? { example: 10n } : { example: '10' };
+      return { document: builds === 2 ? { example: 10n } : { example: '10' } };
     });
     const request = { headers: {}, query: {} };
     apiDocServing.$testReset();

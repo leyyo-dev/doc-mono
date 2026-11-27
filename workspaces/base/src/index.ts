@@ -36,6 +36,7 @@ export { apiDocCli, type ApiDocCli, type CliDefinition, type CliRequest } from '
 export { ApiDocConfig } from './api-doc.config.ts';
 export {
   apiDocServing,
+  type ApiDocBuild,
   type ApiDocPrepare,
   type ApiDocReply,
   type ApiDocRoute,

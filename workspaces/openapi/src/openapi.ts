@@ -50,6 +50,7 @@ import {
   HttpServerProvider,
   type ControllerOptions,
   HTTP_REQUEST,
+  httpServer,
   type HttpRequest,
 } from '@leyyo/server';
 
@@ -830,8 +831,10 @@ function uploadSchema(node: TypeNode): JsonSchema {
 
 /**
  * Serves every OpenAPI document that has a path through the attached HTTP server, below its
- * context path; the document is built at the first request. Add it to the container next to
- * `HttpServerHost`.
+ * context path; the document is built at the first request, after every lazy controller
+ * (`@Lazy() @Controller`) is loaded (`httpServer.loadLazy`). One that fails to load is left out
+ * and logged; that document is not kept, so the next request loads and builds again. Add it to
+ * the container next to `HttpServerHost`.
  */
 @Injectable()
 export class OpenApiHost {
@@ -873,10 +876,30 @@ export class OpenApiHost {
       server.addRoute(
         apiDocServing.document(
           joinPath(server.contextPath, doc.path ?? ''),
-          () => doc.document(container),
+          async () => {
+            // A lazy controller's class exists once it is loaded; one that fails is left out
+            // (logged by loadLazy) and the next request tries again.
+            const { failed } = await httpServer.loadLazy();
+            return {
+              document: doc.document(this._controllersOf(container)),
+              isPartial: failed.length > 0,
+            };
+          },
           withHttpRequest,
         ),
       );
     }
+  }
+
+  /**
+   * The controllers the document describes: those of the container, then the lazy ones the server
+   * mounted from their records and loaded since (the server mounts every record, and the class of
+   * a lazy one is no class the container was given).
+   */
+  private _controllersOf(container: Container): AnyClass[] {
+    const lazy = httpServer.controllerRoutes
+      .filter((r) => r.fqn !== undefined)
+      .flatMap((r) => (r.owner === undefined ? [] : [r.owner]));
+    return [...new Set([...container.classesBy(registry.get(Controller)), ...lazy])];
   }
 }

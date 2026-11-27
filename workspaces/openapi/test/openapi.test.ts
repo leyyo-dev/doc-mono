@@ -8,6 +8,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   BaseError,
   CALL_REQUEST,
+  catalog,
   config,
   defineCheck,
   Email,
@@ -17,6 +18,9 @@ import {
   Field,
   Fqn,
   Input,
+  Lazy,
+  lazyRecords,
+  logger,
   Output,
   packageAssets,
   packageGuard,
@@ -25,6 +29,7 @@ import {
   registry,
   UnauthorizedError,
   defineNamespace,
+  testResets,
   typeRecords,
 } from '@leyyo/core';
 import { apiDocServing, Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
@@ -1053,6 +1058,107 @@ describe('serving', () => {
     const orders = await pathsOf([OrderController]);
     assert.ok(orders.length > 0);
     assert.ok(!orders.includes('/orders-api/health'));
+  });
+});
+
+describe('lazy controllers', () => {
+  afterEach(async () => {
+    config.$testReset();
+    catalog.$testReset();
+    logger.$testReset();
+    await testResets.$testRun();
+  });
+
+  let sequence = 0;
+
+  /**
+   * Registers the record of a `@Lazy()` controller as `src/leyyo.lazy.gen.ts` does; its class is
+   * defined when its file loads, which fails `failures` times first. Every call gives a new FQN.
+   */
+  const recordedController = (
+    failures = 0,
+  ): { readonly fqn: string; readonly base: string; loads: number } => {
+    sequence++;
+    const fqn = `com.test.openapi.Lazy${String(sequence)}Controller`;
+    const base = `/lazy-${String(sequence)}`;
+    const controller = { fqn, base, loads: 0 };
+    const data = {
+      options: { path: base },
+      routes: [{ member: 'one', method: 'GET', path: `${base}/:orderId`, version: 1 }],
+    };
+    let isDefined = false;
+    lazyRecords.register({
+      fqn,
+      kind: 'controller',
+      file: `src/lazy-${String(sequence)}.controller.ts`,
+      data,
+      hash: lazyRecords.hashOf('controller', data),
+      load: () => {
+        controller.loads++;
+        if (controller.loads <= failures) {
+          // Stands in for a module that fails at its top level.
+          return Promise.reject(new Error('the module of the controller failed'));
+        }
+        if (!isDefined) {
+          @Fqn(fqn)
+          @Lazy()
+          @Controller({ path: base })
+          class LazyController {
+            @Get('/:orderId')
+            @Input(OrderIdDto)
+            @Output(OrderDto)
+            one(input: OrderIdDto): OrderDto {
+              return { id: input.orderId, title: 'lazy' };
+            }
+          }
+          assert.ok(LazyController);
+          isDefined = true;
+        }
+        return Promise.resolve();
+      },
+    });
+    return controller;
+  };
+
+  /** The paths of the document the host serves now. */
+  const pathsOf = async (memory: MemoryHttpProvider): Promise<string[]> => {
+    const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi.json' });
+    assert.equal(reply.status, 200);
+    return Object.keys((reply.body as Doc)['paths'] ?? {});
+  };
+
+  test('[doc-t144] the document loads every lazy controller first and describes it, once', async () => {
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: 'development' })] });
+    const lazy = recordedController();
+    const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+    OpenApiProvider.create().attach();
+    await startLifecycle([HttpServerHost, OpenApiHost, HealthController]);
+    assert.equal(lazy.loads, 0);
+    const paths = await Promise.all([pathsOf(memory), pathsOf(memory)]);
+    testMatch.same(paths[0].sort(), ['/orders-api/health', `/orders-api${lazy.base}/{orderId}`]);
+    testMatch.same(paths[1].sort(), paths[0]);
+    assert.equal(lazy.loads, 1);
+  });
+
+  test('[doc-t145] a lazy controller that fails to load is left out and logged; the document answers and is built again on the next request', async () => {
+    config.load({ sources: [testTool.source({ DEPLOY_ENV: 'development' })] });
+    const lines = logger.$testCapture();
+    const lazy = recordedController(1);
+    const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+    OpenApiProvider.create().attach();
+    await startLifecycle([HttpServerHost, OpenApiHost, HealthController]);
+    testMatch.same(await pathsOf(memory), ['/orders-api/health']);
+    testMatch.like(
+      lines.filter((l) => l.message === 'a lazy controller could not be loaded'),
+      [{ error: { code: 'leyyo.http.lazy-load-failed' }, fields: { controller: lazy.fqn } }],
+    );
+    // The partial document was not kept: the next request loads the controller and builds again.
+    const paths = await pathsOf(memory);
+    testMatch.same(paths.sort(), ['/orders-api/health', `/orders-api${lazy.base}/{orderId}`]);
+    assert.equal(lazy.loads, 2);
+    // Whole now, so it is kept.
+    testMatch.same((await pathsOf(memory)).sort(), paths);
+    assert.equal(lazy.loads, 2);
   });
 });
 

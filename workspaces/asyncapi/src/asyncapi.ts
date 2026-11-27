@@ -860,7 +860,7 @@ export class AsyncApiHost {
       server.addRoute(
         apiDocServing.document(
           joinPath(server.contextPath, doc.path ?? ''),
-          () => doc.document(),
+          () => ({ document: doc.document() }),
           withHttpRequest,
         ),
       );

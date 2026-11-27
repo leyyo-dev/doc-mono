@@ -31,6 +31,12 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - The serving parts the providers and the viewers share (the path rule, the route of a document,
   the routes of a viewer) are `apiDocServing` of `@leyyo/doc` (`@internal`); it builds routes and
   never needs `@leyyo/server`, which the caller hands them to.
+- The served OpenAPI document is built at its first request after `httpServer.loadLazy()`, so the
+  lazy controllers (`@Lazy() @Controller`) are loaded and described (`OpenApiHost._controllersOf`
+  adds the loaded ones, whose classes no container was given). A load that fails leaves its
+  controller out (logged by the server) and the build is partial (`ApiDocBuild.isPartial`): it
+  answers that request only and the next request builds again. `document()` itself, the hub area
+  and the CLI stay synchronous and see only the classes loaded by then.
 
 - The design and its decisions are in `docs/design.md` (the samples of the documents), the later
   phases in `docs/todo.md` of leyyo/common-mono.

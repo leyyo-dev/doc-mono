@@ -27,6 +27,16 @@ export interface ApiDocReply {
   readonly contentType?: string;
 }
 
+/** A document as the route of `apiDocServing.document` built it. */
+export interface ApiDocBuild {
+  readonly document: Readonly<Record<string, unknown>>;
+  /**
+   * A part of the document could not be built now (a lazy controller that failed to load), so it
+   * answers this request but is not kept: the next request builds it again.
+   */
+  readonly isPartial?: boolean;
+}
+
 /** A GET route of a document or a viewer; an `HttpProviderRoute` of leyyo/server. */
 export interface ApiDocRoute<R extends CallRequest = CallRequest> {
   readonly method: 'GET';
@@ -98,11 +108,12 @@ export interface ApiDocServing {
   /**
    * The route of a document at `path`: built at the first request, then answered as it is. Every
    * request runs through the application's `http` middleware first. A build that fails (or a
-   * document JSON cannot write) fails that request only; the next one builds it again.
+   * document JSON cannot write) fails that request only, and a partial one answers it only; the
+   * next one builds it again.
    */
   document<R extends CallRequest>(
     path: string,
-    build: () => Readonly<Record<string, unknown>>,
+    build: () => ApiDocBuild | Promise<ApiDocBuild>,
     prepare?: ApiDocPrepare<R>,
   ): ApiDocRoute<R>;
   /**
@@ -182,19 +193,22 @@ class ApiDocServingImpl implements ApiDocServing {
 
   document<R extends CallRequest>(
     path: string,
-    build: () => Readonly<Record<string, unknown>>,
+    build: () => ApiDocBuild | Promise<ApiDocBuild>,
     prepare?: ApiDocPrepare<R>,
   ): ApiDocRoute<R> {
     let built: Readonly<Record<string, unknown>> | undefined;
-    return this._guarded(path, prepare, () => {
-      if (built === undefined) {
-        // Checked once here, so the server's serializer never meets a value it cannot write; a
-        // failed build is not kept.
-        const document = build();
-        this.text(document, path);
+    return this._guarded(path, prepare, async () => {
+      if (built !== undefined) {
+        return { status: 200, headers: {}, body: built };
+      }
+      // Checked here, so the server's serializer never meets a value it cannot write; a failed or
+      // partial build is not kept.
+      const { document, isPartial } = await build();
+      this.text(document, path);
+      if (isPartial !== true) {
         built = document;
       }
-      return Promise.resolve({ status: 200, headers: {}, body: built });
+      return { status: 200, headers: {}, body: document };
     });
   }
 
