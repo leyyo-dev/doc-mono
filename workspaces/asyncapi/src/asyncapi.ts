@@ -21,6 +21,7 @@ import {
   docOf,
   SampleBuilder,
   SchemaBuilder,
+  STATE_MACHINES_KEYWORD,
   type ApiDocSetupOptions,
   type SampleBuilderOptions,
   type JsonSchema,
@@ -434,7 +435,13 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
           .map(([id, c]) => [id, this._channel(c)]),
       ),
       operations,
-      components: { messages: componentMessages, schemas: builder.defs },
+      components: {
+        messages: componentMessages,
+        schemas: builder.defs,
+        ...(Object.keys(builder.machines).length === 0
+          ? {}
+          : { [STATE_MACHINES_KEYWORD]: builder.machines }),
+      },
     };
   }
 

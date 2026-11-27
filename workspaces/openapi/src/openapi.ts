@@ -26,6 +26,7 @@ import {
   JSON_SCHEMA_DIALECT,
   SampleBuilder,
   SchemaBuilder,
+  STATE_MACHINES_KEYWORD,
   type SampleBuilderOptions,
   type ApiDocSetupOptions,
   type FieldSchema,
@@ -364,12 +365,15 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   ): Readonly<Record<string, unknown>> {
     // One name per type in the document, for the requests and the answers alike.
     const names = contractNames.scope('OpenAPI');
+    // One name per state machine too, written once under components (x-leyyo-state-machines).
+    const machineNames = contractNames.scope('OpenAPI state machines');
     const errors = new ErrorSchemas(names);
-    const builder = new SchemaBuilder({ refPrefix: REF_PREFIX, names });
+    const builder = new SchemaBuilder({ refPrefix: REF_PREFIX, names, machineNames });
     // Answers have builders of their own: pipes of the answer and defaults make them differ.
     const answers = new SchemaBuilder({
       refPrefix: REF_PREFIX,
       names,
+      machineNames,
       direction: 'output',
       nameSuffix: RESPONSE_SUFFIX,
     });
@@ -412,6 +416,8 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     }
     const o = this._options;
     const { defs, rename } = unifyDefs(builder.defs, answers.defs);
+    // One machine per name across both sides (machineNames), so merging them loses nothing.
+    const machines = { ...builder.machines, ...answers.machines };
     return {
       openapi: OPENAPI_VERSION,
       jsonSchemaDialect: JSON_SCHEMA_DIALECT,
@@ -432,6 +438,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           ...errors.defs,
         },
         ...(o.securitySchemes === undefined ? {} : { securitySchemes: o.securitySchemes }),
+        ...(Object.keys(machines).length === 0 ? {} : { [STATE_MACHINES_KEYWORD]: machines }),
       },
     };
   }

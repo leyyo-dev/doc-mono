@@ -384,6 +384,25 @@ disagree.
 
 **doc-u131** doc-t130
 
+## The state machine of a field (2026-11-27)
+
+**Situation.** A field holds the state of a machine (an order is `draft`, `placed`, `shipped`). An
+API document showed it as a plain text, or an `enum` at best: the moves between the states, which
+the screens and the clients need for their buttons, were nowhere.
+
+**What Leyyo offers.** A validator of the field that gives the named property `state-machine`
+(`{ name, definition }`, `IsState` of `@leyyo/flow-fsm` does) makes the field keep its `enum`
+and carry only the machine's name, `x-leyyo-state-machine: 'velo.orders.OrderState'`; the
+machine is written once, keyed by its name, under `components` as `x-leyyo-state-machines` in
+OpenAPI and AsyncAPI, and at the root of a plain JSON Schema (`schemaOf`). Two different machines
+under one name are the developer error `leyyo.core.contract.name-clash`, as two types are.
+
+**Why.** It is information, not validation: a schema checks one document, not a move, and guards
+decide at run time, so the document shows the possible moves, not the ones allowed now. Unknown
+keywords are annotations in JSON Schema 2020-12 and `x-` extensions are allowed in OpenAPI 3.1.
+
+**doc-u143** doc-t138, doc-t139, doc-t140, doc-t141, doc-t142
+
 ## At parity with NestJS
 
 A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,

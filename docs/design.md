@@ -148,3 +148,25 @@ with JSON Schemas, read from `plugs` of the provider in `provider.list()` of `@l
   `contractNames.nameOf` (FQN, else the class name with `leyyo.core.fqn.missing`) and claimed in the
   document's name scope, so it can never clash with a DTO silently. A status of several errors is
   `oneOf` them with a `discriminator` on `name`, the field every error body carries.
+
+## State machines of fields (2026-11-27, doc-137)
+
+- A field holds the state of a machine when one of its validators gives the named property
+  `state-machine`: `{ name, definition }` (`IsState` of `@leyyo/flow-fsm`, the definition is its
+  `toJSON()` without the name). Its `json-schema` property gives the field's part:
+  `{ enum: [...states], 'x-leyyo-state-machine': name }`. The field carries only the name.
+- `SchemaBuilder` collects the machines (`machines`) and writes each once: `components` of OpenAPI
+  and AsyncAPI under `x-leyyo-state-machines`, the root of `schemaOf`'s JSON Schema. Ten fields on
+  one machine carry no ten copies.
+- Names are claimed in a scope of their own (`machineNames`, shared by the request and answer
+  builders of one document), keyed by the definition: the same machine again is one copy, another
+  machine of the name is `leyyo.core.contract.name-clash`. Apart from the schemas' scope, since a
+  machine is written to a place of its own and may share its FQN with the literal of its states.
+- **Dependency direction:** doc-mono and flow-mono never import each other; both depend on
+  `@leyyo/core` only. The rule's named properties (a mechanism of core, like `json-schema` and
+  `sample`) are the meeting point, so the core is unchanged. Not `entityMachines.bind`: a binding
+  is a runtime registry of flow-entity, which the documents would have to import, and it knows
+  only the entity class, not the DTOs made from it or written apart; a rule on the field is copied
+  by `PickType` and the like. `bind` refuses a field whose `@IsState` names another machine.
+- Information, not validation: the document shows the possible moves, guards and actions by name;
+  guards decide at run time.

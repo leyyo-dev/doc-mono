@@ -20,6 +20,7 @@ export {
   JSON_SCHEMA_DIALECT,
   SchemaBuilder,
   schemaOf,
+  STATE_MACHINES_KEYWORD,
   type FieldSchema,
   type JsonSchema,
   type SchemaBuilderOptions,

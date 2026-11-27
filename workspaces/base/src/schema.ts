@@ -38,6 +38,20 @@ export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema
 const PROPERTY = 'json-schema';
 
 /**
+ * The named property of a validator that says the field holds the state of a machine:
+ * `{ name, definition }` (`IsState` of `@leyyo/flow-fsm` gives it). The definition is written once
+ * per machine (`x-leyyo-state-machines`), the field carries only `x-leyyo-state-machine: name`.
+ */
+const MACHINE_PROPERTY = 'state-machine';
+
+/**
+ * The keyword of the machines a document holds, by name: under `components` in OpenAPI and
+ * AsyncAPI, at the root of a plain JSON Schema (`schemaOf`). Information, not validation: an
+ * unknown keyword is an annotation in JSON Schema 2020-12, an `x-` extension in OpenAPI 3.1.
+ */
+export const STATE_MACHINES_KEYWORD = 'x-leyyo-state-machines';
+
+/**
  * The named property of types and validators that gives sample values: `{ values: [...] }`
  * (`SampleBuilder`).
  */
@@ -70,6 +84,13 @@ export interface SchemaBuilderOptions {
    * the developer error `leyyo.core.contract.name-clash`.
    */
   readonly names?: ContractNameScope;
+  /**
+   * The names of the state machines of the document, shared by its builders like `names`; a scope
+   * of its own by default. Two different machines with one name are the developer error
+   * `leyyo.core.contract.name-clash`. Machines have a scope apart from the schemas: they are
+   * written to a place of their own, so a machine may share its name with a type (its states).
+   */
+  readonly machineNames?: ContractNameScope;
 }
 
 /** One field of a DTO class as a schema, with what the document needs besides it. */
@@ -249,6 +270,10 @@ export class SchemaBuilder {
   private readonly _building = new Set<string>();
   /** The sample values of the types and validators, by the schema object they belong to. */
   private readonly _samples = new WeakMap<JsonSchema, readonly unknown[]>();
+  /** The state machines of the fields met so far, by name. */
+  private readonly _machines: Record<string, JsonSchema> = {};
+  /** The names of the machines of the document: one machine per name. */
+  private readonly _machineScope: ContractNameScope;
 
   constructor(options: SchemaBuilderOptions = {}) {
     this._refPrefix = options.refPrefix ?? '#/$defs/';
@@ -256,6 +281,7 @@ export class SchemaBuilder {
     this._nameSuffix = options.nameSuffix ?? '';
     this._keepOtherSide = options.keepOtherSide ?? false;
     this._scope = options.names ?? contractNames.scope('JSON Schema');
+    this._machineScope = options.machineNames ?? contractNames.scope('JSON Schema state machines');
   }
 
   /** The side the schemas describe: `input` or `output`. */
@@ -271,6 +297,14 @@ export class SchemaBuilder {
   /** The definitions of the classes met so far, by name. */
   get defs(): Readonly<Record<string, JsonSchema>> {
     return this._defs;
+  }
+
+  /**
+   * The state machines of the fields met so far, by name (`x-leyyo-state-machines`): each written
+   * once, however many fields hold its state.
+   */
+  get machines(): Readonly<Record<string, JsonSchema>> {
+    return this._machines;
   }
 
   /** Where the definitions are referred to: `#/$defs/` by default. */
@@ -592,6 +626,16 @@ export class SchemaBuilder {
       const entry = byScope.get(rule.scope) ?? EMPTY_RULES();
       byScope.set(rule.scope, entry);
       if (mode === undefined) {
+        this._addMachine(
+          rule.spec.properties?.[MACHINE_PROPERTY]?.(rule.options, {
+            direction: this._direction,
+            owner: cls,
+            field: spec.name,
+            scope: rule.scope,
+            node: seen,
+          }),
+          `${cls.name}.${spec.name}`,
+        );
         entry.samples.push(
           ...samplesOf(
             rule.spec.properties?.[SAMPLE_PROPERTY]?.(rule.options, {
@@ -623,6 +667,22 @@ export class SchemaBuilder {
       });
     }
     return byScope;
+  }
+
+  /**
+   * Keeps the machine a validator's `state-machine` property gives (`{ name, definition }`) under
+   * its name, claimed in the machines' scope by its definition: the same machine again is one
+   * copy, another machine of the name the developer error `leyyo.core.contract.name-clash`.
+   */
+  private _addMachine(given: Readonly<Record<string, unknown>> | undefined, from: string): void {
+    const name = given?.['name'];
+    const definition = given?.['definition'];
+    if (typeof name !== 'string' || typeof definition !== 'object' || definition === null) {
+      return;
+    }
+    const key = JSON.stringify(definition);
+    this._machineScope.claim(name, { key: `state-machine:${key}`, label: name, from });
+    this._machines[name] ??= definition as JsonSchema;
   }
 
   /**
@@ -670,14 +730,16 @@ export class SchemaBuilder {
 /**
  * The JSON Schema of a type, with the definitions of the classes it uses:
  * `schemaOf(OrderDto)` → `{ $schema, $ref: '#/$defs/velo.orders.OrderDto', $defs: { ... } }`.
+ * The state machines of its fields are written once each at the root, `x-leyyo-state-machines`.
  */
 export function schemaOf(type: TypeInput): JsonSchema {
   const builder = new SchemaBuilder();
   const schema = builder.of(type);
-  const defs = builder.defs;
+  const { defs, machines } = builder;
   return {
     $schema: JSON_SCHEMA_DIALECT,
     ...schema,
     ...(Object.keys(defs).length === 0 ? {} : { $defs: defs }),
+    ...(Object.keys(machines).length === 0 ? {} : { [STATE_MACHINES_KEYWORD]: machines }),
   };
 }
