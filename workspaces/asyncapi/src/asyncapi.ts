@@ -1,4 +1,7 @@
 import {
+  Container,
+  container as globalContainer,
+  containerOf,
   contractNames,
   Injectable,
   messagingPolicyTool,
@@ -366,10 +369,14 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
   }
 
   /**
-   * Builds the document of the classes of every area (every class with one of their host
-   * decorators, or `classes`).
+   * Builds the document of the classes of every area. `classes` is a list of classes, or a
+   * container whose classes with one of the areas' host decorators are taken; the global container
+   * by default. `AsyncApiHost` gives the container of the application it runs in, so an
+   * application with its own `classes` documents only its own.
    */
-  document(classes?: readonly AnyClass[]): Readonly<Record<string, unknown>> {
+  document(
+    classes: readonly AnyClass[] | Container = globalContainer,
+  ): Readonly<Record<string, unknown>> {
     // A message goes both ways (sent by one side, read by the other): every field stays.
     const builder = new SchemaBuilder({
       refPrefix: SCHEMAS,
@@ -379,7 +386,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     const channels = new Map<string, ChannelDraft>();
     const messages = new Map<string, MessageDraft>();
     const operations: Record<string, JsonSchema> = {};
-    const all = classes ?? this._classes();
+    const all = classes instanceof Container ? this._classes(classes) : classes;
     const message = (
       channelId: string,
       name: string,
@@ -793,14 +800,14 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     };
   }
 
-  /** Every class with a host decorator of an area, in the order they were defined. */
-  private _classes(): AnyClass[] {
+  /** The classes of `container` with a host decorator of an area, in the order they were defined. */
+  private _classes(container: Container): AnyClass[] {
     const out: AnyClass[] = [];
     const fqns = [...AREAS.flatMap((a) => [a.sender, a.receiver]), WS.controller];
     for (const fqn of fqns) {
       const def = registry.find(fqn);
       if (def !== undefined) {
-        out.push(...registry.classesBy(def).filter((c) => !out.includes(c)));
+        out.push(...container.classesBy(def).filter((c) => !out.includes(c)));
       }
     }
     return out;
@@ -819,7 +826,8 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
 
 /**
  * Serves every AsyncAPI document that has a path through the attached HTTP server, below its
- * context path; the document is built at the first request. Add it to the container next to
+ * context path; the document is built at the first request, of the classes of the application the
+ * host runs in (those of its container). Add it to the container next to
  * `HttpServerHost`.
  */
 @Injectable()
@@ -856,11 +864,13 @@ export class AsyncApiHost {
         },
       );
     }
+    // The classes of the application this host runs in, not every class of the process.
+    const container = containerOf(this);
     for (const doc of docs) {
       server.addRoute(
         apiDocServing.document(
           joinPath(server.contextPath, doc.path ?? ''),
-          () => ({ document: doc.document() }),
+          () => ({ document: doc.document(container) }),
           withHttpRequest,
         ),
       );

@@ -101,6 +101,12 @@ AsyncApiProvider.create()
 - The state machines of the payloads' fields (`@IsState` of `@leyyo/flow-fsm`) are written once
   under `components` as `x-leyyo-state-machines`, as in the OpenAPI document; the document stays
   valid AsyncAPI, and one without machines has no such block.
+- A sending or reading method, or an `@OnMessage` handler, that carries `@Deprecated` of
+  `@leyyo/core` (or of `@leyyo/doc`) makes its operations `deprecated: true`, next to the
+  `summary` and `description` of `@Summary` and `@Description`. Only the method's own mark
+  counts: a deprecated class does not mark the operations of its methods. The payloads' DTOs and
+  fields marked `@Deprecated` are `deprecated: true` in their schemas, and the deprecated values
+  of a literal or an enum are listed in `x-deprecated-values` (see "JSON Schema" in `@leyyo/doc`).
 - Dead letter targets (`<target>.dlq`) and Leyyo's own (`leyyo.*`) are left out.
 - The decorators are read from the registry by their FQNs, so none of those packages is a
   dependency; a target given by its policy is written by its name.

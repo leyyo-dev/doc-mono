@@ -138,8 +138,13 @@ removed in 3.0; use on-hold).`), since viewers show the description and ignore u
 - `@Deprecated` of `@leyyo/doc` is deprecated by core's `@Deprecated` (since 2.0.17, removed in
   3.0). Core's needs a class member, so the decorator calls a static member `Deprecated` of a
   class with the FQN `leyyo.doc`: its warning and its entry in `deprecations.list()` name
-  `leyyo.doc.Deprecated`, the decorator itself. It still marks until 3.0, since a DTO class or
-  field has no other way to be `deprecated: true` in a schema yet.
+  `leyyo.doc.Deprecated`, the decorator itself. It still marks until 3.0, so a project moves at
+  its own pace.
+- Core's `@Deprecated` marks the schemas too (common-230): `docOf` gives `deprecated: true` when
+  `deprecations.of(cls)` (the class itself) or `deprecations.of(cls, member)` (a member declared
+  on it or a parent) has a deprecation and the package's own decorator is not there; the
+  package's reason wins when both are. The schema of a DTO, of a field and an AsyncAPI operation
+  read `docOf`, so they follow without code of their own.
 
 ## Plugs of the WebSocket server (2026-11-26)
 

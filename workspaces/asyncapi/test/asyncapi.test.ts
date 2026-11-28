@@ -574,6 +574,17 @@ describe('serving', () => {
     testMatch.like(reply.body, { asyncapi: ASYNCAPI_VERSION });
   });
 
+  test('[doc-t163] the host documents only the classes of its application, not every class of the process', async () => {
+    const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+    AsyncApiProvider.create().attach();
+    await startLifecycle([HttpServerHost, AsyncApiHost, OrderProducer]);
+    const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/asyncapi.json' });
+    assert.equal(reply.status, 200);
+    const operations = Object.keys((reply.body as Doc)['operations'] ?? {});
+    assert.ok(operations.length > 0);
+    assert.ok(operations.every((o) => o.startsWith('OrderProducer.')));
+  });
+
   test('[doc-t37] a served document needs an HTTP server; path: false needs nothing', () => {
     const host = new AsyncApiHost();
     AsyncApiProvider.create('built').doc({ path: false }).attach();

@@ -490,6 +490,27 @@ description says the same to the viewers, and the samples pick only current valu
 **doc-e158** doc-t155 — Only deprecated values left (`not: { enum }` removed the others): the
 sample picks one of them rather than none
 
+## A deprecated DTO field, in the document (2026-11-28)
+
+**Situation.** The orders service replaces the `street` field of its order DTO by an `address`
+object in 2.4; `street` goes in 3.0. The partner teams generate their clients from the OpenAPI and
+AsyncAPI documents, and the field must show as deprecated there, while the service warns when an
+input still carries it.
+
+**In NestJS.** `@ApiProperty({ deprecated: true })` marks the field in the document; the warning,
+if any, is written by hand in the handler, and nothing keeps the two in line.
+
+**What Leyyo offers.** `@Deprecated({ since, removeIn, use })` of `@leyyo/core` on the field: an
+input that carries it warns once (`leyyo.core.deprecated.used`), and the field's schema is
+`deprecated: true` in both documents. On the DTO class it marks the class's schema.
+
+**What it brings.**
+
+- One decorator for the warning and the documents; no second, doc-only mark.
+- The marks of `@leyyo/doc` can go before its 3.0 removes them.
+
+**doc-u164** doc-t161, doc-t162
+
 ## One deprecated version of a versioned route (2026-11-28)
 
 **Situation.** `GET /parcels` has version 1 and version 2 (`Accept: application/json;

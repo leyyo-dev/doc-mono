@@ -88,9 +88,10 @@ TypeScript and the `@typescript-eslint/no-deprecated` rule mark every use of it.
 - A file that keeps both for a while imports one under another name
   (`import { Deprecated as CoreDeprecated } from '@leyyo/core'`), since both are named
   `Deprecated`.
-- On a DTO class or field, keep it until 3.0: only this package's marks the schema
-  `deprecated: true`; core's `@Deprecated` on a field warns when an input carries it, but the
-  schema does not say so yet. A deprecated value of a literal or an enum is core's
+- On a DTO class or field, replace it with core's too: core's `@Deprecated` on the class itself
+  makes its schema `deprecated: true`, on a field (declared on the class or a parent) the field's
+  schema, and it also warns when an input carries the field. A subclass of a deprecated DTO is
+  not deprecated itself. A deprecated value of a literal or an enum is core's
   (`defineLiteral(..., { deprecated })`, see "JSON Schema").
 
 ## JSON Schema
@@ -127,6 +128,10 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   and AsyncAPI as `x-leyyo-state-machines` (`STATE_MACHINES_KEYWORD`), guards and actions by name.
   Two different machines of one name are `leyyo.core.contract.name-clash` (`machineNames` shares
   their scope between the builders of one document). Information, not validation.
+- A DTO or a field marked `@Deprecated` (core's, or this package's) is `deprecated: true` in its
+  schema; `docOf(cls, member?)` gives `deprecated: true` for core's and the reason (or `true`)
+  for this package's. A field of a DTO that is deprecated as a whole is not marked by that, and a
+  DTO with a deprecated field is not deprecated itself.
 - A literal or an enum with deprecated values (`defineLiteral(Items, fqn, { deprecated: { value:
 { since, removeIn, use? } } })` of `@leyyo/core`, `defineEnum` the same) keeps every value in its
   `enum` and lists the deprecated ones next to it in `x-deprecated-values`

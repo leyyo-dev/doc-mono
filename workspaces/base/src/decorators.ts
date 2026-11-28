@@ -80,6 +80,7 @@ export const Example = exampleDef.factory((value: unknown) => exampleDef.decorat
 @Fqn('leyyo.doc')
 class DocDecorators {
   // The member is named like the decorator it stands for, so the warning names `@Deprecated`.
+  /** @deprecated Since 2.0.17, removed in 3.0: use `@Deprecated` of `@leyyo/core`. */
   @CoreDeprecated({ since: '2.0.17', removeIn: '3.0', use: '@Deprecated of @leyyo/core' })
   static Deprecated(reason?: string): ReturnType<typeof deprecatedDef.decorate> {
     return deprecatedDef.decorate(reason);
@@ -94,6 +95,7 @@ class DocDecorators {
  * headers of a route.
  */
 export const Deprecated = deprecatedDef.factory((reason?: string) =>
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the deprecated export itself delegates to its marked holder
   DocDecorators.Deprecated(reason),
 );
 
