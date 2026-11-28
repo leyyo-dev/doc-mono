@@ -394,14 +394,16 @@ the screens and the clients need for their buttons, were nowhere.
 (`{ name, definition }`, `IsState` of `@leyyo/flow-fsm` does) makes the field keep its `enum`
 and carry only the machine's name, `x-leyyo-state-machine: 'velo.orders.OrderState'`; the
 machine is written once, keyed by its name, under `components` as `x-leyyo-state-machines` in
-OpenAPI and AsyncAPI, and at the root of a plain JSON Schema (`schemaOf`). Two different machines
+OpenAPI and AsyncAPI, and at the root of a plain JSON Schema (`schemaOf`). A machine met only in
+an answer is written too; a document without machines has no such block, and the AsyncAPI document
+stays valid for the AsyncAPI parser. Two different machines
 under one name are the developer error `leyyo.core.contract.name-clash`, as two types are.
 
 **Why.** It is information, not validation: a schema checks one document, not a move, and guards
 decide at run time, so the document shows the possible moves, not the ones allowed now. Unknown
 keywords are annotations in JSON Schema 2020-12 and `x-` extensions are allowed in OpenAPI 3.1.
 
-**doc-u143** doc-t138, doc-t139, doc-t140, doc-t141, doc-t142
+**doc-u143** doc-t138, doc-t139, doc-t140, doc-t141, doc-t142, doc-t148, doc-t149
 
 ## Lazy controllers in the served OpenAPI document (2026-11-28)
 

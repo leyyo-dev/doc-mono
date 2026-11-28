@@ -96,7 +96,8 @@ AsyncApiProvider.create()
   connection: `kafka` writes the `groupId` of a reader, `mqtt` the `qos` and `retain` of a topic;
   the `ws` channel gets the `ws` binding when its provider is `ws`.
 - The state machines of the payloads' fields (`@IsState` of `@leyyo/flow-fsm`) are written once
-  under `components` as `x-leyyo-state-machines`, as in the OpenAPI document.
+  under `components` as `x-leyyo-state-machines`, as in the OpenAPI document; the document stays
+  valid AsyncAPI, and one without machines has no such block.
 - Dead letter targets (`<target>.dlq`) and Leyyo's own (`leyyo.*`) are left out.
 - The decorators are read from the registry by their FQNs, so none of those packages is a
   dependency; a target given by its policy is written by its name.
