@@ -1,6 +1,7 @@
 import {
   builtin,
   Deprecated as CoreDeprecated,
+  deprecations,
   Fqn,
   registry,
   type AnyClass,
@@ -104,7 +105,11 @@ export interface DocInfo {
   readonly summary?: string;
   readonly description?: string;
   readonly examples: readonly unknown[];
-  /** `true`, or the reason given to `@Deprecated`. */
+  /**
+   * `true`, or the reason given to `@Deprecated` of this package; `true` too for `@Deprecated` of
+   * `@leyyo/core` (on the class itself, or on the member or the parent's member), so the schemas
+   * and documents mark a deprecated DTO, field or handler `deprecated: true`.
+   */
   readonly deprecated?: string | true;
   readonly tags: readonly string[];
 }
@@ -128,6 +133,7 @@ export function docOf(cls: AnyClass, member?: string): DocInfo {
   const [summary] = optionsOf(cls, summaryDef, member);
   const [description] = optionsOf(cls, descriptionDef, member);
   const deprecated = optionsOf(cls, deprecatedDef, member);
+  const core = member === undefined ? deprecations.of(cls) : deprecations.of(cls, member);
   return {
     ...(summary === undefined ? {} : { summary }),
     ...(description === undefined ? {} : { description }),
@@ -135,7 +141,11 @@ export function docOf(cls: AnyClass, member?: string): DocInfo {
     examples: optionsOf(cls, exampleDef, member)
       .map((o) => o.value)
       .reverse(),
-    ...(deprecated.length === 0 ? {} : { deprecated: deprecated[0] ?? true }),
+    ...(deprecated.length > 0
+      ? { deprecated: deprecated[0] ?? true }
+      : core === undefined
+        ? {}
+        : { deprecated: true }),
     tags: optionsOf(cls, tagDef, member).flat(),
   };
 }

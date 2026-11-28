@@ -13,6 +13,7 @@ import {
   definePipe,
   defineType,
   defineValidator,
+  Deprecated as CoreDeprecated,
   Dto,
   Email,
   Exclude,
@@ -164,6 +165,41 @@ describe('doc decorators', () => {
     class PlainAddressDto extends AddressDto {}
     testMatch.same(docOf(TownDto, 'city').examples, ['Bodrum']);
     testMatch.same(docOf(PlainAddressDto, 'city').examples, ['Istanbul', 'Ankara']);
+  });
+});
+
+@Fqn('com.test.doc.DeprecatedOrder')
+@CoreDeprecated({ since: '2.4', removeIn: '3.0', use: 'com.test.doc.StreetOrder' })
+class LegacyOrderDto {
+  @Field('leyyo.core.PlainText') id!: string;
+}
+
+@Fqn('com.test.doc.StreetOrder')
+class OrderDto {
+  @Field('leyyo.core.PlainText') id!: string;
+  @CoreDeprecated({ since: '2.4', removeIn: '3.0', use: 'address' })
+  @Field('leyyo.core.PlainText | undefined')
+  street?: string;
+}
+
+describe('core deprecation', () => {
+  test('[doc-t161] docOf marks a class and a field deprecated by @Deprecated of @leyyo/core', () => {
+    assert.equal(docOf(LegacyOrderDto).deprecated, true);
+    assert.equal(docOf(OrderDto, 'street').deprecated, true);
+    assert.equal(docOf(OrderDto, 'id').deprecated, undefined);
+    assert.equal(docOf(OrderDto).deprecated, undefined);
+  });
+
+  test('[doc-t162] the schema of a DTO and of its field deprecated by @leyyo/core is deprecated: true', () => {
+    const b = new SchemaBuilder();
+    b.of(LegacyOrderDto);
+    b.of(OrderDto);
+    testMatch.like(b.defs['com.test.doc.DeprecatedOrder'], { type: 'object', deprecated: true });
+    const order = b.defs['com.test.doc.StreetOrder'];
+    assert.equal(order?.['deprecated'], undefined);
+    testMatch.like(order, { properties: { street: { deprecated: true } } });
+    const properties = order?.['properties'] as Record<string, JsonSchema> | undefined;
+    assert.equal(properties?.['id']?.['deprecated'], undefined);
   });
 });
 
