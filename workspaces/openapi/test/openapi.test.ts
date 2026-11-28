@@ -29,6 +29,7 @@ import {
   registry,
   UnauthorizedError,
   defineNamespace,
+  Deprecated as CoreDeprecated,
   testResets,
   typeRecords,
 } from '@leyyo/core';
@@ -1179,5 +1180,93 @@ describe('package', () => {
     const error = await testTool.rejectionOf(import('@leyyo/doc-openapi'));
     assert.equal((error as DeveloperError).code, 'leyyo.core.package.duplicate');
     assert.equal((error as DeveloperError).params['packageName'], '@leyyo/doc-openapi');
+  });
+});
+
+describe('the deprecation of core', () => {
+  test('[doc-t151] a handler or controller of core`s @Deprecated is a deprecated operation; with days every answer describes Deprecation, Sunset and Link', () => {
+    @HttpApi('/shipments')
+    class ShipmentApi {
+      @Get('/:orderId')
+      @CoreDeprecated({
+        since: '2.4',
+        removeIn: '3.0',
+        use: '/v2/shipments',
+        deprecatedAt: '2026-12-01',
+        sunset: '2027-06-01',
+      })
+      @Input(OrderIdDto)
+      @Output(OrderDto)
+      @Throws(OrderLockedError)
+      one(input: OrderIdDto): Promise<OrderDto> {
+        return contract(input);
+      }
+
+      @Get()
+      @CoreDeprecated({ since: '2.4', removeIn: '3.0' })
+      @Output('leyyo.core.PlainText')
+      list(): Promise<string> {
+        return contract();
+      }
+
+      @Get('/stats/count')
+      @Output('leyyo.core.Integer')
+      count(): Promise<number> {
+        return contract();
+      }
+    }
+    @Controller()
+    class ShipmentController extends ShipmentApi {}
+
+    @CoreDeprecated({ since: '2.4', removeIn: '3.0', deprecatedAt: '2026-12-01' })
+    @Controller({ path: '/legacy' })
+    class LegacyController {
+      @Get()
+      @Output('leyyo.core.PlainText')
+      ping(): string {
+        return 'ok';
+      }
+    }
+
+    const doc = OpenApiProvider.create()
+      .attach()
+      .document([ShipmentController, LegacyController]) as Doc;
+    type Operation = Record<string, unknown> & {
+      responses: Record<string, { headers?: Record<string, Record<string, unknown>> }>;
+    };
+    const operationOf = (path: string): Operation => doc['paths']?.[path]?.['get'] as Operation;
+    const one = operationOf('/shipments/{orderId}');
+    assert.equal(one['deprecated'], true);
+    testMatch.same(Object.keys(one.responses), ['200', '409', '422']);
+    for (const answer of Object.values(one.responses)) {
+      testMatch.same(answer.headers, {
+        Deprecation: {
+          description: 'The operation is deprecated since this time (RFC 9745)',
+          schema: { type: 'string' },
+          example: '@1796083200',
+        },
+        Sunset: {
+          description: 'The operation stops working at this time (RFC 8594)',
+          schema: { type: 'string' },
+          example: 'Tue, 01 Jun 2027 00:00:00 GMT',
+        },
+        Link: {
+          description: 'What replaces the operation, rel="successor-version" (RFC 8288)',
+          schema: { type: 'string' },
+          example: '</v2/shipments>; rel="successor-version"',
+        },
+      });
+    }
+    // Without days: deprecated, no header.
+    const list = operationOf('/shipments');
+    assert.equal(list['deprecated'], true);
+    assert.equal(list.responses['200']?.headers, undefined);
+    const count = operationOf('/shipments/stats/count');
+    assert.equal(count['deprecated'], undefined);
+    assert.equal(count.responses['200']?.headers, undefined);
+    // The class's deprecation covers its routes.
+    const legacy = operationOf('/legacy');
+    assert.equal(legacy['deprecated'], true);
+    testMatch.same(Object.keys(legacy.responses['200']?.headers ?? {}), ['Deprecation']);
   });
 });

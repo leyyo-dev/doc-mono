@@ -5,6 +5,7 @@ import {
   Container,
   container as globalContainer,
   containerOf,
+  deprecations,
   Injectable,
   OnReady,
   pipeline,
@@ -474,12 +475,20 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           : exampleOf(samplers?.input, i.field.schema, `${operationId}.${i.key}`)),
       }));
     const body = input.filter((i) => i.source === 'body' || i.source === 'upload');
+    // `@Deprecated` of core on the method, else on the class, as the server sends its headers.
+    const deprecation = deprecations.of(cls, route.member) ?? deprecations.of(cls);
+    const responses = {
+      ...this._success(route, answers, samplers?.output, `${operationId}.response`),
+      ...this._errors(route, inputClass !== undefined, errors),
+    };
     return {
       operationId,
       ...(doc.summary === undefined ? {} : { summary: doc.summary }),
       ...(doc.description === undefined ? {} : { description: doc.description }),
       ...(tags.length === 0 ? {} : { tags }),
-      ...(doc.deprecated === undefined && classDoc.deprecated === undefined
+      ...(doc.deprecated === undefined &&
+      classDoc.deprecated === undefined &&
+      deprecation === undefined
         ? {}
         : { deprecated: true }),
       ...this._securityOf(cls, route.member),
@@ -495,10 +504,10 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
               route.version,
             ),
           }),
-      responses: {
-        ...this._success(route, answers, samplers?.output, `${operationId}.response`),
-        ...this._errors(route, inputClass !== undefined, errors),
-      },
+      responses:
+        deprecation === undefined
+          ? responses
+          : withDeprecationHeaders(responses, deprecations.toHeaders(deprecation)),
     };
   }
 
@@ -666,6 +675,50 @@ function inputClassOf(route: HttpRoute): AnyClass | undefined {
   }
   const node = route.input;
   return node?.kind === 'ref' ? classOfNode(node) : undefined;
+}
+
+/**
+ * What each deprecation header of a route says (`deprecations.toHeaders` of core).
+ * @see RFC 9745 2
+ * @see RFC 8594 3
+ * @see RFC 8288 3
+ */
+const DEPRECATION_HEADER_TEXTS: Readonly<Record<string, string>> = {
+  Deprecation: 'The operation is deprecated since this time (RFC 9745)',
+  Sunset: 'The operation stops working at this time (RFC 8594)',
+  Link: 'What replaces the operation, rel="successor-version" (RFC 8288)',
+};
+
+/**
+ * Every answer of a deprecated operation with the headers the server sends with it, errors
+ * included (`Deprecation`, `Sunset`, `Link`), each with the value it has as its example; the
+ * answers as they are when the deprecation has no days and sends none.
+ */
+function withDeprecationHeaders(
+  responses: JsonSchema,
+  headers: Readonly<Record<string, string>>,
+): JsonSchema {
+  const entries = Object.entries(headers);
+  if (entries.length === 0) {
+    return responses;
+  }
+  const described = Object.fromEntries(
+    entries.map(([name, value]) => [
+      name,
+      {
+        description: DEPRECATION_HEADER_TEXTS[name] ?? name,
+        schema: { type: 'string' },
+        example: value,
+      },
+    ]),
+  );
+  return Object.fromEntries(
+    Object.entries(responses).map(([status, answer]) => {
+      const part = answer as Readonly<Record<string, unknown>>;
+      const own = part['headers'] as Readonly<Record<string, unknown>> | undefined;
+      return [status, { ...part, headers: { ...own, ...described } }];
+    }),
+  );
 }
 
 /** One version of an operation. */

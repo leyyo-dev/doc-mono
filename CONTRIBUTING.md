@@ -26,6 +26,10 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - "Define once": the schema comes from what runs (`@Field`, validators, `@Pii`, `@Exclude`); the
   doc decorators (`@Summary`, `@Description`, `@Example`, `@Deprecated`, `@Tag`, category `doc`)
   only add what types cannot say and never change what runs.
+- `@Deprecated` of `@leyyo/core` on a handler method or its controller class (the method's wins,
+  as on the server) also makes the OpenAPI operation `deprecated: true`; with days, every answer
+  of it describes the headers the server sends (`deprecations.toHeaders`: `Deprecation`, `Sunset`,
+  `Link`), each with its value as the example (common-230, decided 2026-11-28).
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
   `index.ts`.
 - The serving parts the providers and the viewers share (the path rule, the route of a document,
