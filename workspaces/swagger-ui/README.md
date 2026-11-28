@@ -33,11 +33,14 @@
 🟩 openapi
 🟩 swagger
 🟩 swagger-ui
+🟩 experimental
 
 🟦 typescript
 
 🟥 x-be-component
 🟥 x-mr-child
+
+Stability: experimental — 0.x, no stability promise yet.
 
 # @leyyo/doc-swagger-ui
 

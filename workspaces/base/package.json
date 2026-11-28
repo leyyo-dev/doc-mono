@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/doc",
-  "version": "2.0.19",
+  "version": "2.0.20",
   "description": "The api-doc area of the Leyyo platform for Node.js: its providers' base, the doc decorators and the JSON Schema of types and DTOs",
   "keywords": [
     "leyyo",
     "doc",
     "api-doc",
     "json-schema",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"

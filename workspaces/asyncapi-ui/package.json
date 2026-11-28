@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/doc-asyncapi-ui",
-  "version": "2.0.9",
+  "version": "2.0.10",
   "description": "The AsyncAPI viewer for the AsyncAPI documents of the Leyyo api-doc area: the page and its files, served next to the documents",
   "keywords": [
     "leyyo",
     "doc",
     "asyncapi",
     "events",
+    "experimental",
     "typescript",
     "x-be-component",
     "x-mr-child"

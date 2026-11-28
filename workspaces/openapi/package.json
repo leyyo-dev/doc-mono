@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/doc-openapi",
-  "version": "2.0.23",
+  "version": "2.0.24",
   "description": "The OpenAPI 3.1 provider of the Leyyo api-doc area: builds the document of the HTTP routes and serves it",
   "keywords": [
     "leyyo",
     "doc",
     "openapi",
     "swagger",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"
