@@ -116,7 +116,14 @@ AsyncApiProvider.create()
   `API_DOC_IS_SERVED` of `@leyyo/doc` is on (by default only on a developer machine or in
   `development`), and every request runs the application's `http` middleware like a controller's
   route. `.doc({ path })` serves it elsewhere, `.doc({ path: false })` only builds it;
-  `document()` builds it at any time. `@leyyo/doc-asyncapi-ui` shows it in a page at
+  `document()` builds it at any time. `AsyncApiHost` documents the classes of the application it
+  runs in: the senders, readers and WebSocket controllers its container sees, never every such
+  class of the process, so an application started with its own `classes` (a test lifecycle too)
+  shows only its own, and a class that is only imported is no longer in the served document; an
+  application on the global container (`bootstrap` without `classes`) never notices.
+  `document()` takes a list of classes or a container, the global one by default, as `document()`
+  of `OpenApiProvider` does: `document([OrderProducer])`, `document(container)`.
+  `@leyyo/doc-asyncapi-ui` shows it in a page at
   `/infra/asyncapi`, and `apiDocHub` of `@leyyo/doc` sends it upstream. It describes the classes loaded when it is
   built: a lazy listener, worker or subscriber (`@Lazy()` of `@leyyo/core`) whose file has not
   loaded yet is not in it, also in the served document (unlike the OpenAPI document, which loads
