@@ -433,6 +433,33 @@ classes yet: they describe the classes loaded when they are built.
 
 **doc-u147** doc-t144, doc-t145, server-t415
 
+## A deprecated operation with its dates in the document (2026-11-28)
+
+**Situation.** A partner team generates its client from the orders service's OpenAPI document.
+`GET /shipments/:orderId` is replaced by `/v2/shipments/:orderId` and stops working on 2027-06-01.
+The partner's tools read `deprecated: true`, but they also need to know which headers announce the
+end, so their client can log or alert on them.
+
+**In NestJS.** `@ApiOperation({ deprecated: true })` marks the operation; the `Deprecation` and
+`Sunset` headers, if the service sends them, are described with `@ApiResponse({ headers })` on
+each status by hand, their values copied from wherever the handler writes them.
+
+**What Leyyo offers.** `@Deprecated` of `@leyyo/core` on the handler or the controller: the
+operation is `deprecated: true`, and with days every answer (200 and each error status) describes
+`Deprecation`, `Sunset` and `Link` with the values the server sends as examples, from the same
+`deprecations.toHeaders` the server uses.
+
+**What it brings.**
+
+- The document and the wire cannot disagree: one decorator, one function for both.
+- A generated client knows the headers of every status, the errors too.
+- No document change is needed when the dates move: the next build reads the decorator.
+
+**doc-u153** doc-t151
+
+**doc-d154** doc-t151 — A deprecation by versions only: `deprecated: true` without headers, since
+the server sends none.
+
 ## At parity with NestJS
 
 A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,
