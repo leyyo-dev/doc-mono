@@ -97,16 +97,49 @@ per method and path, so the versions are one operation:
 - The media types tell the versions apart: the request body and every answer have one media type
   per version, `application/json` for version 1 (never written, as the server answers it) and
   `application/json; version=2` from 2; an event stream `text/event-stream; version=2`.
-- The operation is the latest version's (its `operationId`, summary, tags, `deprecated`); its
-  parameters are those of every version, the latest's first when two have the same name and
-  place.
+- The operation is the latest version's (its `operationId`, summary, tags); its parameters are
+  those of every version, the latest's first when two have the same name and place.
 - `x-leyyo-versions` lists each version with its `operationId` and `deprecated`, since a media
   type cannot be marked deprecated.
+- The operation stands for every version, so it is `deprecated: true` only when every version is
+  (doc-152, 2026-11-28). The latest version's flag alone would hide a deprecated version 1 behind a
+  current version 2, and marking the operation when any version is would tell the clients of
+  version 2 that their route goes away. When only some are, the description gets a line
+  (`Deprecated: version 1.`), as viewers show the description and not the extension.
+- An answer's headers are per status, not per media type, so they cannot be split by version.
+  A deprecation header (`Deprecation`, `Sunset`, `Link`) that only some versions send, or with
+  different values, says which in its description (`; sent by version 1 only`, `; sent by
+versions 1 and 2`) and gives each version's value in `examples` (`version-1`, ...); one that
+  every version sends with one value keeps its plain `example`. Other headers are merged as they
+  are. 406 and 415, which no version answers, get none.
 - 406 `UnacceptableVersionError` (and 415 `UnsupportedVersionError` when there is a body) is
   added to the operations of versioned paths: several versions, or one version other than 1. A
   route of version 1 alone is written as before versioning.
 - Error answers have no version: `application/json` with the error's own schema on
   `leyyo.http.Error`.
+
+## Deprecated values and the deprecated decorator (2026-11-28, common-230, doc-152)
+
+- A deprecated value of a literal or an enum (`defineLiteral(..., { deprecated })` of
+  `@leyyo/core`, read from `deprecations.list()`, kind `literal-value`, `<FQN>#<value>`) is kept in
+  the schema's `enum`: it still works until `removeIn`, so a client must still be able to read it.
+  JSON Schema has `deprecated` only for a whole schema, so the values go into the keyword
+  `x-deprecated-values` (`DEPRECATED_VALUES_KEYWORD`), `[{ value, since, removeIn, use? }]` in the
+  order of the `enum`. The keyword is an annotation in JSON Schema 2020-12 and an extension in
+  OpenAPI 3.1 and AsyncAPI 3.0, so one keyword serves every document, and the `enum` stays the
+  shape every generator reads.
+- The same values are a line of the description (`Deprecated values: "legacy-hold" (since 2.4,
+removed in 3.0; use on-hold).`), since viewers show the description and ignore unknown
+  keywords. A field's own description comes first, the line of its type below it.
+- `deprecations.list()` is read once per `SchemaBuilder`, at the first literal met, so a document
+  pays nothing more for a literal without deprecated values.
+- A sample never picks a deprecated value (a sample is what a client copies), unless every value
+  left is deprecated; then it picks one of them rather than none.
+- `@Deprecated` of `@leyyo/doc` is deprecated by core's `@Deprecated` (since 2.0.17, removed in
+  3.0). Core's needs a class member, so the decorator calls a static member `Deprecated` of a
+  class with the FQN `leyyo.doc`: its warning and its entry in `deprecations.list()` name
+  `leyyo.doc.Deprecated`, the decorator itself. It still marks until 3.0, since a DTO class or
+  field has no other way to be `deprecated: true` in a schema yet.
 
 ## Plugs of the WebSocket server (2026-11-26)
 

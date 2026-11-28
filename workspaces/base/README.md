@@ -40,7 +40,7 @@ reaches the schema by itself.
 ```ts
 import { Field, Input, Output } from '@leyyo/core';
 import { contract, Get, HttpApi } from '@leyyo/common-http';
-import { Deprecated, Description, Example, Summary, Tag } from '@leyyo/doc';
+import { Description, Example, Summary, Tag } from '@leyyo/doc';
 
 @Description('Someone who orders')
 class CustomerDto {
@@ -48,7 +48,6 @@ class CustomerDto {
   @Example('Istanbul')
   @Field('leyyo.core.PlainText')
   city!: string;
-  @Deprecated('use address') @Field('leyyo.core.PlainText | undefined') street?: string;
 }
 
 @HttpApi('/orders')
@@ -65,18 +64,31 @@ class OrderApi {
 ```
 
 `@Deprecated(reason?)` of this package marks a class, an endpoint or a field as deprecated in the
-documents (`deprecated: true` on the operation, the schema of the class or the field). It is a
-current limit, to be retired in favour of `@Deprecated({ since, removeIn, use, deprecatedAt,
-sunset })` of `@leyyo/core` (its README, "Deprecating an API"), which also warns on a use and makes
-a route send `Deprecation`, `Sunset` and `Link` (the README of leyyo/server-mono's
-`@leyyo/server`). Until then:
+documents (`deprecated: true` on the operation, the schema of the class or the field). It is itself
+deprecated: since 2.0.17, removed in 3.0, in favour of `@Deprecated({ since, removeIn, use,
+deprecatedAt, sunset })` of `@leyyo/core` (its README, "Deprecating an API"), which also warns on
+a use and makes a route send `Deprecation`, `Sunset` and `Link` (the README of leyyo/server-mono's
+`@leyyo/server`). Until 3.0 it still marks what it decorates, and its first use in a process is
+the `DeveloperWarning` `leyyo.core.deprecated.used`:
 
-- Both are named `Deprecated`: a file that needs both imports one under another name
-  (`import { Deprecated as CoreDeprecated } from '@leyyo/core'`).
-- On a route both mark the OpenAPI operation `deprecated: true`; only core's documents the headers
-  of the answers (the README of `@leyyo/doc-openapi`). Prefer core's on routes.
-- On a DTO class or field only this package's marks the schema `deprecated: true`; core's
-  `@Deprecated` on a field warns when an input carries it, but the schema does not say so yet.
+```text
+leyyo.doc.Deprecated is deprecated since 2.0.17 and removed in 3.0; use @Deprecated of @leyyo/core
+```
+
+`deprecations.list()` of `@leyyo/core` lists it as `leyyo.doc.Deprecated` (kind `method`), and
+TypeScript and the `@typescript-eslint/no-deprecated` rule mark every use of it. To move:
+
+- On a route, replace it with core's: `import { Deprecated } from '@leyyo/core'` instead of
+  `@leyyo/doc`, and give `since` and `removeIn` (`use` for the replacement, `deprecatedAt` and
+  `sunset` for the headers). The operation stays `deprecated: true` and its answers describe the
+  headers (the README of `@leyyo/doc-openapi`).
+- A file that keeps both for a while imports one under another name
+  (`import { Deprecated as CoreDeprecated } from '@leyyo/core'`), since both are named
+  `Deprecated`.
+- On a DTO class or field, keep it until 3.0: only this package's marks the schema
+  `deprecated: true`; core's `@Deprecated` on a field warns when an input carries it, but the
+  schema does not say so yet. A deprecated value of a literal or an enum is core's
+  (`defineLiteral(..., { deprecated })`, see "JSON Schema").
 
 ## JSON Schema
 
@@ -112,6 +124,25 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   and AsyncAPI as `x-leyyo-state-machines` (`STATE_MACHINES_KEYWORD`), guards and actions by name.
   Two different machines of one name are `leyyo.core.contract.name-clash` (`machineNames` shares
   their scope between the builders of one document). Information, not validation.
+- A literal or an enum with deprecated values (`defineLiteral(Items, fqn, { deprecated: { value:
+{ since, removeIn, use? } } })` of `@leyyo/core`, `defineEnum` the same) keeps every value in its
+  `enum` and lists the deprecated ones next to it in `x-deprecated-values`
+  (`DEPRECATED_VALUES_KEYWORD`), in the order of the values, with a line in its description that
+  viewers show. JSON Schema has `deprecated` only for a whole schema, never for one of its values,
+  and an unknown keyword is an annotation in JSON Schema 2020-12 and an `x-` extension in OpenAPI
+  3.1 and AsyncAPI 3.0. An enum keeps its wire values (numbers stay numbers):
+  ```json
+  "status": {
+    "enum": ["active", "on-hold", "legacy-hold", "paused"],
+    "description": "Where the order stands\n\nDeprecated values: \"legacy-hold\" (since 2.4, removed in 3.0; use on-hold), \"paused\" (since 2.5, removed in 3.0).",
+    "x-deprecated-values": [
+      { "value": "legacy-hold", "since": "2.4", "removeIn": "3.0", "use": "on-hold" },
+      { "value": "paused", "since": "2.5", "removeIn": "3.0" }
+    ]
+  }
+  ```
+  The field's own `@Description` comes first and the line of its type below it; without one the
+  line is the description. A literal without deprecated values is as before.
 - Scoped rules go where their part is: `@MinLength.items(3)` into `items`, `.keys(...)` into
   `propertyNames`, `.values(...)` into `additionalProperties`.
 - The keys of a `Record` or a `Map` go into `propertyNames`, the values into
@@ -146,7 +177,8 @@ new ones.
   out are filled. On an array field, examples that are not arrays are its items.
 - Then the samples of the validators and types: their named property `sample` gives
   `{ values: [...] }`, next to `json-schema`. Then the standard formats (`uuid`, `email`,
-  `date-time`, `ipv4`, ...; reserved names such as `example.com` only), `const` and `enum`.
+  `date-time`, `ipv4`, ...; reserved names such as `example.com` only), `const` and `enum`. A
+  value listed in `x-deprecated-values` is never picked, unless only such values are left.
 - Last the type with its limits: numbers inside `minimum` / `maximum` (and the exclusive ones) on
   `multipleOf`, texts inside `minLength` / `maxLength`, arrays with 1 or 2 items inside
   `minItems` / `maxItems` (unique with `uniqueItems`), one branch of a union, every property of an

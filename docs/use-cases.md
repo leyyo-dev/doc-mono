@@ -460,11 +460,62 @@ operation is `deprecated: true`, and with days every answer (200 and each error 
 **doc-d154** doc-t151 — A deprecation by versions only: `deprecated: true` without headers, since
 the server sends none.
 
+**doc-d160** doc-t156 — `@Deprecated` of `@leyyo/doc`: it is deprecated itself, still marks and
+warns once per process; use `@Deprecated` of `@leyyo/core`
+
+## A literal value going away, in the document (2026-11-28)
+
+**Situation.** An order's `status` is a literal of the orders service. `legacy-hold` is replaced by
+`on-hold` in 2.4 and goes in 3.0. Partner teams generate their clients from the OpenAPI and
+AsyncAPI documents and copy the samples into their tests; they must keep reading `legacy-hold`
+until 3.0, but stop sending it.
+
+**In NestJS.** `@ApiProperty({ enum })` lists the values; its `deprecated: true` marks the whole
+property, never one value. Which values go away is written into the description by hand, and a
+sample may still show one of them.
+
+**What Leyyo offers.** `defineLiteral(Items, fqn, { deprecated: { 'legacy-hold': { since, removeIn,
+use } } })` of `@leyyo/core` (`defineEnum` the same) is read by the documents: the value stays in
+the `enum`, `x-deprecated-values` lists it with `since`, `removeIn` and `use`, a line of the
+description says the same to the viewers, and the samples pick only current values.
+
+**What it brings.**
+
+- One declaration for the server's warning and the documents of both kinds.
+- A generated client still reads the old value, and a tool can warn on sending it.
+- Samples copied into tests never use a value that is going away.
+
+**doc-u157** doc-t155
+
+**doc-e158** doc-t155 — Only deprecated values left (`not: { enum }` removed the others): the
+sample picks one of them rather than none
+
+## One deprecated version of a versioned route (2026-11-28)
+
+**Situation.** `GET /parcels` has version 1 and version 2 (`Accept: application/json;
+version=2`). Version 1 is deprecated, sends `Deprecation` and `Link`, and goes in 3.0; version 2 is
+current. Both are one OpenAPI operation, since they share the method and the path.
+
+**In NestJS.** Media-type versioning gives one operation; it is either deprecated as a whole or
+not, and the headers of an answer cannot say which version sends them.
+
+**What Leyyo offers.** The merged operation is `deprecated: true` only when every version is.
+Otherwise `x-leyyo-versions` marks the deprecated versions and a line of the description names
+them; each deprecation header of an answer says which versions send it (`; sent by version 1
+only`) and gives each version's value as an example of its own.
+
+**What it brings.**
+
+- Clients of version 2 are not told their route goes away; clients of version 1 are.
+- A generated client knows a header belongs to one version only, with that version's value.
+
+**doc-u159** doc-t156
+
 ## At parity with NestJS
 
 A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,
 security schemes, multipart uploads and generic list answers: `@nestjs/swagger` has all of these
-natively and is more mature. Leyyo's `@Tag`, `@Summary`, `@Description` and `@Deprecated` do the
-same; the differences are the ones above.
+natively and is more mature. Leyyo's `@Tag`, `@Summary` and `@Description`, and `@Deprecated` of
+`@leyyo/core`, do the same; the differences are the ones above.
 
 **doc-u21**
