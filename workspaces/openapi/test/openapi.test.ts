@@ -1108,7 +1108,7 @@ describe('lazy controllers', () => {
             @Input(OrderIdDto)
             @Output(OrderDto)
             one(input: OrderIdDto): OrderDto {
-              return { id: input.orderId, title: 'lazy' };
+              return Object.assign(new OrderDto(), { id: input.orderId, title: 'lazy' });
             }
           }
           assert.ok(LazyController);

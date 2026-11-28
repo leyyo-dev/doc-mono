@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import { Parser } from '@asyncapi/parser';
 import type { DeveloperError } from '@leyyo/core';
 import {
+  defineValidator,
   Field,
   Fqn,
   Input,
@@ -13,7 +14,7 @@ import {
   type DecoratorDef,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { Description, Summary } from '@leyyo/doc';
+import { Description, STATE_MACHINES_KEYWORD, Summary } from '@leyyo/doc';
 import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
 import { Dispatcher, Enqueue, enqueued, OnJob, Worker } from '@leyyo/queue';
 import { Emit, emitted, OnChannel, Publisher, Subscriber } from '@leyyo/pubsub';
@@ -148,7 +149,9 @@ class OrderSocket {
   @Input(CreateOrderDto)
   @Output(OrderCreatedDto)
   create(input: CreateOrderDto): Promise<OrderCreatedDto> {
-    return Promise.resolve({ orderId: input.title, total: 0 });
+    return Promise.resolve(
+      Object.assign(new OrderCreatedDto(), { orderId: input.title, total: 0 }),
+    );
   }
 }
 
@@ -340,6 +343,64 @@ describe('document', () => {
     provider.$testClear('api-doc');
     const plain = AsyncApiProvider.create().asyncapi({ samples: false }).attach().document(classes);
     assert.ok(!JSON.stringify(plain).includes('"examples"'));
+  });
+});
+
+describe('state machines', () => {
+  test('[doc-t148] a field of a machine names it; the machine is written once under components and the document stays valid AsyncAPI', async () => {
+    const bikeState = {
+      name: 'velo.fleet.BikeState',
+      definition: {
+        states: ['available', 'rented'],
+        initial: 'available',
+        transitions: { available: { rented: { guard: 'isCharged' } }, rented: { available: true } },
+      },
+    };
+    // The named properties IsState of @leyyo/flow-fsm gives; doc-mono knows only them.
+    const HoldsState = defineValidator<typeof bikeState>({
+      fqn: 'com.test.asyncapi.machine.HoldsState',
+      message: 'Must be a state of {{machine}}',
+      properties: {
+        'json-schema': (m) => ({ enum: [...m.definition.states], 'x-leyyo-state-machine': m.name }),
+        'state-machine': (m) => ({ name: m.name, definition: m.definition }),
+      },
+      check: (value, m) => (m.definition.states.includes(value as string) ? undefined : {}),
+    });
+    @Fqn('com.test.asyncapi.machine.BikeMoved')
+    class BikeMovedDto {
+      @HoldsState(bikeState) @Field('leyyo.core.PlainText') from!: string;
+      @HoldsState(bikeState) @Field('leyyo.core.PlainText') to!: string;
+    }
+    @Producer()
+    class BikeProducer {
+      @Publish('fleet.bike-moved')
+      @Input(BikeMovedDto)
+      moved(data: BikeMovedDto): Promise<void> {
+        return published(data);
+      }
+    }
+    const doc = AsyncApiProvider.create()
+      .asyncapi({ samples: false })
+      .attach()
+      .document([BikeProducer]) as Doc;
+    testMatch.like(doc['components']?.['schemas']?.['com.test.asyncapi.machine.BikeMoved'], {
+      properties: {
+        from: { enum: ['available', 'rented'], 'x-leyyo-state-machine': 'velo.fleet.BikeState' },
+        to: { 'x-leyyo-state-machine': 'velo.fleet.BikeState' },
+      },
+    });
+    assert.deepEqual(doc['components']?.[STATE_MACHINES_KEYWORD], {
+      'velo.fleet.BikeState': bikeState.definition,
+    });
+    assert.equal(JSON.stringify(doc).split('"transitions"').length - 1, 1);
+    const { diagnostics } = await new Parser().parse(JSON.stringify(doc));
+    // 0 is an error (DiagnosticSeverity of @stoplight/types).
+    const isError = (d: { readonly severity: number }): boolean => d.severity === 0;
+    testMatch.same(diagnostics.filter(isError), []);
+    // A document without machines has no such block.
+    provider.$testClear('api-doc');
+    const plain = AsyncApiProvider.create().attach().document(classes) as Doc;
+    assert.equal(STATE_MACHINES_KEYWORD in (plain['components'] ?? {}), false);
   });
 });
 

@@ -153,4 +153,41 @@ describe('state machines', () => {
       'velo.fleet.LockState': lockState.definition,
     });
   });
+  test('[doc-t149] a machine met only in an answer is written too; a document without machines has none', () => {
+    @Fqn('com.test.openapi.machine.Lock')
+    class LockDto {
+      @HoldsState(lockState) @Field('leyyo.core.PlainText') lock!: string;
+    }
+    @Fqn('com.test.openapi.machine.Plain')
+    class PlainDto {
+      @Field('leyyo.core.PlainText') id!: string;
+    }
+    @HttpApi('/locks')
+    class LockApi {
+      @Get()
+      @Output(LockDto)
+      one(): Promise<LockDto> {
+        return contract(undefined);
+      }
+
+      @Post()
+      @Input(PlainDto)
+      @Output(PlainDto)
+      create(input: PlainDto): Promise<PlainDto> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class LockController extends LockApi {}
+    const doc = OpenApiProvider.create()
+      .openapi({ samples: false })
+      .attach()
+      .document([LockController]) as Doc;
+    assert.deepEqual(doc['components']?.[STATE_MACHINES_KEYWORD], {
+      'velo.fleet.LockState': lockState.definition,
+    });
+    provider.$testClear('api-doc');
+    const plain = documentOf('/plain', PlainDto);
+    assert.equal(STATE_MACHINES_KEYWORD in (plain['components'] ?? {}), false);
+  });
 });
