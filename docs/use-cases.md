@@ -403,6 +403,34 @@ keywords are annotations in JSON Schema 2020-12 and `x-` extensions are allowed 
 
 **doc-u143** doc-t138, doc-t139, doc-t140, doc-t141, doc-t142
 
+## Lazy controllers in the served OpenAPI document (2026-11-28)
+
+**Situation.** A service marks its admin and reports controllers `@Lazy()`, so their files load on
+their first call. The OpenAPI document must still show their routes: a client generated from a
+document without them would miss half of the API.
+
+**In NestJS.** A controller cannot be lazy (`LazyModuleLoader` registers no controllers), so the
+question does not come up; the price is that every controller loads at bootstrap.
+
+**What Leyyo offers.** The served document loads every lazy controller not loaded yet
+(`httpServer.loadLazy()` of `@leyyo/server`) before it builds, so their classes are there to be
+described. The first request of the document pays for those loads, the later ones get the built
+document. A controller that fails to load is left out and logged; that request is answered with
+the rest, and the build is not kept, so the next request tries again instead of serving a
+document without it until the next start.
+
+**What it brings.**
+
+- A lazy controller is in the document like any other, without being loaded at start.
+- A failed load never sticks: the document is complete as soon as the controller loads.
+
+**Why it is shaped this way.** Loading only when the document is asked for keeps the cold start
+light: the document is served on developer machines and in `development` by default, where its
+first request is the time to load. The hub's declaration and the AsyncAPI document do not load lazy
+classes yet: they describe the classes loaded when they are built.
+
+**doc-u147** doc-t144, doc-t145, server-t415
+
 ## At parity with NestJS
 
 A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,
