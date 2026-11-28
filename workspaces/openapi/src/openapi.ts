@@ -760,10 +760,57 @@ function isOpen(cls: AnyClass, member: string): boolean {
 }
 
 /**
+ * The deprecation headers (`DEPRECATION_HEADER_TEXTS`) of an answer the versions share, merged:
+ * a header every version with this answer sends with one value stays as it is; one that only
+ * some send, or with other values, says which in its description (`; sent by version 1 only`)
+ * and gives each version's value in `examples` (`version-1`, ...). An OpenAPI answer has its
+ * headers per status, never per media type, so this is how it tells the versions apart.
+ * @param sent The value each version sends, by header name; `versions` the versions with this answer.
+ */
+function versionedDeprecationHeaders(
+  sent: ReadonlyMap<string, ReadonlyMap<number, unknown>>,
+  versions: readonly number[],
+): Readonly<Record<string, unknown>> {
+  const named = (list: readonly number[]): string =>
+    list.length === 1
+      ? `version ${String(list[0])}`
+      : `versions ${list.slice(0, -1).join(', ')} and ${String(list.at(-1))}`;
+  return Object.fromEntries(
+    [...sent].map(([name, byVersion]): [string, unknown] => {
+      const senders = versions.filter((v) => byVersion.has(v));
+      const values = senders.map((v) => byVersion.get(v));
+      const text = DEPRECATION_HEADER_TEXTS[name] ?? name;
+      if (senders.length === versions.length && new Set(values).size === 1) {
+        return [name, { description: text, schema: { type: 'string' }, example: values[0] }];
+      }
+      const only = senders.length === versions.length ? '' : ' only';
+      return [
+        name,
+        {
+          description: `${text}; sent by ${named(senders)}${only}`,
+          schema: { type: 'string' },
+          examples: Object.fromEntries(
+            senders.map((v) => [
+              `version-${String(v)}`,
+              { summary: `Version ${String(v)}`, value: byVersion.get(v) },
+            ]),
+          ),
+        },
+      ];
+    }),
+  );
+}
+
+/**
  * The versions of one method and path as one operation (`@Version`): the latest version's, with
  * the media types of every version in its request body and answers (`application/json` for
  * version 1, `application/json; version=2`, ...), the parameters of every version, 406 (and 415
  * with a body) for a version the route lacks, and `x-leyyo-versions` with the operation of each.
+ *
+ * When only some versions are deprecated, the operation is not: it is `deprecated: true` only
+ * when every version is. `x-leyyo-versions` marks the deprecated ones and the description names
+ * them; the deprecation headers of an answer say which versions send them
+ * (`versionedDeprecationHeaders`), so a client of a current version never expects them.
  */
 function mergeVersions(
   operations: readonly VersionedOperation[],
@@ -787,15 +834,37 @@ function mergeVersions(
     operation['requestBody'] === undefined ? [] : [partOf(operation['requestBody'])],
   );
   const responses: Record<string, Part> = {};
-  for (const { operation } of sorted) {
+  // The versions with each answer, and the deprecation headers each of them sends there.
+  const answering = new Map<string, number[]>();
+  const sent = new Map<string, Map<string, Map<number, unknown>>>();
+  for (const { version, operation } of sorted) {
     for (const [status, answer] of Object.entries(partOf(operation['responses']))) {
       const known = responses[status];
       const part = partOf(answer);
+      answering.set(status, [...(answering.get(status) ?? []), version]);
+      const headers: Record<string, unknown> = {
+        ...partOf(known?.['headers']),
+        ...partOf(part['headers']),
+      };
+      for (const [name, header] of Object.entries(partOf(part['headers']))) {
+        if (name in DEPRECATION_HEADER_TEXTS) {
+          const byName = sent.get(status) ?? new Map<string, Map<number, unknown>>();
+          sent.set(status, byName);
+          byName.set(
+            name,
+            (byName.get(name) ?? new Map<number, unknown>()).set(
+              version,
+              partOf(header)['example'],
+            ),
+          );
+        }
+      }
       // The errors of a status in several versions: every one of them.
       const refs = [...errorRefsOf(known), ...errorRefsOf(part)];
       responses[status] = {
         ...known,
         ...part,
+        ...(Object.keys(headers).length === 0 ? {} : { headers }),
         ...(known?.['content'] === undefined && part['content'] === undefined
           ? {}
           : {
@@ -808,12 +877,35 @@ function mergeVersions(
       };
     }
   }
+  for (const [status, byName] of sent) {
+    responses[status] = {
+      ...responses[status],
+      headers: {
+        ...partOf(responses[status]?.['headers']),
+        ...versionedDeprecationHeaders(byName, answering.get(status) ?? []),
+      },
+    };
+  }
+  const deprecated = sorted.filter(({ operation }) => operation['deprecated'] === true);
+  const isDeprecated = deprecated.length === sorted.length;
+  const note =
+    deprecated.length === 0 || isDeprecated
+      ? undefined
+      : `Deprecated: ${deprecated.map(({ version }) => `version ${String(version)}`).join(', ')}.`;
+  const given = latest['description'];
   responses['406'] = versionError(responses['406'], UnacceptableVersionError, errors);
   if (bodies.length > 0) {
     responses['415'] = versionError(responses['415'], UnsupportedVersionError, errors);
   }
+  // The operation stands for every version: deprecated only when all of them are.
+  const rest: Record<string, unknown> = { ...latest };
+  delete rest['deprecated'];
   return {
-    ...latest,
+    ...rest,
+    ...(note === undefined
+      ? {}
+      : { description: typeof given === 'string' ? `${given}\n\n${note}` : note }),
+    ...(isDeprecated ? { deprecated: true } : {}),
     ...(parameters.size === 0 ? {} : { parameters: [...parameters.values()] }),
     ...(bodies.length === 0
       ? {}

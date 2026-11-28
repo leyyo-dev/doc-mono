@@ -2,6 +2,7 @@ import './guard.ts';
 
 export {
   DOC_CATEGORY,
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept exported until 3.0 (doc-152)
   Deprecated,
   Description,
   docOf,
@@ -17,6 +18,7 @@ export {
   type ApiDocSetupOptions,
 } from './provider.ts';
 export {
+  DEPRECATED_VALUES_KEYWORD,
   JSON_SCHEMA_DIALECT,
   SchemaBuilder,
   schemaOf,

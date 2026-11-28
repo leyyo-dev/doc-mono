@@ -30,6 +30,17 @@ standard TC39 decorators, `@leyyo/core` imported first.
   as on the server) also makes the OpenAPI operation `deprecated: true`; with days, every answer
   of it describes the headers the server sends (`deprecations.toHeaders`: `Deprecation`, `Sunset`,
   `Link`), each with its value as the example (common-230, decided 2026-11-28).
+- A merged versioned operation (`mergeVersions`) is `deprecated: true` only when every version
+  is; otherwise `x-leyyo-versions` marks the deprecated versions and the description names them.
+  An answer's headers are per status, not per media type, so a deprecation header that only some
+  versions send says so in its description (`; sent by version 1 only`) and gives each version's
+  value in `examples` (doc-152, 2026-11-28).
+- `@Deprecated` of `@leyyo/doc` is deprecated by core's (`leyyo.doc.Deprecated`, since 2.0.17,
+  removed in 3.0): it still marks what it decorates and warns once per process (doc-152).
+- Deprecated values of a literal or an enum (`defineLiteral(..., { deprecated })`) are listed
+  next to its `enum` in `x-deprecated-values` (`{ value, since, removeIn, use? }`) and in a line of
+  its description; JSON Schema has no `deprecated` for one value. Samples never pick them
+  (common-230).
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
   `index.ts`.
 - The serving parts the providers and the viewers share (the path rule, the route of a document,

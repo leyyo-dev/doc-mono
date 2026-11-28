@@ -1,5 +1,5 @@
 import type { PropertyDirection, TypeInput } from '@leyyo/core';
-import { SchemaBuilder, type JsonSchema } from './schema.ts';
+import { DEPRECATED_VALUES_KEYWORD, SchemaBuilder, type JsonSchema } from './schema.ts';
 
 /** Options of a `SampleBuilder`. */
 export interface SampleBuilderOptions {
@@ -137,7 +137,10 @@ export class SampleBuilder {
     const enumValues = schema['enum'];
     if (Array.isArray(enumValues)) {
       const allowed = this._allowed(schema, enumValues as unknown[]);
-      return allowed.length === 0 ? enumValues[0] : random.pick(allowed);
+      // A sample never shows a value that is going away, unless only such values are left.
+      const current = this._current(schema, allowed);
+      const pool = current.length === 0 ? allowed : current;
+      return pool.length === 0 ? enumValues[0] : random.pick(pool);
     }
     const branches = schema['anyOf'] ?? schema['oneOf'];
     if (Array.isArray(branches) && branches.length > 0) {
@@ -189,6 +192,18 @@ export class SampleBuilder {
       return isObject(made) ? { ...made, ...chosen } : chosen;
     }
     return chosen;
+  }
+
+  /** The values that `x-deprecated-values` does not list. */
+  private _current(schema: JsonSchema, values: readonly unknown[]): readonly unknown[] {
+    const listed = schema[DEPRECATED_VALUES_KEYWORD];
+    if (!Array.isArray(listed)) {
+      return values;
+    }
+    const deprecated = (listed as unknown[]).map((i) =>
+      JSON.stringify(isObject(i) ? i['value'] : undefined),
+    );
+    return values.filter((v) => !deprecated.includes(JSON.stringify(v)));
   }
 
   /** The values `not: { enum }` and `not: { const }` leave. */

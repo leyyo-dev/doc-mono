@@ -1,6 +1,7 @@
 import {
   classOfNode,
   contractNames,
+  deprecations,
   DeveloperError,
   fieldsOf,
   formatType,
@@ -12,6 +13,7 @@ import {
   variants,
   type AnyClass,
   type ContractNameScope,
+  type Deprecation,
   type FieldPipe,
   type FieldSpec,
   type FieldValidator,
@@ -23,6 +25,14 @@ import {
   type TypeNode,
 } from '@leyyo/core';
 import { docOf } from './decorators.ts';
+
+/**
+ * The keyword next to `enum` that lists its deprecated values (`defineLiteral(..., { deprecated })`,
+ * `defineEnum` the same): `[{ value, since, removeIn, use? }]`. JSON Schema has `deprecated` only
+ * for a whole schema, never for one value of it; an unknown keyword is an annotation in JSON Schema
+ * 2020-12, an `x-` extension in OpenAPI 3.1 and AsyncAPI 3.0.
+ */
+export const DEPRECATED_VALUES_KEYWORD = 'x-deprecated-values';
 
 /** A JSON Schema (2020-12) object, e.g. `{ type: 'integer', minimum: 1 }`. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
@@ -274,6 +284,11 @@ export class SchemaBuilder {
   private readonly _machines: Record<string, JsonSchema> = {};
   /** The names of the machines of the document: one machine per name. */
   private readonly _machineScope: ContractNameScope;
+  /**
+   * The deprecated values of the literals and enums by their FQN, then by the value as text; read
+   * from `deprecations.list()` at the first literal met.
+   */
+  private _deprecatedValues: ReadonlyMap<string, ReadonlyMap<string, Deprecation>> | undefined;
 
   constructor(options: SchemaBuilderOptions = {}) {
     this._refPrefix = options.refPrefix ?? '#/$defs/';
@@ -476,12 +491,73 @@ export class SchemaBuilder {
     }
     const ctx = { direction: this._direction };
     const own = def.properties?.[PROPERTY]?.(node.args, ctx) ?? {};
-    const schema = { ...own, ...this._argsOf(node) };
+    const schema = { ...this._withDeprecatedValues(def.name, own), ...this._argsOf(node) };
     const samples = samplesOf(def.properties?.[SAMPLE_PROPERTY]?.(node.args, ctx));
     if (samples.length > 0) {
       this._samples.set(schema, samples);
     }
     return schema;
+  }
+
+  /**
+   * The schema of a literal or an enum with its deprecated values: `x-deprecated-values` next to
+   * the `enum` (`{ value, since, removeIn, use? }` each, in the order of the values) and a line in
+   * the description, which viewers show; the schema as it is without any.
+   */
+  private _withDeprecatedValues(fqn: string, schema: JsonSchema): JsonSchema {
+    const values = schema['enum'];
+    if (!Array.isArray(values)) {
+      return schema;
+    }
+    this._deprecatedValues ??= this._readDeprecatedValues();
+    const byValue = this._deprecatedValues.get(fqn);
+    if (byValue === undefined) {
+      return schema;
+    }
+    const listed = (values as unknown[]).flatMap((value) => {
+      const deprecation = byValue.get(String(value));
+      return deprecation === undefined
+        ? []
+        : [
+            {
+              value,
+              since: deprecation.since,
+              removeIn: deprecation.removeIn,
+              ...(deprecation.use === undefined ? {} : { use: deprecation.use }),
+            },
+          ];
+    });
+    if (listed.length === 0) {
+      return schema;
+    }
+    const line = `Deprecated values: ${listed
+      .map(
+        (i) =>
+          `${JSON.stringify(i.value)} (since ${i.since}, removed in ${i.removeIn}${i.use === undefined ? '' : `; use ${i.use}`})`,
+      )
+      .join(', ')}.`;
+    const given = schema['description'];
+    return {
+      ...schema,
+      description: typeof given === 'string' && given !== '' ? `${given}\n\n${line}` : line,
+      [DEPRECATED_VALUES_KEYWORD]: listed,
+    };
+  }
+
+  /** The deprecated values of `deprecations.list()` (`<FQN>#<value>`), by FQN and value. */
+  private _readDeprecatedValues(): ReadonlyMap<string, ReadonlyMap<string, Deprecation>> {
+    const out = new Map<string, Map<string, Deprecation>>();
+    for (const deprecation of deprecations.list()) {
+      const at = deprecation.fqn.lastIndexOf('#');
+      if (deprecation.kind !== 'literal-value' || at < 0) {
+        continue;
+      }
+      const fqn = deprecation.fqn.slice(0, at);
+      const byValue = out.get(fqn) ?? new Map<string, Deprecation>();
+      byValue.set(deprecation.fqn.slice(at + 1), deprecation);
+      out.set(fqn, byValue);
+    }
+    return out;
   }
 
   /** The schemas of the generic arguments of the built-in collections. */
@@ -567,7 +643,15 @@ export class SchemaBuilder {
       ...(isSecret && typed['type'] === 'string' && typed['format'] === undefined
         ? { format: 'password' }
         : {}),
-      ...(doc.description === undefined ? {} : { description: doc.description }),
+      // The field's own text first; a text of its type (its deprecated values) stays below it.
+      ...(doc.description === undefined
+        ? {}
+        : {
+            description:
+              typeof typed['description'] === 'string'
+                ? `${doc.description}\n\n${typed['description']}`
+                : doc.description,
+          }),
       ...(doc.examples.length === 0 ? {} : { examples: doc.examples }),
       ...(doc.deprecated === undefined ? {} : { deprecated: true }),
       // Read from input, never sent out.

@@ -1,4 +1,11 @@
-import { builtin, registry, type AnyClass, type DecoratorDef } from '@leyyo/core';
+import {
+  builtin,
+  Deprecated as CoreDeprecated,
+  Fqn,
+  registry,
+  type AnyClass,
+  type DecoratorDef,
+} from '@leyyo/core';
 
 /** Category of the doc decorators: they describe, they never change what runs. */
 export const DOC_CATEGORY = 'doc';
@@ -64,9 +71,29 @@ export const Description = descriptionDef.factory((text: string) => descriptionD
  */
 export const Example = exampleDef.factory((value: unknown) => exampleDef.decorate({ value }));
 
-/** Marks a class, an endpoint or a field as deprecated, optionally with what to use instead. */
+/**
+ * The holder of the deprecated decorators of the package: core's `@Deprecated` needs a class
+ * member, and the FQN `leyyo.doc` makes the member `leyyo.doc.Deprecated` in
+ * `deprecations.list()` and in the warning, the FQN of the decorator itself (doc-152).
+ */
+@Fqn('leyyo.doc')
+class DocDecorators {
+  // The member is named like the decorator it stands for, so the warning names `@Deprecated`.
+  @CoreDeprecated({ since: '2.0.17', removeIn: '3.0', use: '@Deprecated of @leyyo/core' })
+  static Deprecated(reason?: string): ReturnType<typeof deprecatedDef.decorate> {
+    return deprecatedDef.decorate(reason);
+  }
+}
+
+/**
+ * Marks a class, an endpoint or a field as deprecated, optionally with what to use instead.
+ * Every use is the `DeveloperWarning` `leyyo.core.deprecated.used` (once per process).
+ * @deprecated Since 2.0.17, removed in 3.0: use `@Deprecated({ since, removeIn, use })` of
+ * `@leyyo/core`, which also warns about every use of what it marks and sends the deprecation
+ * headers of a route.
+ */
 export const Deprecated = deprecatedDef.factory((reason?: string) =>
-  deprecatedDef.decorate(reason),
+  DocDecorators.Deprecated(reason),
 );
 
 /** Groups endpoints in the document: on a class for all its endpoints, on a method for one. */

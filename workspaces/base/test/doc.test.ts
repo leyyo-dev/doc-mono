@@ -8,6 +8,8 @@ import {
   BundledAssetSource,
   config,
   contractNames,
+  defineEnum,
+  defineLiteral,
   definePipe,
   defineType,
   defineValidator,
@@ -42,6 +44,7 @@ import {
   apiDocServing,
   apiDocHub,
   ApiDocSetup,
+  DEPRECATED_VALUES_KEYWORD,
   Deprecated,
   Description,
   docOf,
@@ -94,6 +97,7 @@ class CustomerDto {
   @Field('com.test.doc.Iban | undefined') iban?: string;
   @Field(AddressDto) address!: AddressDto;
   @Field('leyyo.core.PlainText') @Exclude() password!: string;
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- tests the doc decorator, kept until 3.0
   @Deprecated('use address') @Field('leyyo.core.PlainText | undefined') city?: string;
   @Field('com.test.doc.Customer | undefined') referrer?: CustomerDto;
 }
@@ -125,6 +129,7 @@ class PageDto<T> {
 class Tagged {
   @Summary('Lists the orders')
   @Description('Only the caller’s orders')
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- tests the doc decorator, kept until 3.0
   @Deprecated()
   @Tag('orders', 'reports')
   list(): void {
@@ -1121,5 +1126,76 @@ describe('test temp folders', () => {
       packageAssets.$testReset();
       apiDocServing.$testReset();
     }
+  });
+});
+
+// leyyo-define:literal
+const ITEMS = ['active', 'on-hold', 'legacy-hold', 'paused'] as const;
+/** A status with values going away. */
+type HoldStatus = (typeof ITEMS)[number];
+const HoldStatusItems: readonly [HoldStatus, ...HoldStatus[]] = ITEMS;
+defineLiteral(HoldStatusItems, 'com.test.doc.HoldStatus', {
+  deprecated: {
+    'legacy-hold': { since: '2.4', removeIn: '3.0', use: 'on-hold' },
+    paused: { since: '2.5', removeIn: '3.0' },
+  },
+});
+
+enum Priority {
+  Low = 1,
+  High = 2,
+}
+defineEnum(Priority, 'com.test.doc.Priority', {
+  deprecated: { 1: { since: '2.1', removeIn: '3.0', use: '2' } },
+});
+
+class HoldDto {
+  @Description('Where the order stands')
+  @Field('com.test.doc.HoldStatus')
+  status!: HoldStatus;
+
+  @Field('com.test.doc.Priority | undefined') priority?: Priority;
+}
+
+describe('deprecated values', () => {
+  test('[doc-t155] deprecated literal and enum values are listed in x-deprecated-values and the description; samples never pick them', () => {
+    const schema = schemaOf(HoldDto) as {
+      $defs: Record<string, { properties: Record<string, JsonSchema> }>;
+    };
+    const [def] = Object.values(schema.$defs);
+    testMatch.same(def?.properties['status'], {
+      enum: ['active', 'on-hold', 'legacy-hold', 'paused'],
+      description:
+        'Where the order stands\n\nDeprecated values: "legacy-hold" (since 2.4, removed in 3.0; use on-hold), "paused" (since 2.5, removed in 3.0).',
+      [DEPRECATED_VALUES_KEYWORD]: [
+        { value: 'legacy-hold', since: '2.4', removeIn: '3.0', use: 'on-hold' },
+        { value: 'paused', since: '2.5', removeIn: '3.0' },
+      ],
+    });
+    // A numeric enum keeps its values as numbers; without a text of the field, the line alone.
+    testMatch.same(def?.properties['priority'], {
+      enum: [1, 2],
+      description: 'Deprecated values: 1 (since 2.1, removed in 3.0; use 2).',
+      [DEPRECATED_VALUES_KEYWORD]: [{ value: 1, since: '2.1', removeIn: '3.0', use: '2' }],
+    });
+    // A literal without deprecated values is as before.
+    testMatch.same(schemaOf("'draft' | 'active'")['enum'], ['draft', 'active']);
+    // Every place gives a current value, unless only deprecated ones are left.
+    const samples = new SampleBuilder(new SchemaBuilder());
+    const status = def?.properties['status'] ?? {};
+    for (const place of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {
+      assert.ok(['active', 'on-hold'].includes(String(samples.of(status, place))));
+    }
+    assert.equal(samples.of(def?.properties['priority'] ?? {}, 'a'), 2);
+    assert.equal(
+      samples.of(
+        {
+          enum: ['x'],
+          [DEPRECATED_VALUES_KEYWORD]: [{ value: 'x', since: '1.0', removeIn: '2.0' }],
+        },
+        'a',
+      ),
+      'x',
+    );
   });
 });
