@@ -381,6 +381,8 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     const builder = new SchemaBuilder({
       refPrefix: SCHEMAS,
       keepOtherSide: true,
+      // The AsyncAPI Schema Object's `discriminator` is not OpenAPI's; `oneOf` and `const` say it.
+      hasDiscriminator: false,
       names: contractNames.scope('AsyncAPI'),
     });
     const channels = new Map<string, ChannelDraft>();

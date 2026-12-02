@@ -168,6 +168,14 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   `input` one the `readOnly` fields (a validator that says `readOnly`), from `properties`,
   `required`, `fields()`, the object examples of the class and the samples.
   `keepOtherSide: true` keeps them, marked, for values that go both ways (AsyncAPI messages).
+- A union of classes told apart by a field (`variants` of `@leyyo/core`) is `oneOf` its members.
+  When every value of the field is a string (`type: 'car' | 'truck'`), the OpenAPI
+  `discriminator` with its `mapping` comes next to it. The `discriminator` takes string values
+  only, so a union told apart by a boolean (`{ ok: true; body } | { ok: false }`) or a number
+  (`version: 1 | 2`) is `oneOf` alone: each member says its value with the `const` of its literal
+  field, or with one added beside its schema. `hasDiscriminator: false` leaves the
+  `discriminator` out for string values too (AsyncAPI, whose Schema Object has another
+  `discriminator`). A union told apart by its keys is `oneOf` with each member's `required`.
 
 ## Samples
 

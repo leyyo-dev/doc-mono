@@ -23,6 +23,7 @@ import {
   type TypeDef,
   type TypeInput,
   type TypeNode,
+  type VariantValue,
 } from '@leyyo/core';
 import { docOf } from './decorators.ts';
 
@@ -101,6 +102,15 @@ export interface SchemaBuilderOptions {
    * written to a place of their own, so a machine may share its name with a type (its states).
    */
   readonly machineNames?: ContractNameScope;
+  /**
+   * Writes the OpenAPI `discriminator` object (with its `mapping`) next to the `oneOf` of a union
+   * told apart by a string field; on by default. Off for AsyncAPI, whose Schema Object has a
+   * `discriminator` of another form (a property name whose values are schema names): there the
+   * `oneOf` with each member's `const` of the field says it alone.
+   * @see OpenAPI 3.1 4.8.25
+   * @see AsyncAPI 3.0 Schema Object
+   */
+  readonly hasDiscriminator?: boolean;
 }
 
 /** One field of a DTO class as a schema, with what the document needs besides it. */
@@ -284,6 +294,7 @@ export class SchemaBuilder {
   private readonly _machines: Record<string, JsonSchema> = {};
   /** The names of the machines of the document: one machine per name. */
   private readonly _machineScope: ContractNameScope;
+  private readonly _hasDiscriminator: boolean;
   /**
    * The deprecated values of the literals and enums by their FQN, then by the value as text; read
    * from `deprecations.list()` at the first literal met.
@@ -297,6 +308,7 @@ export class SchemaBuilder {
     this._keepOtherSide = options.keepOtherSide ?? false;
     this._scope = options.names ?? contractNames.scope('JSON Schema');
     this._machineScope = options.machineNames ?? contractNames.scope('JSON Schema state machines');
+    this._hasDiscriminator = options.hasDiscriminator ?? true;
   }
 
   /** The side the schemas describe: `input` or `output`. */
@@ -430,15 +442,18 @@ export class SchemaBuilder {
   /**
    * A union told apart by a field: `oneOf` with the OpenAPI `discriminator` and its `mapping`. A
    * member that does not declare the field (a field on the wire only) gets it beside its schema.
+   * The `discriminator` takes string values only, so a union told apart by a number or a boolean
+   * (`{ ok: true; body } | { ok: false }`) is `oneOf` alone, and so is every union with
+   * `hasDiscriminator: false` (AsyncAPI): each branch says its value with the `const` / `enum` of
+   * the field, its own literal field or one added beside its schema.
    * @see OpenAPI 3.1 4.8.25
    */
-  private _discriminated(
-    field: string,
-    members: ReadonlyMap<string | number, TypeNode>,
-  ): JsonSchema {
+  private _discriminated(field: string, members: ReadonlyMap<VariantValue, TypeNode>): JsonSchema {
     const branches: JsonSchema[] = [];
     const mapping: Record<string, string> = {};
-    const byMember = new Map<TypeNode, (string | number)[]>();
+    const isDiscriminator =
+      this._hasDiscriminator && [...members.keys()].every((v) => typeof v === 'string');
+    const byMember = new Map<TypeNode, VariantValue[]>();
     for (const [value, member] of members) {
       byMember.set(member, [...(byMember.get(member) ?? []), value]);
     }
@@ -446,14 +461,16 @@ export class SchemaBuilder {
       const schema = this._node(member);
       const ref = schema['$ref'];
       for (const value of values) {
-        if (typeof ref === 'string') {
-          mapping[String(value)] = ref;
+        if (typeof ref === 'string' && typeof value === 'string') {
+          mapping[value] = ref;
         }
       }
       const cls = member.kind === 'ref' ? (classOfNode(member) as AnyClass | undefined) : undefined;
-      const declares = cls !== undefined && fieldsOf(cls).some((f) => f.name === field);
+      const own = cls === undefined ? undefined : fieldsOf(cls).find((f) => f.name === field);
+      // Without the `discriminator` the branch itself says its values: a literal field does.
+      const says = own !== undefined && (isDiscriminator || this._isLiteral(own.node));
       branches.push(
-        declares
+        says
           ? schema
           : {
               allOf: [
@@ -468,6 +485,9 @@ export class SchemaBuilder {
             },
       );
     }
+    if (!isDiscriminator) {
+      return { oneOf: branches };
+    }
     return {
       oneOf: branches,
       discriminator: {
@@ -475,6 +495,16 @@ export class SchemaBuilder {
         ...(Object.keys(mapping).length === 0 ? {} : { mapping }),
       },
     };
+  }
+
+  /** Whether a type is a literal or a union of literals (`undefined` aside). */
+  private _isLiteral(node: TypeNode): boolean {
+    if (node.kind === 'literal') {
+      return true;
+    }
+    return (
+      node.kind === 'union' && node.items.every((i) => isOptionalMember(i) || this._isLiteral(i))
+    );
   }
 
   private _ref(node: TypeNode & { readonly kind: 'ref' }): JsonSchema {

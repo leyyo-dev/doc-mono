@@ -77,3 +77,71 @@ describe('unions told apart', () => {
     }
   });
 });
+
+@Fqn('com.test.sample.Found')
+class FoundDto {
+  @Field('true') ok = true as const;
+  @Field('string') body!: string;
+}
+
+@Fqn('com.test.sample.Missing')
+class MissingDto {
+  @Field('false') ok = false as const;
+}
+
+@Fqn('com.test.sample.FirstShape')
+class FirstShapeDto {
+  @Field('1') version = 1 as const;
+  @Field('string') name!: string;
+}
+
+@Fqn('com.test.sample.SecondShape')
+class SecondShapeDto {
+  @Field('2') version = 2 as const;
+  @Field('string') title!: string;
+}
+
+describe('unions told apart by a value that is not a string', () => {
+  test('[doc-t165] a boolean field gives oneOf without a discriminator; each member says its value', () => {
+    class Lookup {
+      @Field('com.test.sample.Found | com.test.sample.Missing') result!: FoundDto | MissingDto;
+    }
+    const schemas = new SchemaBuilder();
+    const field = schemas.fields(Lookup).find((f) => f.name === 'result');
+    testMatch.same(field?.schema, {
+      oneOf: [
+        { $ref: '#/$defs/com.test.sample.Found' },
+        { $ref: '#/$defs/com.test.sample.Missing' },
+      ],
+    });
+    testMatch.like(schemas.defs['com.test.sample.Found'], { properties: { ok: { const: true } } });
+    testMatch.like(schemas.defs['com.test.sample.Missing'], {
+      properties: { ok: { const: false } },
+    });
+  });
+
+  test('[doc-t166] a number field gives oneOf without a discriminator; each member says its value', () => {
+    class Holder {
+      @Field('com.test.sample.FirstShape | com.test.sample.SecondShape')
+      shape!: FirstShapeDto | SecondShapeDto;
+    }
+    const schemas = new SchemaBuilder();
+    const field = schemas.fields(Holder).find((f) => f.name === 'shape');
+    testMatch.same(field?.schema, {
+      oneOf: [
+        { $ref: '#/$defs/com.test.sample.FirstShape' },
+        { $ref: '#/$defs/com.test.sample.SecondShape' },
+      ],
+    });
+    testMatch.like(schemas.defs['com.test.sample.FirstShape'], {
+      properties: { version: { const: 1 } },
+    });
+    for (const seed of ['a', 'b', 'c', 'd']) {
+      const shape = sampleOf(Holder, { seed }).shape as unknown as Record<string, unknown>;
+      assert.ok(
+        (shape['version'] === 1 && typeof shape['name'] === 'string') ||
+          (shape['version'] === 2 && typeof shape['title'] === 'string'),
+      );
+    }
+  });
+});

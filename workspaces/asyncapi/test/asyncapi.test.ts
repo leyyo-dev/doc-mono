@@ -404,6 +404,70 @@ describe('state machines', () => {
   });
 });
 
+describe('unions told apart by a field', () => {
+  test('[doc-t167] unions told apart by a string, a boolean or a number field are oneOf without a discriminator and stay valid AsyncAPI 3.0', async () => {
+    @Fqn('com.test.asyncapi.union.Card')
+    class CardDto {
+      @Field("'card'") kind = 'card' as const;
+      @Field('string') last4!: string;
+    }
+    @Fqn('com.test.asyncapi.union.Cash')
+    class CashDto {
+      @Field("'cash'") kind = 'cash' as const;
+    }
+    @Fqn('com.test.asyncapi.union.Paid')
+    class PaidDto {
+      @Field('true') ok = true as const;
+      @Field('string') receipt!: string;
+    }
+    @Fqn('com.test.asyncapi.union.Declined')
+    class DeclinedDto {
+      @Field('false') ok = false as const;
+    }
+    @Fqn('com.test.asyncapi.union.StepOne')
+    class StepOneDto {
+      @Field('1') step = 1 as const;
+    }
+    @Fqn('com.test.asyncapi.union.StepTwo')
+    class StepTwoDto {
+      @Field('2') step = 2 as const;
+      @Field('string') note!: string;
+    }
+    @Fqn('com.test.asyncapi.union.PaymentDone')
+    class PaymentDoneDto {
+      @Field('com.test.asyncapi.union.Card | com.test.asyncapi.union.Cash')
+      method!: CardDto | CashDto;
+
+      @Field('com.test.asyncapi.union.Paid | com.test.asyncapi.union.Declined')
+      result!: PaidDto | DeclinedDto;
+
+      @Field('com.test.asyncapi.union.StepOne | com.test.asyncapi.union.StepTwo')
+      progress!: StepOneDto | StepTwoDto;
+    }
+    @Producer()
+    class PaymentProducer {
+      @Publish('payments.payment-done')
+      @Input(PaymentDoneDto)
+      done(data: PaymentDoneDto): Promise<void> {
+        return published(data);
+      }
+    }
+    const doc = AsyncApiProvider.create().attach().document([PaymentProducer]) as Doc;
+    const properties = (
+      doc['components']?.['schemas']?.['com.test.asyncapi.union.PaymentDone'] as {
+        readonly properties: Record<string, Record<string, unknown>>;
+      }
+    ).properties;
+    assert.equal('discriminator' in (properties['method'] ?? {}), false);
+    assert.equal('discriminator' in (properties['result'] ?? {}), false);
+    assert.equal('discriminator' in (properties['progress'] ?? {}), false);
+    const { diagnostics } = await new Parser().parse(JSON.stringify(doc));
+    // 0 is an error (DiagnosticSeverity of @stoplight/types).
+    const isError = (d: { readonly severity: number }): boolean => d.severity === 0;
+    testMatch.same(diagnostics.filter(isError), []);
+  });
+});
+
 describe('other areas', () => {
   const doc = (): Doc =>
     AsyncApiProvider.create()

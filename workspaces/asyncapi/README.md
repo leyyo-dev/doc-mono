@@ -101,6 +101,10 @@ AsyncApiProvider.create()
 - The state machines of the payloads' fields (`@IsState` of `@leyyo/flow-fsm`) are written once
   under `components` as `x-leyyo-state-machines`, as in the OpenAPI document; the document stays
   valid AsyncAPI, and one without machines has no such block.
+- A union told apart by a field (a string, a boolean or a number) is `oneOf` its members, each
+  saying its value with the `const` of the field, without OpenAPI's `discriminator` object: the
+  `discriminator` of the AsyncAPI Schema Object is a property name whose values are schema names,
+  which a value such as `'car'` or `true` is not.
 - A sending or reading method, or an `@OnMessage` handler, that carries `@Deprecated` of
   `@leyyo/core` (or of `@leyyo/doc`) makes its operations `deprecated: true`, next to the
   `summary` and `description` of `@Summary` and `@Description`. Only the method's own mark
