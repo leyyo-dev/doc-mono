@@ -1,0 +1,12 @@
+{
+  "deprecated": [
+    {
+      "fqn": "leyyo.doc.Deprecated",
+      "kind": "method",
+      "since": "2.0.17",
+      "removeIn": "3.0",
+      "use": "@Deprecated of @leyyo/core"
+    }
+  ],
+  "removed": []
+}

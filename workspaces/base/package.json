@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc",
-  "version": "2.0.24",
+  "version": "2.0.25",
   "description": "The api-doc area of the Leyyo platform for Node.js: its providers' base, the doc decorators and the JSON Schema of types and DTOs",
   "keywords": [
     "leyyo",
@@ -56,10 +56,10 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.139"
+    "@leyyo/core": "^2.0.141"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.139",
+    "@leyyo/core": "^2.0.141",
     "@leyyo/http": "^2.0.0",
     "@leyyo/server": "^2.0.56",
     "@leyyo/test": "^2.0.0",
