@@ -61,6 +61,7 @@ import {
   type HttpFile,
 } from '@leyyo/common-http';
 import {
+  answerLinks,
   Controller,
   HTTP_REQUEST,
   httpServer,
@@ -223,6 +224,7 @@ function bodyPropertiesOf(path: string, dto: AnyClass): unknown {
 }
 
 afterEach(() => {
+  answerLinks.$testReset();
   httpServer.$testReset();
   provider.$testClear('http-server');
   provider.$testClear('api-doc');
@@ -952,6 +954,17 @@ describe('serving', () => {
       paths: { '/orders-api/health': {} },
     });
     testMatch.same(await memory.inject({ method: 'GET', path: '/orders-api/openapi.json' }), reply);
+  });
+
+  test('[doc-t168] every answer of the API links the served document as its service-desc', async () => {
+    const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+    OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
+    await startLifecycle([HttpServerHost, OpenApiHost, HealthController]);
+    const reply = await memory.inject({ method: 'GET', path: '/orders-api/health' });
+    assert.equal(
+      reply.headers['Link'],
+      '</orders-api/openapi.json>; rel="service-desc"; type="application/json"',
+    );
   });
 
   test('[doc-t97] a document with a path needs an HTTP server; one with path: false needs nothing', () => {

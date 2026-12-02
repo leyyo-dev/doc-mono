@@ -46,6 +46,7 @@ import {
   type HttpSource,
 } from '@leyyo/common-http';
 import {
+  answerLinks,
   Controller,
   HttpServerHost,
   HttpServerProvider,
@@ -985,12 +986,17 @@ function uploadSchema(node: TypeNode): JsonSchema {
 export class OpenApiHost {
   /**
    * Adds the routes of the documents when the application gets ready: after the bootstrap
-   * hooks, which attach the server and the documents, and before `HttpServerHost` listens.
+   * hooks, which attach the server and the documents, and before `HttpServerHost` listens. Each
+   * served document is linked from every answer of the controllers' routes:
+   * `Link: </orders-api/infra/openapi.json>; rel="service-desc"; type="application/json"`
+   * (`answerLinks` of `@leyyo/server`).
    * Nothing when `apiDocServing.isServed()` is off (`API_DOC_IS_SERVED`; outside a developer
    * machine and `development` by default). Every request runs the application's `http`
    * middleware first, as a controller's route does.
    * @throws {DeveloperError} `leyyo.doc.no-server` when a document has a path and there is no
    * HTTP server.
+   * @see RFC 8631 4.1
+   * @see RFC 8288 3
    */
   @OnReady({ before: [HttpServerHost] })
   serve(): void {
@@ -1018,9 +1024,12 @@ export class OpenApiHost {
     // The controllers of the application this host runs in, not every class of the process.
     const container = containerOf(this);
     for (const doc of docs) {
+      const path = joinPath(server.contextPath, doc.path ?? '');
+      // Every answer of the API names its description (RFC 8631), so a client finds it anywhere.
+      answerLinks.add({ href: path, rel: 'service-desc', type: doc.mediaType });
       server.addRoute(
         apiDocServing.document(
-          joinPath(server.contextPath, doc.path ?? ''),
+          path,
           async () => {
             // A lazy controller's class exists once it is loaded; one that fails is left out
             // (logged by loadLazy) and the next request tries again.
