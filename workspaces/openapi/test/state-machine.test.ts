@@ -92,8 +92,11 @@ describe('state machines', () => {
   test('[doc-t138] a field of a machine keeps its enum, names the machine and the machine is written once under components', () => {
     @Fqn('com.test.openapi.machine.Bike')
     class BikeDto {
-      @Field('leyyo.core.PlainText') id!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') state!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      state!: string;
     }
     const doc = documentOf('/bikes', BikeDto);
     // The request and the answer are one definition here, the same on both sides.
@@ -113,16 +116,36 @@ describe('state machines', () => {
   test('[doc-t139] ten fields on one machine share one copy of it', () => {
     @Fqn('com.test.openapi.machine.Fleet')
     class FleetDto {
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s0!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s1!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s2!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s3!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s4!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s5!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s6!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s7!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s8!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') s9!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s0!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s1!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s2!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s3!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s4!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s5!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s6!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s7!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s8!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      s9!: string;
     }
     const doc = documentOf('/fleets', FleetDto);
     const properties = schemasOf(doc)['com.test.openapi.machine.Fleet']?.['properties'] ?? {};
@@ -139,8 +162,12 @@ describe('state machines', () => {
   test('[doc-t140] two machines are written side by side, each field naming its own', () => {
     @Fqn('com.test.openapi.machine.LockedBike')
     class LockedBikeDto {
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') state!: string;
-      @HoldsState(lockState) @Field('leyyo.core.PlainText') lock!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      state!: string;
+      @HoldsState(lockState)
+      @Field('leyyo.core.PlainText')
+      lock!: string;
     }
     const doc = documentOf('/locked-bikes', LockedBikeDto);
     const properties = schemasOf(doc)['com.test.openapi.machine.LockedBike']?.['properties'];
@@ -156,11 +183,14 @@ describe('state machines', () => {
   test('[doc-t149] a machine met only in an answer is written too; a document without machines has none', () => {
     @Fqn('com.test.openapi.machine.Lock')
     class LockDto {
-      @HoldsState(lockState) @Field('leyyo.core.PlainText') lock!: string;
+      @HoldsState(lockState)
+      @Field('leyyo.core.PlainText')
+      lock!: string;
     }
     @Fqn('com.test.openapi.machine.Plain')
     class PlainDto {
-      @Field('leyyo.core.PlainText') id!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
     }
     @HttpApi('/locks')
     class LockApi {

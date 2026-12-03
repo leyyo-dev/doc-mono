@@ -11,7 +11,8 @@ class AddressDto {
   @Field('leyyo.core.PlainText')
   city!: string;
 
-  @Field('leyyo.core.Integer') floor!: number;
+  @Field('leyyo.core.Integer')
+  floor!: number;
 }
 
 describe('sampleOf', () => {
@@ -38,20 +39,25 @@ describe('sampleOf', () => {
 
 @Fqn('com.test.sample.Car')
 class CarDto {
-  @Field("'car'") type = 'car' as const;
-  @Field('string') model!: string;
+  @Field("'car'")
+  type = 'car' as const;
+  @Field('string')
+  model!: string;
 }
 
 @Fqn('com.test.sample.Truck')
 class TruckDto {
-  @Field("'truck'") type = 'truck' as const;
-  @Field('number') load!: number;
+  @Field("'truck'")
+  type = 'truck' as const;
+  @Field('number')
+  load!: number;
 }
 
 describe('unions told apart', () => {
   test('[doc-t80] a union told apart by a field is oneOf with a discriminator and its mapping', () => {
     class Garage {
-      @Field('com.test.sample.Car | com.test.sample.Truck') vehicle!: CarDto | TruckDto;
+      @Field('com.test.sample.Car | com.test.sample.Truck')
+      vehicle!: CarDto | TruckDto;
     }
     const schemas = new SchemaBuilder();
     const field = schemas.fields(Garage).find((f) => f.name === 'vehicle');
@@ -66,7 +72,8 @@ describe('unions told apart', () => {
 
   test('[doc-t81] a sample of such a union is a member with its own value of the field', () => {
     class Garage {
-      @Field('com.test.sample.Car | com.test.sample.Truck') vehicle!: CarDto | TruckDto;
+      @Field('com.test.sample.Car | com.test.sample.Truck')
+      vehicle!: CarDto | TruckDto;
     }
     for (const seed of ['a', 'b', 'c', 'd']) {
       const vehicle = sampleOf(Garage, { seed }).vehicle as unknown as Record<string, unknown>;
@@ -80,31 +87,39 @@ describe('unions told apart', () => {
 
 @Fqn('com.test.sample.Found')
 class FoundDto {
-  @Field('true') ok = true as const;
-  @Field('string') body!: string;
+  @Field('true')
+  ok = true as const;
+  @Field('string')
+  body!: string;
 }
 
 @Fqn('com.test.sample.Missing')
 class MissingDto {
-  @Field('false') ok = false as const;
+  @Field('false')
+  ok = false as const;
 }
 
 @Fqn('com.test.sample.FirstShape')
 class FirstShapeDto {
-  @Field('1') version = 1 as const;
-  @Field('string') name!: string;
+  @Field('1')
+  version = 1 as const;
+  @Field('string')
+  name!: string;
 }
 
 @Fqn('com.test.sample.SecondShape')
 class SecondShapeDto {
-  @Field('2') version = 2 as const;
-  @Field('string') title!: string;
+  @Field('2')
+  version = 2 as const;
+  @Field('string')
+  title!: string;
 }
 
 describe('unions told apart by a value that is not a string', () => {
   test('[doc-t165] a boolean field gives oneOf without a discriminator; each member says its value', () => {
     class Lookup {
-      @Field('com.test.sample.Found | com.test.sample.Missing') result!: FoundDto | MissingDto;
+      @Field('com.test.sample.Found | com.test.sample.Missing')
+      result!: FoundDto | MissingDto;
     }
     const schemas = new SchemaBuilder();
     const field = schemas.fields(Lookup).find((f) => f.name === 'result');

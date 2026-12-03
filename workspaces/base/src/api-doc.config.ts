@@ -9,5 +9,6 @@ export class ApiDocConfig {
    * `development` (`DEPLOY_ENV`); off everywhere else, where a document with a path is still
    * built (`document()`, the CLI) but not served.
    */
-  @Field('boolean | undefined') isServed: boolean | undefined;
+  @Field('boolean | undefined')
+  isServed: boolean | undefined;
 }

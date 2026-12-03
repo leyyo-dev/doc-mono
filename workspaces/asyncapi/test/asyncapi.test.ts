@@ -31,14 +31,19 @@ import { startLifecycle } from '../../../test/support.ts';
 
 @Fqn('com.test.asyncapi.OrderCreated')
 class OrderCreatedDto {
-  @Field('leyyo.core.PlainText') orderId!: string;
-  @Description('The total of the order') @Field('number') total!: number;
+  @Field('leyyo.core.PlainText')
+  orderId!: string;
+  @Description('The total of the order')
+  @Field('number')
+  total!: number;
 }
 
 @Fqn('com.test.asyncapi.OrderCreatedV2')
 class OrderCreatedV2Dto {
-  @Field('leyyo.core.PlainText') orderId!: string;
-  @Field('leyyo.core.PlainText') currency!: string;
+  @Field('leyyo.core.PlainText')
+  orderId!: string;
+  @Field('leyyo.core.PlainText')
+  currency!: string;
 }
 
 @Producer()
@@ -84,7 +89,8 @@ class CacheListener {
 
 @Fqn('com.test.asyncapi.Welcome')
 class WelcomeDto {
-  @Field('leyyo.core.PlainText') email!: string;
+  @Field('leyyo.core.PlainText')
+  email!: string;
 }
 
 @Dispatcher()
@@ -140,7 +146,8 @@ class TelemetrySubscriber {
 
 @Fqn('com.test.asyncapi.CreateOrder')
 class CreateOrderDto {
-  @Field('leyyo.core.PlainText') title!: string;
+  @Field('leyyo.core.PlainText')
+  title!: string;
 }
 
 @WsController()
@@ -157,7 +164,8 @@ class OrderSocket {
 
 @Fqn('com.test.asyncapi.OrderChanged')
 class OrderChangedDto {
-  @Field('leyyo.core.PlainText') orderId!: string;
+  @Field('leyyo.core.PlainText')
+  orderId!: string;
 }
 
 /**
@@ -368,8 +376,12 @@ describe('state machines', () => {
     });
     @Fqn('com.test.asyncapi.machine.BikeMoved')
     class BikeMovedDto {
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') from!: string;
-      @HoldsState(bikeState) @Field('leyyo.core.PlainText') to!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      from!: string;
+      @HoldsState(bikeState)
+      @Field('leyyo.core.PlainText')
+      to!: string;
     }
     @Producer()
     class BikeProducer {
@@ -408,30 +420,39 @@ describe('unions told apart by a field', () => {
   test('[doc-t167] unions told apart by a string, a boolean or a number field are oneOf without a discriminator and stay valid AsyncAPI 3.0', async () => {
     @Fqn('com.test.asyncapi.union.Card')
     class CardDto {
-      @Field("'card'") kind = 'card' as const;
-      @Field('string') last4!: string;
+      @Field("'card'")
+      kind = 'card' as const;
+      @Field('string')
+      last4!: string;
     }
     @Fqn('com.test.asyncapi.union.Cash')
     class CashDto {
-      @Field("'cash'") kind = 'cash' as const;
+      @Field("'cash'")
+      kind = 'cash' as const;
     }
     @Fqn('com.test.asyncapi.union.Paid')
     class PaidDto {
-      @Field('true') ok = true as const;
-      @Field('string') receipt!: string;
+      @Field('true')
+      ok = true as const;
+      @Field('string')
+      receipt!: string;
     }
     @Fqn('com.test.asyncapi.union.Declined')
     class DeclinedDto {
-      @Field('false') ok = false as const;
+      @Field('false')
+      ok = false as const;
     }
     @Fqn('com.test.asyncapi.union.StepOne')
     class StepOneDto {
-      @Field('1') step = 1 as const;
+      @Field('1')
+      step = 1 as const;
     }
     @Fqn('com.test.asyncapi.union.StepTwo')
     class StepTwoDto {
-      @Field('2') step = 2 as const;
-      @Field('string') note!: string;
+      @Field('2')
+      step = 2 as const;
+      @Field('string')
+      note!: string;
     }
     @Fqn('com.test.asyncapi.union.PaymentDone')
     class PaymentDoneDto {

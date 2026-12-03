@@ -132,7 +132,8 @@ describe('page', () => {
     let memory: MemoryHttpProvider | undefined;
     @Injectable()
     class AppSetup {
-      @OnBootstrap() attach(): void {
+      @OnBootstrap()
+      attach(): void {
         memory = MemoryHttpProvider.create().http({}).attach();
         OpenApiProvider.create().attach();
       }

@@ -34,8 +34,11 @@ describe('state machines', () => {
   test('[doc-t141] a plain JSON Schema writes the machines of its fields at its root', () => {
     @Fqn('com.test.doc.machine.Order')
     class OrderDto {
-      @Field('leyyo.core.PlainText') id!: string;
-      @HoldsState(orderState) @Field('leyyo.core.PlainText') state!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
+      @HoldsState(orderState)
+      @Field('leyyo.core.PlainText')
+      state!: string;
     }
     const schema = schemaOf(OrderDto);
     testMatch.like(schema, {
@@ -66,8 +69,12 @@ describe('state machines', () => {
     };
     @Fqn('com.test.doc.machine.Clash')
     class ClashDto {
-      @HoldsState(orderState) @Field('leyyo.core.PlainText') state!: string;
-      @HoldsState(other) @Field('leyyo.core.PlainText') old!: string;
+      @HoldsState(orderState)
+      @Field('leyyo.core.PlainText')
+      state!: string;
+      @HoldsState(other)
+      @Field('leyyo.core.PlainText')
+      old!: string;
     }
     const b = new SchemaBuilder();
     testMatch.like(

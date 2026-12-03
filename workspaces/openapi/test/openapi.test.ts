@@ -95,28 +95,43 @@ class OrderGoneError extends BaseError {}
 
 @Fqn('com.test.openapi.Order')
 class OrderDto {
-  @Field('leyyo.core.Integer') id!: number;
-  @Description('What the order is about') @Field('leyyo.core.PlainText') title!: string;
+  @Field('leyyo.core.Integer')
+  id!: number;
+  @Description('What the order is about')
+  @Field('leyyo.core.PlainText')
+  title!: string;
 }
 
 class OrderIdDto {
-  @Path() @Field('leyyo.core.Integer') orderId!: number;
+  @Path()
+  @Field('leyyo.core.Integer')
+  orderId!: number;
 }
 
 class NewOrderDto {
-  @Field('leyyo.core.PlainText') title!: string;
-  @Field('leyyo.core.PlainText | undefined') note?: string;
-  @Header('Accept-Language') @Field('leyyo.core.PlainText | undefined') language?: string;
+  @Field('leyyo.core.PlainText')
+  title!: string;
+  @Field('leyyo.core.PlainText | undefined')
+  note?: string;
+  @Header('Accept-Language')
+  @Field('leyyo.core.PlainText | undefined')
+  language?: string;
 }
 
 class OrderQuery extends PageQuery {
-  @Field('leyyo.core.PlainText | undefined') title?: string;
+  @Field('leyyo.core.PlainText | undefined')
+  title?: string;
 }
 
 class AvatarDto {
-  @Path() @Field('leyyo.core.Integer') orderId!: number;
-  @Field('leyyo.core.PlainText') caption!: string;
-  @Upload({ types: ['image/png'] }) @Field('leyyo.http.HttpFile') image!: HttpFile;
+  @Path()
+  @Field('leyyo.core.Integer')
+  orderId!: number;
+  @Field('leyyo.core.PlainText')
+  caption!: string;
+  @Upload({ types: ['image/png'] })
+  @Field('leyyo.http.HttpFile')
+  image!: HttpFile;
 }
 
 @HttpApi('/orders')
@@ -233,8 +248,11 @@ afterEach(() => {
 
 @Fqn('com.test.openapi.Login')
 class LoginDto {
-  @Field('leyyo.core.PlainText') user!: string;
-  @Field('leyyo.core.PlainText') @Exclude() password!: string;
+  @Field('leyyo.core.PlainText')
+  user!: string;
+  @Field('leyyo.core.PlainText')
+  @Exclude()
+  password!: string;
 }
 
 @HttpApi('/logins')
@@ -458,17 +476,23 @@ describe('document', () => {
     });
     @Fqn('com.test.openapi.Note')
     class NoteDto {
-      @Field('leyyo.core.PlainText') text!: string;
-      @Field('leyyo.core.PlainText') @Fallback('en') language!: string;
+      @Field('leyyo.core.PlainText')
+      text!: string;
+      @Field('leyyo.core.PlainText')
+      @Fallback('en')
+      language!: string;
     }
     @Fqn('com.test.openapi.Label')
     class LabelDto {
-      @Field('leyyo.core.PlainText') name!: string;
+      @Field('leyyo.core.PlainText')
+      name!: string;
     }
     @Fqn('com.test.openapi.Wrap')
     class WrapDto {
-      @Field(NoteDto) note!: NoteDto;
-      @Field(LabelDto) label!: LabelDto;
+      @Field(NoteDto)
+      note!: NoteDto;
+      @Field(LabelDto)
+      label!: LabelDto;
     }
     @HttpApi('/notes')
     class NoteApi {
@@ -543,9 +567,13 @@ describe('document', () => {
   test('[doc-t91] an object example of the input class gives its parameters and body fields', () => {
     @Example({ token: 'k-1', title: 'Spring sale', unknown: 1 })
     class SaleDto {
-      @Header('Sale-Token') @Field('leyyo.core.PlainText') token!: string;
-      @Field('leyyo.core.PlainText') title!: string;
-      @Field('leyyo.core.Integer') count!: number;
+      @Header('Sale-Token')
+      @Field('leyyo.core.PlainText')
+      token!: string;
+      @Field('leyyo.core.PlainText')
+      title!: string;
+      @Field('leyyo.core.Integer')
+      count!: number;
     }
     @HttpApi('/sales')
     class SaleApi {
@@ -573,14 +601,18 @@ describe('document', () => {
 
   test('[doc-t92] the versions of one method and path are one operation, a media type per version', () => {
     class TicketV2Dto {
-      @Field('leyyo.core.Integer') id!: number;
-      @Field('leyyo.core.PlainText') name!: string;
+      @Field('leyyo.core.Integer')
+      id!: number;
+      @Field('leyyo.core.PlainText')
+      name!: string;
     }
     class NewTicketDto {
-      @Field('leyyo.core.PlainText') title!: string;
+      @Field('leyyo.core.PlainText')
+      title!: string;
     }
     class TicketQuery {
-      @Field('leyyo.core.PlainText | undefined') kind?: string;
+      @Field('leyyo.core.PlainText | undefined')
+      kind?: string;
     }
     @HttpApi('/tickets')
     class TicketApi {
@@ -655,8 +687,11 @@ describe('document', () => {
   test('[doc-t93] a format type gives its format and its canonical pipe, its validator alone the format (site validators)', () => {
     // leyyo-sample-start: doc#1
     class PersonDto {
-      @Field('leyyo.core.Email') email!: string;
-      @Field('string') @Email() emailAsSent!: string;
+      @Field('leyyo.core.Email')
+      email!: string;
+      @Field('string')
+      @Email()
+      emailAsSent!: string;
     }
     // leyyo-sample-end
     const properties = bodyPropertiesOf('/people', PersonDto);
@@ -684,7 +719,9 @@ describe('document', () => {
 
   test('[doc-t94] a validator of a rule package gives its keyword to the body field (site validators)', () => {
     class BikeModelDto {
-      @Field('string') @MaxLength(200) name!: string;
+      @Field('string')
+      @MaxLength(200)
+      name!: string;
     }
     const properties = bodyPropertiesOf('/bike-models', BikeModelDto);
     const expected =

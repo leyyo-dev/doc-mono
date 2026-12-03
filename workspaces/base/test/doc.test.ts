@@ -89,43 +89,60 @@ class AddressDto {
   @Field('leyyo.core.PlainText')
   city!: string;
 
-  @Field('leyyo.core.PlainText | undefined') zip?: string;
+  @Field('leyyo.core.PlainText | undefined')
+  zip?: string;
 }
 
 @Fqn('com.test.doc.Customer')
 @Description('Someone who orders')
 class CustomerDto {
-  @Field('leyyo.core.PlainText') @MaxLength(40) @Pii() name!: string;
-  @Field('com.test.doc.Iban | undefined') iban?: string;
-  @Field(AddressDto) address!: AddressDto;
-  @Field('leyyo.core.PlainText') @Exclude() password!: string;
+  @Field('leyyo.core.PlainText')
+  @MaxLength(40)
+  @Pii()
+  name!: string;
+  @Field('com.test.doc.Iban | undefined')
+  iban?: string;
+  @Field(AddressDto)
+  address!: AddressDto;
+  @Field('leyyo.core.PlainText')
+  @Exclude()
+  password!: string;
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- tests the doc decorator, kept until 3.0
-  @Deprecated('use address') @Field('leyyo.core.PlainText | undefined') city?: string;
-  @Field('com.test.doc.Customer | undefined') referrer?: CustomerDto;
+  @Deprecated('use address')
+  @Field('leyyo.core.PlainText | undefined')
+  city?: string;
+  @Field('com.test.doc.Customer | undefined')
+  referrer?: CustomerDto;
 }
 
 @Fqn('com.test.doc.Item')
 class ItemDto {
-  @Field('leyyo.core.PlainText') name!: string;
+  @Field('leyyo.core.PlainText')
+  name!: string;
 }
 
 @Fqn('com.test.doc.Result')
 @Dto({ params: ['T'] })
 class ResultDto {
-  @Field('T') value: unknown;
+  @Field('T')
+  value: unknown;
 }
 
 @Fqn('com.test.doc.Pair')
 @Dto({ params: ['A', 'B'] })
 class PairDto {
-  @Field('A') first: unknown;
-  @Field('B') second: unknown;
+  @Field('A')
+  first: unknown;
+  @Field('B')
+  second: unknown;
 }
 
 @Dto({ params: ['T'] })
 class PageDto<T> {
-  @Field('T[]') items: T[] = [];
-  @Field('leyyo.core.Integer') total = 0;
+  @Field('T[]')
+  items: T[] = [];
+  @Field('leyyo.core.Integer')
+  total = 0;
 }
 
 class Tagged {
@@ -170,8 +187,10 @@ describe('doc decorators', () => {
 
   test('[doc-t169] the doc decorators never change what runs: the input pipeline answers the same', () => {
     class PlainNoteDto {
-      @Field('leyyo.core.PlainText') text!: string;
-      @Field('leyyo.core.Integer | undefined') count?: number;
+      @Field('leyyo.core.PlainText')
+      text!: string;
+      @Field('leyyo.core.Integer | undefined')
+      count?: number;
     }
     @Description('A note')
     @Tag('notes')
@@ -180,7 +199,9 @@ describe('doc decorators', () => {
       @Example('Hello')
       @Field('leyyo.core.PlainText')
       text!: string;
-      @Example(3) @Field('leyyo.core.Integer | undefined') count?: number;
+      @Example(3)
+      @Field('leyyo.core.Integer | undefined')
+      count?: number;
     }
     for (const input of [{ text: 'Hi', count: 2 }, { text: 'Hi' }]) {
       const described = parseInput<DescribedNoteDto>(input, DescribedNoteDto);
@@ -201,12 +222,14 @@ describe('doc decorators', () => {
 @Fqn('com.test.doc.DeprecatedOrder')
 @CoreDeprecated({ since: '2.4', removeIn: '3.0', use: 'com.test.doc.StreetOrder' })
 class LegacyOrderDto {
-  @Field('leyyo.core.PlainText') id!: string;
+  @Field('leyyo.core.PlainText')
+  id!: string;
 }
 
 @Fqn('com.test.doc.StreetOrder')
 class OrderDto {
-  @Field('leyyo.core.PlainText') id!: string;
+  @Field('leyyo.core.PlainText')
+  id!: string;
   @CoreDeprecated({ since: '2.4', removeIn: '3.0', use: 'address' })
   @Field('leyyo.core.PlainText | undefined')
   street?: string;
@@ -337,7 +360,9 @@ describe('schema', () => {
       @ServerSet()
       @Field('leyyo.core.PlainText')
       createdAt!: string;
-      @Field('com.test.doc.Iban') @MaxLength(4) iban!: string;
+      @Field('com.test.doc.Iban')
+      @MaxLength(4)
+      iban!: string;
     }
     // An answer: a request leaves read-only fields out.
     const fields = new SchemaBuilder({ direction: 'output' }).fields(Stamped);
@@ -347,7 +372,10 @@ describe('schema', () => {
 
   test('[doc-t49] read-only and write-only at once is a developer error', () => {
     class Broken {
-      @ServerSet() @Exclude() @Field('leyyo.core.PlainText') token!: string;
+      @ServerSet()
+      @Exclude()
+      @Field('leyyo.core.PlainText')
+      token!: string;
     }
     assert.equal(
       testTool.codeOf(() => new SchemaBuilder().fields(Broken)),
@@ -413,21 +441,25 @@ describe('schema', () => {
   test('[doc-t123] two classes of one name without FQNs, from two packages, are a developer error naming both', () => {
     const fromSales = (() => {
       class CustomerDto {
-        @Field('leyyo.core.PlainText') name!: string;
+        @Field('leyyo.core.PlainText')
+        name!: string;
       }
       return CustomerDto;
     })();
     const fromBilling = (() => {
       class CustomerDto {
-        @Field('leyyo.core.PlainText') taxId!: string;
+        @Field('leyyo.core.PlainText')
+        taxId!: string;
       }
       return CustomerDto;
     })();
     class SaleDto {
-      @Field(fromSales) customer!: unknown;
+      @Field(fromSales)
+      customer!: unknown;
     }
     class InvoiceDto {
-      @Field(fromBilling) customer!: unknown;
+      @Field(fromBilling)
+      customer!: unknown;
     }
     const b = new SchemaBuilder();
     b.of(SaleDto);
@@ -448,12 +480,15 @@ describe('schema', () => {
   test('[doc-t124] a class met twice in one document is one definition', () => {
     @Fqn('com.test.doc.Twice')
     class TwiceDto {
-      @Field('leyyo.core.PlainText') id!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
     }
     @Fqn('com.test.doc.TwiceHolder')
     class HolderDto {
-      @Field(TwiceDto) first!: unknown;
-      @Field(TwiceDto) second!: unknown;
+      @Field(TwiceDto)
+      first!: unknown;
+      @Field(TwiceDto)
+      second!: unknown;
     }
     const b = new SchemaBuilder();
     b.of(HolderDto);
@@ -463,7 +498,8 @@ describe('schema', () => {
 
   test('[doc-t125] a class without an FQN is warned about once, however often it is written', () => {
     class LooseDto {
-      @Field('leyyo.core.PlainText') id!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
     }
     const lines = logger.$testCapture();
     new SchemaBuilder().of(LooseDto);
@@ -477,10 +513,12 @@ describe('schema', () => {
   test('[doc-t126] a class the framework makes is named from its source, a generic of it too', () => {
     @Fqn('com.test.doc.Order')
     class Order {
-      @Field('leyyo.core.PlainText') id!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
     }
     class View extends PartialType(Order) {
-      @Field('leyyo.core.Integer | undefined') _revision?: number;
+      @Field('leyyo.core.Integer | undefined')
+      _revision?: number;
     }
     contractNames.derive(View, {
       name: (c) => `${c.nameOf(Order)}View`,
@@ -496,7 +534,8 @@ describe('schema', () => {
   test('[doc-t127] a mapped type written as it is takes the namespace of its base', () => {
     @Fqn('com.test.doc.Draft')
     class Draft {
-      @Field('leyyo.core.PlainText') id!: string;
+      @Field('leyyo.core.PlainText')
+      id!: string;
     }
     const b = new SchemaBuilder();
     testMatch.same(b.of(PartialType(Draft)), { $ref: '#/$defs/com.test.doc.PartialDraft' });
@@ -508,9 +547,15 @@ describe('schema', () => {
     @Fqn('com.test.doc.Member')
     @Example({ id: 'a1', login: 'alice', secret: 'hunter2' })
     class MemberDto {
-      @ServerSet() @Field('leyyo.core.PlainText') id!: string;
-      @Field('leyyo.core.PlainText') login!: string;
-      @Example('hunter2') @Field('leyyo.core.PlainText') @Secret() secret!: string;
+      @ServerSet()
+      @Field('leyyo.core.PlainText')
+      id!: string;
+      @Field('leyyo.core.PlainText')
+      login!: string;
+      @Example('hunter2')
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      secret!: string;
     }
     const requests = new SchemaBuilder();
     testMatch.same(
@@ -580,12 +625,16 @@ describe('schema', () => {
 
   test('[doc-t51] scoped rules go into items, propertyNames and additionalProperties', () => {
     class Labels {
-      @Field('leyyo.core.PlainText[] | null') @MaxLength.items(8) tags!: string[] | null;
+      @Field('leyyo.core.PlainText[] | null')
+      @MaxLength.items(8)
+      tags!: string[] | null;
       @Field('Record<string, string>')
       @MaxLength.keys(3)
       @MaxLength.values(20)
       names!: Record<string, string>;
-      @Field('leyyo.core.Integer') @Port() port!: number;
+      @Field('leyyo.core.Integer')
+      @Port()
+      port!: number;
     }
     const [tags, names, port] = new SchemaBuilder().fields(Labels);
     testMatch.same(tags?.schema, {
@@ -621,7 +670,11 @@ describe('schema', () => {
       check: () => undefined,
     });
     class Code {
-      @Field('leyyo.core.PlainText') @Prefix('A') @Suffix('Z') @Words(3) code!: string;
+      @Field('leyyo.core.PlainText')
+      @Prefix('A')
+      @Suffix('Z')
+      @Words(3)
+      code!: string;
     }
     testMatch.same(new SchemaBuilder().fields(Code)[0]?.schema, {
       type: 'string',
@@ -643,8 +696,12 @@ describe('schema', () => {
       },
     });
     class Query {
-      @Field('leyyo.core.PlainText') @Fallback('en') language!: string;
-      @Field('leyyo.core.PlainText') @Secret() token!: string;
+      @Field('leyyo.core.PlainText')
+      @Fallback('en')
+      language!: string;
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      token!: string;
     }
     const input = new SchemaBuilder().fields(Query);
     testMatch.same(
@@ -663,10 +720,18 @@ describe('schema', () => {
 
   test('[doc-t54] urls, emails and hosts of leyyo/core keep what their validators check', () => {
     class Contact {
-      @Field('string') @Url() site!: string;
-      @Field('string') @Url({ protocols: ['https', 'git+ssh'] }) repo!: string;
-      @Field('string') @Email() email!: string;
-      @Field('string') @Host() host!: string;
+      @Field('string')
+      @Url()
+      site!: string;
+      @Field('string')
+      @Url({ protocols: ['https', 'git+ssh'] })
+      repo!: string;
+      @Field('string')
+      @Email()
+      email!: string;
+      @Field('string')
+      @Host()
+      host!: string;
     }
     const [site, repo, email, host] = new SchemaBuilder().fields(Contact);
     testMatch.same(site?.schema, { type: 'string', format: 'uri' });
@@ -696,7 +761,10 @@ describe('schema', () => {
       transform: (value, max) => (typeof value === 'string' ? value.slice(0, max) : value),
     });
     class Note {
-      @Field('leyyo.core.PlainText') @Trim() @Shorten(20) text!: string;
+      @Field('leyyo.core.PlainText')
+      @Trim()
+      @Shorten(20)
+      text!: string;
     }
     testMatch.same(new SchemaBuilder().fields(Note)[0]?.schema, {
       type: 'string',
@@ -717,7 +785,9 @@ describe('schema', () => {
       transform: () => '***',
     });
     class Secretive {
-      @Field('leyyo.core.PlainText') @Mask() code!: string;
+      @Field('leyyo.core.PlainText')
+      @Mask()
+      code!: string;
     }
     for (const direction of ['input', 'output'] as const) {
       testMatch.same(new SchemaBuilder({ direction }).fields(Secretive)[0]?.schema, {
@@ -730,7 +800,8 @@ describe('schema', () => {
   test('[doc-t56] nameSuffix names the class definitions of a builder apart', () => {
     @Fqn('com.test.doc.Part')
     class Part {
-      @Field('leyyo.core.PlainText') name!: string;
+      @Field('leyyo.core.PlainText')
+      name!: string;
     }
     const builder = new SchemaBuilder({ nameSuffix: '.Response' });
     testMatch.same(builder.of(Part), { $ref: '#/$defs/com.test.doc.Part.Response' });
@@ -745,8 +816,12 @@ describe('schema', () => {
     });
     const shared = { max: 2 };
     class Box {
-      @Field('leyyo.core.PlainText') @Shape({ at: new Date(0) }) a!: string;
-      @Field('leyyo.core.PlainText') @Shape({ left: shared, right: shared }) b!: string;
+      @Field('leyyo.core.PlainText')
+      @Shape({ at: new Date(0) })
+      a!: string;
+      @Field('leyyo.core.PlainText')
+      @Shape({ left: shared, right: shared })
+      b!: string;
     }
     const [a, b] = new SchemaBuilder().fields(Box);
     testMatch.same(a?.schema['x-leyyo-rules'], [{ rule: 'com.test.doc.Shape' }]);
@@ -1114,14 +1189,30 @@ describe('samples', () => {
     @Example({ name: 'Acme' })
     @Fqn('com.test.doc.Account')
     class AccountDto {
-      @Field('leyyo.core.PlainText') name!: string;
-      @Field('leyyo.core.PlainText') @IsIban() iban!: string;
-      @Field('leyyo.core.PlainText') @Secret() token!: string;
-      @Field('leyyo.core.PlainText') @MinLengthOf(6) @Secret() pin!: string;
-      @Example('red') @Example('blue') @Field('leyyo.core.PlainText[]') colors!: string[];
-      @Field('leyyo.core.Integer') @Min(10) @Max(12) level!: number;
-      @Field('com.test.doc.Account | undefined') parent?: AccountDto;
-      @Field('com.test.doc.Account[]') children: AccountDto[] = [];
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.PlainText')
+      @IsIban()
+      iban!: string;
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      token!: string;
+      @Field('leyyo.core.PlainText')
+      @MinLengthOf(6)
+      @Secret()
+      pin!: string;
+      @Example('red')
+      @Example('blue')
+      @Field('leyyo.core.PlainText[]')
+      colors!: string[];
+      @Field('leyyo.core.Integer')
+      @Min(10)
+      @Max(12)
+      level!: number;
+      @Field('com.test.doc.Account | undefined')
+      parent?: AccountDto;
+      @Field('com.test.doc.Account[]')
+      children: AccountDto[] = [];
     }
     const schemas = new SchemaBuilder();
     const schema = schemas.of(AccountDto);
@@ -1237,7 +1328,8 @@ class HoldDto {
   @Field('com.test.doc.HoldStatus')
   status!: HoldStatus;
 
-  @Field('com.test.doc.Priority | undefined') priority?: Priority;
+  @Field('com.test.doc.Priority | undefined')
+  priority?: Priority;
 }
 
 describe('deprecated values', () => {
