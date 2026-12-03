@@ -48,7 +48,7 @@ Stability: experimental, no stability promise yet.
 The AsyncAPI viewer for the AsyncAPI documents of `@leyyo/doc-asyncapi`: the page and its files,
 served by the HTTP server next to the documents, from the standalone bundle of the npm package
 `@asyncapi/react-component` (it needs no React of the application; never a CDN, some networks
-block them).
+block them; doc-t171).
 
 ```bash
 npm install @leyyo/doc-asyncapi-ui @leyyo/doc-asyncapi @leyyo/doc @leyyo/common-http @leyyo/server @leyyo/core

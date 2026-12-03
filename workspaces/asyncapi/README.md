@@ -122,9 +122,9 @@ AsyncApiProvider.create()
   route. `.doc({ path })` serves it elsewhere, `.doc({ path: false })` only builds it;
   `document()` builds it at any time. `AsyncApiHost` documents the classes of the application it
   runs in: the senders, readers and WebSocket controllers its container sees, never every such
-  class of the process, so an application started with its own `classes` (a test lifecycle too)
+  class of the process (doc-t163), so an application started with its own `classes` (a test lifecycle too)
   shows only its own, and a class that is only imported is no longer in the served document; an
-  application on the global container (`bootstrap` without `classes`) never notices.
+  application on the global container (`bootstrap` without `classes`) never notices (doc-t29).
   `document()` takes a list of classes or a container, the global one by default, as `document()`
   of `OpenApiProvider` does: `document([OrderProducer])`, `document(container)`.
   `@leyyo/doc-asyncapi-ui` shows it in a page at

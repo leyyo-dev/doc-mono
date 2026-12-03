@@ -26,6 +26,7 @@ import {
   logger,
   packageAssets,
   packageGuard,
+  parseInput,
   PartialType,
   Pii,
   Port,
@@ -165,6 +166,35 @@ describe('doc decorators', () => {
     class PlainAddressDto extends AddressDto {}
     testMatch.same(docOf(TownDto, 'city').examples, ['Bodrum']);
     testMatch.same(docOf(PlainAddressDto, 'city').examples, ['Istanbul', 'Ankara']);
+  });
+
+  test('[doc-t169] the doc decorators never change what runs: the input pipeline answers the same', () => {
+    class PlainNoteDto {
+      @Field('leyyo.core.PlainText') text!: string;
+      @Field('leyyo.core.Integer | undefined') count?: number;
+    }
+    @Description('A note')
+    @Tag('notes')
+    class DescribedNoteDto {
+      @Description('What it says')
+      @Example('Hello')
+      @Field('leyyo.core.PlainText')
+      text!: string;
+      @Example(3) @Field('leyyo.core.Integer | undefined') count?: number;
+    }
+    for (const input of [{ text: 'Hi', count: 2 }, { text: 'Hi' }]) {
+      const described = parseInput<DescribedNoteDto>(input, DescribedNoteDto);
+      const plain = parseInput<PlainNoteDto>(input, PlainNoteDto);
+      testMatch.same(Object.entries(described), Object.entries(plain));
+    }
+    for (const input of [{ text: '' }, { text: 'Hi', count: 'many' }, {}]) {
+      const code = testTool.codeOf(() => parseInput(input, PlainNoteDto));
+      assert.ok(code);
+      assert.equal(
+        testTool.codeOf(() => parseInput(input, DescribedNoteDto)),
+        code,
+      );
+    }
   });
 });
 
@@ -678,6 +708,23 @@ describe('schema', () => {
       minLength: 1,
       'x-leyyo-pipes': [{ pipe: 'com.test.doc.Shorten', mode: 'response', options: 20 }],
     });
+  });
+
+  test('[doc-t170] a log pipe is never listed in x-leyyo-pipes, on either side', () => {
+    const Mask = definePipe({
+      fqn: 'com.test.doc.Mask',
+      mode: 'log',
+      transform: () => '***',
+    });
+    class Secretive {
+      @Field('leyyo.core.PlainText') @Mask() code!: string;
+    }
+    for (const direction of ['input', 'output'] as const) {
+      testMatch.same(new SchemaBuilder({ direction }).fields(Secretive)[0]?.schema, {
+        type: 'string',
+        minLength: 1,
+      });
+    }
   });
 
   test('[doc-t56] nameSuffix names the class definitions of a builder apart', () => {

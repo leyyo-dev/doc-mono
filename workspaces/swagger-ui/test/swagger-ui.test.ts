@@ -71,6 +71,23 @@ describe('page', () => {
     assert.equal(doc.status, 200);
   });
 
+  test('[doc-t172] the page and its start script load nothing from another host (never a CDN)', async () => {
+    const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+    OpenApiProvider.create().attach();
+    await start();
+    const html = String(
+      (await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi' })).body,
+    );
+    const links = [...html.matchAll(/\b(?:src|href)="([^"]*)"/g)].map((m) => m[1] ?? '');
+    assert.ok(links.length > 0);
+    assert.ok(
+      links.every((l) => l.startsWith('/orders-api/infra/openapi/')),
+      links.join(', '),
+    );
+    const init = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi/init.js' });
+    assert.doesNotMatch(String(init.body), /(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}\//i);
+  });
+
   test('[doc-t105] several documents get a picker; the page may move', async () => {
     const memory = MemoryHttpProvider.create().http({}).attach();
     OpenApiProvider.create().doc({ title: 'public' }).attach();

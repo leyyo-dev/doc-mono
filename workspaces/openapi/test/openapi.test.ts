@@ -335,6 +335,8 @@ describe('document', () => {
       'application/json'
     ]?.['example'];
     testMatch.same(Object.keys(list as object), ['items', 'pagination']);
+    // The paging is in the body only: the answer describes no headers.
+    assert.equal(answer?.['headers'], undefined);
     testMatch.like(answer, {
       description: 'A page of records',
       content: {

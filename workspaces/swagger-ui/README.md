@@ -46,7 +46,7 @@ Stability: experimental, no stability promise yet.
 
 Swagger UI for the OpenAPI documents of `@leyyo/doc-openapi`: the page and its files, served by
 the HTTP server next to the documents, from the npm package `swagger-ui-dist` (never a CDN; some
-networks block them).
+networks block them; doc-t172).
 
 ```bash
 npm install @leyyo/doc-swagger-ui @leyyo/doc-openapi @leyyo/doc @leyyo/common-http @leyyo/server @leyyo/core
