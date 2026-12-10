@@ -56,6 +56,11 @@ const widget = extension?.widget as FieldWidget | undefined;
   `hint`, `info`, `placeholder` (each `true`: its text is in the texts of the DTO), `modes`,
   `card`. `FormWidget` is the one of a DTO: `{ form: { sections, sectionList?, groups? } }`, a
   `FormGroup` (`{ parent?, layout? }`) per section inside another.
+- `WIDGET_CHOICES` / `WidgetKind`: the widgets a field may be shown with by the kind of its
+  schema, the default first, for the types that name none. `UiProperty.widgets` lists the ones
+  of a field.
+- `UiOverlay`, `UiOverlayGroup`, `UiOverlayProperty`: the changes of a designer to a descriptor
+  (`src/assets/leyyo/ui-overlay/<fqn>.json`), only how a DTO is shown.
 - `UiMode` / `UiModeItems` (`create`, `edit`, `view`, `clone`), `UiAccess` / `UiAccessItems`
   (`editable`, `read-only`, `hidden`), `CardSlot` / `CardSlotItems` (`title`, `subtitle`,
   `body`, `badge`, `media`).

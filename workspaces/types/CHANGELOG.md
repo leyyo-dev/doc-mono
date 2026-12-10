@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.3 (2026-12-10)
+
+doc: designer overlays and the widget choices of a field in the UI descriptor
+
 ## 2.0.2 (2026-12-10)
 
 doc: UI descriptor modes, card places, placeholder and nested sections; @Widget texts are true flags

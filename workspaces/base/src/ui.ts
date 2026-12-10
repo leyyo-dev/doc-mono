@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { classOfNode, DeveloperError, getFqn, type AnyClass, type TypeNode } from '@leyyo/core';
 import {
   LEYYO_KEYWORD,
+  WIDGET_CHOICES,
+  WidgetTypeItems,
   type CardSlot,
   type FieldWidget,
   type FormGroup,
@@ -12,13 +14,27 @@ import {
   type UiGroup,
   type UiList,
   type UiMode,
+  type UiOverlay,
   type UiProperty,
   type UiRules,
   type UiValues,
+  type WidgetKind,
   type WidgetType,
 } from '@leyyo/doc-types';
 import { docOf } from './decorators.ts';
 import { SchemaBuilder, type JsonSchema } from './schema.ts';
+import { typeWidgets } from './type-widgets.ts';
+import { uiOverlayTool } from './ui-overlay.tool.ts';
+
+/** The options of `uiOf`. */
+export interface UiOptions {
+  /**
+   * The overlays of a designer by the FQN of their DTO (`src/assets/leyyo/ui-overlay/<fqn>.json`,
+   * which `leyyo ui` reads): each goes on the descriptor of its DTO, the one asked for and the ones
+   * in `defs`.
+   */
+  readonly overlays?: Readonly<Record<string, UiOverlay>>;
+}
 
 /** The keywords of JSON Schema a front end checks, as `UiRules` names them. */
 const RULE_KEYWORDS: readonly Exclude<keyof UiRules, 'isUnique'>[] = [
@@ -35,8 +51,8 @@ const RULE_KEYWORDS: readonly Exclude<keyof UiRules, 'isUnique'>[] = [
   'maxItems',
 ];
 
-/** The widget of a text by its JSON Schema format. */
-const FORMAT_WIDGETS: Readonly<Record<string, WidgetType>> = {
+/** The kind of a text by its JSON Schema format. */
+const FORMAT_KINDS: Readonly<Record<string, WidgetKind>> = {
   email: 'email',
   'date-time': 'date-time',
   date: 'date',
@@ -65,6 +81,8 @@ class UiBuilder {
   private readonly _defs = new Map<string, UiDef>();
   /** The DTOs being built, so a DTO that holds itself is linked, never built again. */
   private readonly _building = new Set<string>();
+
+  constructor(private readonly _options: UiOptions) {}
 
   /** The descriptor of `cls`. */
   descriptor(cls: AnyClass): UiDescriptor {
@@ -103,16 +121,21 @@ class UiBuilder {
         fieldWidget,
       );
     }
+    const overlay = this._options.overlays?.[name];
+    const shown =
+      overlay === undefined ? properties : uiOverlayTool.properties(name, properties, overlay);
+    const given = formOptions?.groups ?? {};
+    const groups = this._groups(
+      name,
+      shown,
+      formOptions?.sectionList ?? [],
+      overlay === undefined ? given : uiOverlayTool.given(given, overlay),
+    );
     const def: UiDef = {
       name,
-      layout: formOptions?.sections ?? 'plain',
-      properties: this._cards(properties),
-      groups: this._groups(
-        name,
-        properties,
-        formOptions?.sectionList ?? [],
-        formOptions?.groups ?? {},
-      ),
+      layout: overlay?.layout ?? formOptions?.sections ?? 'plain',
+      properties: this._cards(shown),
+      groups: overlay === undefined ? groups : uiOverlayTool.groups(name, groups, overlay),
     };
     this._defs.set(name, def);
     this._building.delete(name);
@@ -221,10 +244,15 @@ class UiBuilder {
     const list = objectOf(extension['list']) as UiList | undefined;
     const filter = objectOf(extension['filter']) as UiFilter | undefined;
     const key = `property.${field}`;
+    const widgets: readonly [WidgetType, ...WidgetType[]] =
+      widget?.type === undefined
+        ? this._widgets(schema, extension, itemNode, item !== undefined)
+        : [widget.type];
     const isReadOnly = given['readOnly'] === true || schema['readOnly'] === true;
     const isWriteOnly = given['writeOnly'] === true || schema['writeOnly'] === true;
     return {
-      widget: widget?.type ?? this._widget(schema, extension, item !== undefined),
+      widget: widgets[0],
+      widgets,
       title: { root: owner, key },
       ...(widget?.hint === true ? { hint: { root: owner, key: `${key}#hint` } } : {}),
       ...(widget?.info === true ? { info: { root: owner, key: `${key}#info` } } : {}),
@@ -327,12 +355,35 @@ class UiBuilder {
     return Object.keys(rules).length === 0 ? undefined : rules;
   }
 
-  /** The default widget of a field by its schema, when the DTO names none. */
-  private _widget(
+  /**
+   * The widgets of a field when the DTO fixes none, the default first: the ones its validators
+   * name (`x-leyyo.widgets`), else the ones of its type (`typeWidgets`), else `WIDGET_CHOICES` by
+   * the kind of its schema.
+   */
+  private _widgets(
+    schema: JsonSchema,
+    extension: Readonly<Record<string, unknown>>,
+    node: TypeNode,
+    isDto: boolean,
+  ): readonly [WidgetType, ...WidgetType[]] {
+    const named = extension['widgets'];
+    if (
+      Array.isArray(named) &&
+      named.length > 0 &&
+      named.every((w) => (WidgetTypeItems as readonly unknown[]).includes(w))
+    ) {
+      return named as unknown as readonly [WidgetType, ...WidgetType[]];
+    }
+    const ofType = node.kind === 'ref' ? typeWidgets.of(node.name) : undefined;
+    return ofType ?? WIDGET_CHOICES[this._kind(schema, extension, isDto)];
+  }
+
+  /** The kind of the schema of a field, the key of its widgets in `WIDGET_CHOICES`. */
+  private _kind(
     schema: JsonSchema,
     extension: Readonly<Record<string, unknown>>,
     isDto: boolean,
-  ): WidgetType {
+  ): WidgetKind {
     const relation = objectOf(extension['relation']);
     if (relation !== undefined) {
       return relation['kind'] === 'many-to-many' || relation['kind'] === 'one-to-many'
@@ -345,29 +396,29 @@ class UiBuilder {
     const items = objectOf(schema['items']);
     if (schema['type'] === 'array') {
       if (items?.['enum'] !== undefined) {
-        return 'multi-combo';
+        return 'value-list';
       }
       if (isDto) {
-        return 'table';
+        return 'dto-list';
       }
-      return items?.['type'] === 'string' ? 'tags' : 'list';
+      return items?.['type'] === 'string' ? 'text-list' : 'list';
     }
     if (schema['enum'] !== undefined) {
-      return 'combo';
+      return 'values';
     }
     if (isDto) {
-      return 'group';
+      return 'dto';
     }
     switch (schema['type']) {
       case 'number':
       case 'integer':
         return 'number';
       case 'boolean':
-        return 'checkbox';
+        return 'boolean';
       case 'object':
-        return 'key-value';
+        return 'map';
       case 'string':
-        return FORMAT_WIDGETS[String(schema['format'])] ?? 'text';
+        return FORMAT_KINDS[String(schema['format'])] ?? 'text';
       default:
         return 'text';
     }
@@ -379,9 +430,12 @@ class UiBuilder {
  * filter and card settings and what each mode of the form does with them, and its groups, every default resolved from its JSON Schema (`x-leyyo`
  * included), with the DTOs its fields hold in `defs`. A front end shows a form, a list or a filter
  * from it without reading JSON Schema; it is generated, never written by hand.
+ * The overlays of `options` go on top (`UiOverlay`): how a designer shows the DTO, never what it
+ * is; the `hash` covers them.
  * @throws {DeveloperError} `leyyo.doc.ui-no-fqn` (a DTO without an FQN), `leyyo.doc.ui-union`
- * (a field of several types).
+ * (a field of several types), `leyyo.doc.ui-overlay` (an overlay that changes what the DTO is or
+ * picks a widget the field does not allow).
  */
-export function uiOf(cls: AnyClass): UiDescriptor {
-  return new UiBuilder().descriptor(cls);
+export function uiOf(cls: AnyClass, options: UiOptions = {}): UiDescriptor {
+  return new UiBuilder(options).descriptor(cls);
 }

@@ -12,7 +12,15 @@ import {
   type ValidatorSpec,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { uiFiles, uiOf, Widget, type CliRequest } from '@leyyo/doc';
+import {
+  typeWidgets,
+  uiFiles,
+  uiOf,
+  WIDGET_CHOICES,
+  Widget,
+  type CliRequest,
+  type UiOverlay,
+} from '@leyyo/doc';
 import { vitestKit } from '@leyyo/test/vitest';
 
 const limitSpec = (fqn: string, keyword: string): ValidatorSpec<number> => ({
@@ -129,6 +137,7 @@ describe('UI descriptor', () => {
     const p = ui.properties;
     testMatch.same(p['code'], {
       widget: 'text',
+      widgets: WIDGET_CHOICES.text,
       title: { root: 'com.test.ui.Order', key: 'property.code' },
       hint: { root: 'com.test.ui.Order', key: 'property.code#hint' },
       group: 'main',
@@ -156,7 +165,12 @@ describe('UI descriptor', () => {
     });
     testMatch.like(p['memo'], { widget: 'text', isNullable: true });
     testMatch.like(p['pin'], { widget: 'password', isWriteOnly: true });
-    testMatch.like(p['note'], { widget: 'textarea', options: { rows: 4 }, group: 'notes' });
+    testMatch.like(p['note'], {
+      widget: 'textarea',
+      widgets: ['textarea'],
+      options: { rows: 4 },
+      group: 'notes',
+    });
     testMatch.like(p['lines'], { widget: 'table', item: 'com.test.ui.Line', group: 'lines' });
     testMatch.like(p['first'], { widget: 'group', item: 'com.test.ui.Line', isRequired: false });
     // A DTO a field holds is described once, in defs.
@@ -315,6 +329,109 @@ describe('UI descriptor: modes, cards and sections', () => {
   });
 });
 
+const NamedWidgets = defineValidator({
+  fqn: 'com.test.ui.NamedWidgets',
+  message: 'Named widgets',
+  check: () => undefined,
+  properties: { 'json-schema': () => ({ 'x-leyyo': { widgets: ['color', 'text'] } }) },
+});
+defineLiteral(['try', 'eur'] as const, 'com.test.ui.Money');
+typeWidgets.define('com.test.ui.Money', ['currency', 'combo']);
+
+@Fqn('com.test.ui.Price')
+@Dto()
+class Price {
+  @Field('com.test.ui.Money')
+  money!: string;
+  @Field('leyyo.core.PlainText')
+  @NamedWidgets(undefined)
+  shade!: string;
+  @Field('boolean')
+  isOn!: boolean;
+}
+
+/** The overlay of Account, valid, with what a test adds. */
+const overlayOf = (extra: Record<string, unknown> = {}): UiOverlay => ({
+  formatVersion: 1,
+  name: 'com.test.ui.Account',
+  ...extra,
+});
+
+describe('UI descriptor: widgets and overlays', () => {
+  test('[doc-t195] the widgets of a field: the DTO fixes one, else its validators or its type name them, else its kind', () => {
+    const p = uiOf(Price).properties;
+    testMatch.like(p['money'], { widget: 'currency', widgets: ['currency', 'combo'] });
+    testMatch.like(p['shade'], { widget: 'color', widgets: ['color', 'text'] });
+    testMatch.like(p['isOn'], { widget: 'checkbox', widgets: WIDGET_CHOICES.boolean });
+    assert.equal(
+      testTool.codeOf(() => {
+        typeWidgets.define('com.test.ui.Wrong', ['dial' as never]);
+      }),
+      'leyyo.doc.invalid-widget',
+    );
+  });
+
+  test('[doc-t196] an overlay changes how the DTO is shown: widgets, groups, order, texts, list, card, narrower modes', () => {
+    const base = uiOf(Account);
+    const ui = uiOf(Account, {
+      overlays: {
+        'com.test.ui.Account': overlayOf({
+          layout: 'stepper',
+          order: ['city', 'gone'],
+          groups: {
+            address: { order: 0, title: { root: 'com.test.ui.Account', key: 'section.where' } },
+            extra: { parent: 'main' },
+          },
+          properties: {
+            name: { widget: 'textarea', group: 'extra', placeholder: null, card: 'badge' },
+            phone: { group: null, list: { isDefault: false }, hint: { root: 'x', key: 'y' } },
+            pin: { modes: { edit: 'hidden' } },
+            gone: { widget: 'text' },
+          },
+        }),
+      },
+    });
+    assert.notEqual(ui.hash, base.hash);
+    assert.equal(ui.layout, 'stepper');
+    testMatch.same(Object.keys(ui.properties), ['city', 'id', 'name', 'phone', 'pin']);
+    const p = ui.properties;
+    testMatch.like(p['name'], { widget: 'textarea', group: 'extra', card: 'badge' });
+    assert.equal(p['name']?.placeholder, undefined);
+    assert.equal(p['phone']?.group, undefined);
+    assert.equal(p['phone']?.list, undefined);
+    testMatch.same(p['phone']?.hint, { root: 'x', key: 'y' });
+    assert.equal(p['pin']?.modes.edit, 'hidden');
+    testMatch.same(p['name']?.rules, base.properties['name']?.rules);
+    testMatch.like(ui.groups, {
+      address: { order: 0, parent: 'contact', title: { key: 'section.where' } },
+      phones: { order: 1, parent: 'contact' },
+      extra: { order: 0, parent: 'main' },
+      main: { layout: 'plain' },
+    });
+  });
+
+  test('[doc-t197] an overlay that changes what the DTO is, widens a mode or picks a widget the field does not allow is refused', () => {
+    const refused = (extra: Record<string, unknown>): string | undefined =>
+      testTool.codeOf(() =>
+        uiOf(Account, { overlays: { 'com.test.ui.Account': overlayOf(extra) } }),
+      );
+    const code = 'leyyo.doc.ui-overlay';
+    assert.equal(refused({ properties: { name: { isRequired: false } } }), code);
+    assert.equal(refused({ properties: { name: { rules: { maxLength: 9 } } } }), code);
+    assert.equal(refused({ properties: { name: { list: { isSortable: true } } } }), code);
+    assert.equal(refused({ properties: { name: { widget: 'checkbox' } } }), code);
+    assert.equal(refused({ properties: { id: { modes: { create: 'editable' } } } }), code);
+    assert.equal(refused({ properties: { name: { card: 'footer' } } }), code);
+    assert.equal(refused({ fields: [] }), code);
+    assert.equal(refused({ name: 'com.test.ui.Other' }), code);
+    assert.equal(refused({ formatVersion: 2 }), code);
+    assert.equal(refused({ groups: { a: { parent: 'missing' } } }), code);
+    assert.equal(refused({ groups: { contact: { parent: 'phones' } } }), code);
+    assert.equal(refused({ groups: { main: { order: -1 } } }), code);
+    assert.equal(refused({}), undefined);
+  });
+});
+
 describe('leyyo ui', () => {
   test('[doc-t190] the descriptors go into the types package of a monorepo, else into the project', () => {
     const mono = vitestKit.tempFolder({ 'workspaces/types/package.json': '{}' });
@@ -372,6 +489,43 @@ describe('leyyo ui', () => {
     await assert.rejects(
       uiFiles.run(missing),
       testMatch.error({ code: 'leyyo.doc.cli.not-built' }),
+    );
+  });
+});
+
+describe('leyyo ui: overlays', () => {
+  test('[doc-t198] leyyo ui reads the overlays next to the DTOs and puts them on; a file of another DTO is refused', async () => {
+    (globalThis as Record<string, unknown>)['leyyoUiLine'] = Line;
+    const folder = vitestKit.tempFolder({
+      'dist/line.js': 'export const Line = globalThis.leyyoUiLine;\n',
+      'src/assets/leyyo/ui-overlay/com.test.ui.Line.json': JSON.stringify({
+        formatVersion: 1,
+        name: 'com.test.ui.Line',
+        properties: { qty: { widget: 'slider' } },
+      }),
+    });
+    const overlays = uiFiles.overlaysOf([folder.path]);
+    testMatch.same(Object.keys(overlays), ['com.test.ui.Line']);
+    const out = folder.pathOf('ui');
+    await uiFiles.run({
+      command: 'ui',
+      args: ['--out', out],
+      project: {},
+      definitions: [{ kind: 'dto', name: 'Line', dir: folder.path, file: 'src/line.ts' }],
+    });
+    const written = JSON.parse(
+      fs.readFileSync(folder.pathOf('ui/com.test.ui.Line.json'), 'utf8'),
+    ) as { properties: { qty: { widget: string } } };
+    assert.equal(written.properties.qty.widget, 'slider');
+    folder.write({
+      'src/assets/leyyo/ui-overlay/com.test.ui.Other.json': JSON.stringify({
+        formatVersion: 1,
+        name: 'com.test.ui.Line',
+      }),
+    });
+    assert.equal(
+      testTool.codeOf(() => uiFiles.overlaysOf([folder.path])),
+      'leyyo.doc.ui-overlay',
     );
   });
 });

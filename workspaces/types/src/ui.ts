@@ -66,6 +66,11 @@ export interface UiFilter {
 export interface UiProperty {
   /** The widget that shows and edits it. */
   readonly widget: WidgetType;
+  /**
+   * The widgets it may be shown with, the default first: only `widget` when the DTO fixes it
+   * (`@Widget({ type })`), else the ones its type names, else `WIDGET_CHOICES` by its kind.
+   */
+  readonly widgets: readonly [WidgetType, ...WidgetType[]];
   /** The label: `{ root: <DTO FQN>, key: 'property.<field>' }`. */
   readonly title: UiText;
   /** A short text with the field (`property.<field>#hint`), when the DTO asks for one. */

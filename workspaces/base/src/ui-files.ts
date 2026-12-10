@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { DeveloperError, logger, type AnyClass } from '@leyyo/core';
+import { DeveloperError, getFqn, logger, type AnyClass } from '@leyyo/core';
+import type { UiOverlay } from '@leyyo/doc-types';
 import { apiDocCli, type CliRequest } from './api-doc-cli.ts';
 import { uiOf } from './ui.ts';
 
@@ -10,6 +11,9 @@ const KINDS: readonly string[] = ['dto', 'entity'];
 
 /** The folder of the descriptors below `src/assets` of their package. */
 const FOLDER = path.join('src', 'assets', 'leyyo', 'ui');
+
+/** The folder of the overlays of a designer below a package, next to its code. */
+const OVERLAY_FOLDER = path.join('src', 'assets', 'leyyo', 'ui-overlay');
 
 /** The index file of the folder. */
 const INDEX = 'index.json';
@@ -20,7 +24,8 @@ const log = logger.named('leyyo.doc.UiFiles');
  * Writes the UI descriptors of a project's DTOs (`leyyo ui`): one `<fqn>.json` per DTO and an
  * `index.json`, into `workspaces/types/src/assets/leyyo/ui/` of a monorepo (the `{name}-types`
  * package front ends depend on), else into `src/assets/leyyo/ui/` of the project; `--out` gives
- * another folder. Files of DTOs that are gone are removed. With `--check` nothing is written and
+ * another folder. Files of DTOs that are gone are removed. The overlays of a designer
+ * (`src/assets/leyyo/ui-overlay/<fqn>.json` of the package of the DTO) go on top. With `--check` nothing is written and
  * an out-of-date folder is the developer error `leyyo.doc.ui.out-of-date`.
  */
 export interface UiFiles {
@@ -28,8 +33,21 @@ export interface UiFiles {
   run(request: CliRequest): Promise<void>;
   /** The folder the descriptors go into, for the project at `root`. */
   folderOf(root: string, out: string | undefined): string;
-  /** The files of the folder by name, their text: one per class and the index. */
-  filesOf(classes: readonly AnyClass[]): ReadonlyMap<string, string>;
+  /**
+   * The files of the folder by name, their text: one per class and the index, with the overlays
+   * of the designer on top.
+   */
+  filesOf(
+    classes: readonly AnyClass[],
+    overlays?: Readonly<Record<string, UiOverlay>>,
+  ): ReadonlyMap<string, string>;
+  /**
+   * The overlays of a designer in the packages at `dirs` (`src/assets/leyyo/ui-overlay/<fqn>.json`),
+   * by the FQN of their DTO.
+   * @throws {DeveloperError} `leyyo.doc.ui-overlay`: a file that is not JSON or is named after
+   * another DTO than it holds.
+   */
+  overlaysOf(dirs: readonly string[]): Readonly<Record<string, UiOverlay>>;
 }
 
 class UiFilesImpl implements UiFiles {
@@ -37,7 +55,19 @@ class UiFilesImpl implements UiFiles {
     const root = process.cwd();
     const folder = this.folderOf(root, apiDocCli.flag(request, 'out'));
     const isCheck = request.args.includes('--check');
-    const files = this.filesOf(await this._load(request));
+    const classes = await this._load(request);
+    const overlays = this.overlaysOf([...new Set(request.definitions.map((d) => d.dir))]);
+    const described = new Set(
+      classes.map((c) => getFqn(c)).filter((n): n is string => n !== undefined),
+    );
+    const orphans = Object.keys(overlays).filter((n) => !described.has(n));
+    if (orphans.length > 0) {
+      log.warn('overlays of DTOs the project does not have; left out', {
+        dtos: orphans,
+        fix: `Remove their files from ${OVERLAY_FOLDER}.`,
+      });
+    }
+    const files = this.filesOf(classes, overlays);
     const stale = this._stale(folder, files);
     if (isCheck) {
       if (stale.length > 0) {
@@ -75,11 +105,53 @@ class UiFilesImpl implements UiFiles {
       : path.join(root, FOLDER);
   }
 
-  filesOf(classes: readonly AnyClass[]): ReadonlyMap<string, string> {
+  overlaysOf(dirs: readonly string[]): Readonly<Record<string, UiOverlay>> {
+    const overlays: Record<string, UiOverlay> = {};
+    for (const dir of dirs) {
+      const folder = path.join(dir, OVERLAY_FOLDER);
+      if (!fs.existsSync(folder)) {
+        continue;
+      }
+      for (const file of fs
+        .readdirSync(folder)
+        .filter((f) => f.endsWith('.json'))
+        .sort()) {
+        const name = file.slice(0, -'.json'.length);
+        const where = path.join(folder, file);
+        let overlay: UiOverlay;
+        try {
+          overlay = JSON.parse(fs.readFileSync(where, 'utf8')) as UiOverlay;
+        } catch (e) {
+          throw new DeveloperError('leyyo.doc.ui-overlay', `${where} is not JSON`, {
+            file: where,
+            cause: e,
+            fix: 'Correct the file, or open the DTO in the designer again.',
+          });
+        }
+        if (overlay.name !== name) {
+          throw new DeveloperError(
+            'leyyo.doc.ui-overlay',
+            `${where} holds the overlay of ${overlay.name}`,
+            {
+              file: where,
+              fix: `Name the file ${overlay.name}.json, or correct its name.`,
+            },
+          );
+        }
+        overlays[name] = overlay;
+      }
+    }
+    return overlays;
+  }
+
+  filesOf(
+    classes: readonly AnyClass[],
+    overlays: Readonly<Record<string, UiOverlay>> = {},
+  ): ReadonlyMap<string, string> {
     const files = new Map<string, string>();
     const items: { name: string; hash: string; file: string }[] = [];
     for (const cls of classes) {
-      const ui = uiOf(cls);
+      const ui = uiOf(cls, { overlays });
       const file = `${ui.name}.json`;
       files.set(file, `${JSON.stringify(ui, null, 2)}\n`);
       items.push({ name: ui.name, hash: ui.hash, file });

@@ -280,6 +280,38 @@ ui.properties['code'];
   gone are removed (doc-t190, doc-t191). Commit the folder; `leyyo ui --check` fails when it is
   out of date. The package exports it with `"./ui/*": "./dist/assets/leyyo/ui/*"` (the command
   warns when a published package does not), so a front end imports `@velo/order-types/ui/velo.order.Order.json`.
+- `widgets` of a property (doc-t195): the widgets it may be shown with, `widget` (the default)
+  first. Only the one of `@Widget({ type })` when the DTO fixes it; else the ones its validators
+  name in their schema part (`{ 'x-leyyo': { widgets: ['color', 'text'] } }`), else the ones of
+  its type (`typeWidgets.define('leyyo.caller.CurrencyCode', ['currency', 'combo'])`), else
+  `WIDGET_CHOICES` of `@leyyo/doc-types` by the kind of its schema (`text`, `email`, `values`,
+  `number`, `boolean`, `dto-list`, `ref`, ...).
+- An overlay (`UiOverlay`, doc-t196, doc-t197) is how a designer changes the view of a DTO: a
+  file next to its code, `src/assets/leyyo/ui-overlay/<fqn>.json` of the package of the DTO,
+  committed and reviewed. `uiOf(cls, { overlays })` puts it on the descriptor (and on the ones in
+  `defs`), and `hash` covers it; `leyyo ui` reads the overlays of the packages it describes
+  (doc-t198).
+  ```json
+  {
+    "formatVersion": 1,
+    "name": "velo.order.Order",
+    "layout": "stepper",
+    "order": ["code", "customer"],
+    "groups": { "address": { "parent": "main", "order": 0 } },
+    "properties": {
+      "note": { "widget": "markdown", "group": "address", "hint": null },
+      "code": { "card": "title", "modes": { "edit": "read-only" } }
+    }
+  }
+  ```
+  It changes only how the DTO is shown: the layout, the order of the fields, the groups (their
+  titles, places, parents and layouts, new ones too), and per field its widget (one of
+  `widgets`), group, text keys (`title`, `hint`, `info`, `placeholder`; `null` removes one),
+  default column (`list.isDefault`), card place and modes, each only narrower (`editable` to
+  `read-only` or `hidden`). Any other key (`isRequired`, `rules`, `values`, `list.isSortable`,
+  `filter`, ...), a wider mode, a widget the field does not allow, another DTO or version, a group
+  inside an unknown one or inside itself is `leyyo.doc.ui-overlay`. Fields it names that the DTO
+  no longer has, and overlays of DTOs that are gone, are left out with a warning.
 - A DTO without an FQN is `leyyo.doc.ui-no-fqn`; a field of several types (a union other than
   with `null`) is `leyyo.doc.ui-union` (doc-t189).
 

@@ -5,6 +5,8 @@ export type { FieldWidget, FormGroup, FormWidget, LeyyoKeywordObject } from './t
 export { UiAccessItems, type UiAccess } from './ui-access.ts';
 export { UiModeItems, type UiMode } from './ui-mode.ts';
 export { WidgetTypeItems, type WidgetType } from './widget-type.ts';
+export type { UiOverlay, UiOverlayGroup, UiOverlayProperty } from './ui-overlay.ts';
+export { WIDGET_CHOICES, type WidgetKind } from './widget-choices.ts';
 export type {
   UiDef,
   UiDescriptor,
