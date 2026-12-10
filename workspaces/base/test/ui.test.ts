@@ -3,7 +3,9 @@ import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   defineLiteral,
+  definePipe,
   defineValidator,
+  PartialType,
   Dto,
   Email,
   Field,
@@ -527,5 +529,62 @@ describe('leyyo ui: overlays', () => {
       testTool.codeOf(() => uiFiles.overlaysOf([folder.path])),
       'leyyo.doc.ui-overlay',
     );
+  });
+});
+
+describe('defaults', () => {
+  const UiDefault = definePipe<unknown>({
+    fqn: 'com.test.ui.Default',
+    isDefault: true,
+    mode: 'beforeCast',
+    transform: (value, fallback) => value ?? fallback,
+  });
+
+  @Fqn('com.test.ui.Defaulted')
+  @Dto()
+  class Defaulted {
+    @UiDefault(5)
+    @Field('number')
+    count!: number;
+    @UiDefault(new Date(Date.UTC(2026, 0, 2)))
+    @Field('date')
+    since!: Date;
+    @UiDefault(new Map([['a', 1]]))
+    @Field('unknown')
+    map!: unknown;
+    @Field('string')
+    status = 'draft';
+    @Field('string[]')
+    tags: string[] = ['a'];
+    @Field('string')
+    token = Math.random().toString(36);
+    @Field('date')
+    createdAt = new Date();
+    @Field('string')
+    name!: string;
+  }
+
+  @Fqn('com.test.ui.DefaultedPatch')
+  @Dto()
+  class DefaultedPatch extends PartialType(Defaulted) {}
+
+  test('[doc-t210] a default comes from the default pipes, else a fixed initializer, as JSON; a partial DTO has none', () => {
+    const { properties } = uiOf(Defaulted);
+    const defaults = Object.fromEntries(
+      Object.entries(properties).map(([name, p]) => [name, p.default]),
+    );
+    testMatch.same(defaults, {
+      count: 5,
+      since: '2026-01-02T00:00:00.000Z',
+      // JSON cannot hold a map; a value made per record is no default.
+      map: undefined,
+      status: 'draft',
+      tags: ['a'],
+      token: undefined,
+      createdAt: undefined,
+      name: undefined,
+    });
+    const patch = uiOf(DefaultedPatch);
+    assert.ok(Object.values(patch.properties).every((p) => p.default === undefined));
   });
 });

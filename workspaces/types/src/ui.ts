@@ -83,6 +83,12 @@ export interface UiProperty {
   readonly group?: string;
   /** The field must have a value. */
   readonly isRequired: boolean;
+  /**
+   * The value a new record starts with, as JSON (a date as its ISO text): what the field's default
+   * pipes give (`@Default(x)`, `Integer<{ default: 10 }>`), else its initializer (`x = 10`).
+   * Absent on a read-only field and on a partial (PATCH) DTO; the edit mode never fills it in.
+   */
+  readonly default?: unknown;
   /** Only shown, never sent (`readOnly` in the schema). */
   readonly isReadOnly?: true;
   /** Only sent, never shown back (`writeOnly`: a password, a secret). */

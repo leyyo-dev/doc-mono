@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { classOfNode, DeveloperError, getFqn, type AnyClass, type TypeNode } from '@leyyo/core';
+import {
+  classOfNode,
+  DeveloperError,
+  getFqn,
+  isShape,
+  type AnyClass,
+  type FieldSpec,
+  type TypeNode,
+} from '@leyyo/core';
 import {
   LEYYO_KEYWORD,
   WIDGET_CHOICES,
@@ -78,6 +86,8 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
 /** Builds the UI descriptor of one DTO and of the DTOs its fields hold. */
 class UiBuilder {
   private readonly _schemas = new SchemaBuilder({ keepOtherSide: true });
+  /** Two instances per DTO, for the initializers of its fields; none when it cannot be made. */
+  private readonly _instances = new Map<AnyClass, readonly Readonly<Record<string, unknown>>[]>();
   private readonly _defs = new Map<string, UiDef>();
   /** The DTOs being built, so a DTO that holds itself is linked, never built again. */
   private readonly _building = new Set<string>();
@@ -119,6 +129,7 @@ class UiBuilder {
         field.node,
         field.isRequired,
         fieldWidget,
+        this._default(cls, field.spec),
       );
     }
     const overlay = this._options.overlays?.[name];
@@ -234,6 +245,7 @@ class UiBuilder {
     node: TypeNode,
     isRequired: boolean,
     widget: FieldWidget | undefined,
+    fallback: unknown,
   ): UiProperty {
     const { schema, isNullable } = this._unwrap(owner, field, given);
     const extension = objectOf(given[LEYYO_KEYWORD]) ?? {};
@@ -261,6 +273,7 @@ class UiBuilder {
         : {}),
       ...(widget?.section === undefined ? {} : { group: widget.section }),
       isRequired,
+      ...(fallback === undefined || isReadOnly ? {} : { default: fallback }),
       ...(isReadOnly ? { isReadOnly: true } : {}),
       ...(isWriteOnly ? { isWriteOnly: true } : {}),
       ...(isNullable ? { isNullable: true } : {}),
@@ -273,6 +286,83 @@ class UiBuilder {
       modes: this._modes(isReadOnly, isWriteOnly, widget?.modes),
       ...(widget?.card === undefined ? {} : { card: widget.card }),
     };
+  }
+
+  /**
+   * The default of a field as JSON: what its default pipes give a missing value (`@Default`, a
+   * format's `{ default }`), else its initializer (`x = 10`, `_initialOf`). A `PartialType` has
+   * neither (doc-199).
+   */
+  private _default(cls: AnyClass, spec: FieldSpec): unknown {
+    let value: unknown;
+    for (const pipe of spec.pipes.get('beforeCast') ?? []) {
+      if (pipe.spec.isDefault === true && pipe.scope === 'self') {
+        value = pipe.spec.transform(value, pipe.options, {
+          mode: 'beforeCast',
+          owner: cls,
+          field: spec.name,
+          scope: 'self',
+          node: spec.node,
+        });
+      }
+    }
+    if (value === undefined) {
+      return this._initialOf(cls, spec.name);
+    }
+    return this._json(value);
+  }
+
+  /**
+   * The initializer of a field as JSON, read from two instances of the DTO: one that differs
+   * between them (`id = randomUUID()`) or is a date (`createdAt = new Date()`) is made per record,
+   * so it is no default. None for a shape or a constructor that throws.
+   */
+  private _initialOf(cls: AnyClass, field: string): unknown {
+    let pair = this._instances.get(cls);
+    if (pair === undefined) {
+      pair = [];
+      if (!isShape(cls) && cls.length === 0) {
+        try {
+          const make = cls as new () => Record<string, unknown>;
+          pair = [new make(), new make()];
+        } catch {
+          pair = [];
+        }
+      }
+      this._instances.set(cls, pair);
+    }
+    const [first, second] = pair;
+    const value = first?.[field];
+    if (value === undefined || value instanceof Date) {
+      return undefined;
+    }
+    const json = this._json(value);
+    return JSON.stringify(json) === JSON.stringify(this._json(second?.[field])) ? json : undefined;
+  }
+
+  /**
+   * A value as JSON: a date as its ISO text; `undefined` for what JSON cannot hold (a map, a set,
+   * a class instance, a function, a number that is not finite), also inside objects and arrays.
+   */
+  private _json(value: unknown): unknown {
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+      return value;
+    }
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? value : undefined;
+    }
+    if (value instanceof Date) {
+      return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
+    }
+    if (Array.isArray(value)) {
+      const items = value.map((i: unknown) => this._json(i));
+      return items.includes(undefined) ? undefined : items;
+    }
+    if (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+      const entries = Object.entries(value).map(([k, v]) => [k, this._json(v)] as const);
+      return entries.some(([, v]) => v === undefined) ? undefined : Object.fromEntries(entries);
+    }
+    return undefined;
   }
 
   /**

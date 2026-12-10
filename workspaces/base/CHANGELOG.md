@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.37 (2026-12-10)
+
+doc: the default of a field in the UI descriptor, from its default pipes or a fixed initializer (doc-199)
+
 ## 2.0.36 (2026-12-10)
 
 doc: designer overlays and the widget choices of a field in the UI descriptor
