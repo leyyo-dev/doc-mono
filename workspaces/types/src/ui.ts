@@ -1,4 +1,7 @@
+import type { CardSlot } from './card-slot.ts';
 import type { FormLayout } from './form-layout.ts';
+import type { UiAccess } from './ui-access.ts';
+import type { UiMode } from './ui-mode.ts';
 import type { WidgetType } from './widget-type.ts';
 
 /**
@@ -69,6 +72,8 @@ export interface UiProperty {
   readonly hint?: UiText;
   /** A longer text on demand (`property.<field>#info`), when the DTO asks for one. */
   readonly info?: UiText;
+  /** A text in the empty field (`property.<field>#placeholder`), when the DTO asks for one. */
+  readonly placeholder?: UiText;
   /** The group it is shown in; absent: the top of the form, before the groups. */
   readonly group?: string;
   /** The field must have a value. */
@@ -91,15 +96,24 @@ export interface UiProperty {
   readonly list?: UiList;
   /** How a list filters it. */
   readonly filter?: UiFilter;
+  /**
+   * What each mode of the form does with it, resolved: every mode is given. A field hidden in
+   * every mode is not in the form at all (it may still be in the list or on the card).
+   */
+  readonly modes: Readonly<Record<UiMode, UiAccess>>;
+  /** Its place on the card of a list; absent: not on the card. */
+  readonly card?: CardSlot;
 }
 
 /** A group of fields: a section of the form. */
 export interface UiGroup {
+  /** Its label: `{ root: <DTO FQN>, key: 'section.<group>' }`. */
+  readonly title: UiText;
   /** The place among the groups of the same parent, from 0. */
   readonly order: number;
   /** The group it is inside; absent: a group of the top. */
   readonly parent?: string;
-  /** How its own groups are shown. */
+  /** How its own groups are shown; absent when it has none. */
   readonly layout?: FormLayout;
 }
 

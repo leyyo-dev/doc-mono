@@ -34,6 +34,18 @@ const Listed = defineValidator({
     }),
   },
 });
+const ServerSet = defineValidator({
+  fqn: 'com.test.ui.ServerSet',
+  message: 'Set by the server',
+  check: () => undefined,
+  properties: { 'json-schema': () => ({ readOnly: true }) },
+});
+const InList = defineValidator({
+  fqn: 'com.test.ui.InList',
+  message: 'In the list',
+  check: () => undefined,
+  properties: { 'json-schema': () => ({ 'x-leyyo': { list: { isDefault: true } } }) },
+});
 defineLiteral(['red', 'blue'] as const, 'com.test.ui.Color');
 
 @Fqn('com.test.ui.Line')
@@ -52,7 +64,7 @@ class Line {
 class Order {
   @Field('leyyo.core.PlainText')
   @MaxLength(20)
-  @Widget({ section: 'main', hint: 'The code on the invoice' })
+  @Widget({ section: 'main', hint: true })
   @Listed(undefined)
   code!: string;
   @Field('number | undefined')
@@ -91,7 +103,15 @@ describe('UI descriptor', () => {
     assert.equal(ui.formatVersion, 1);
     assert.equal(ui.name, 'com.test.ui.Order');
     assert.equal(ui.layout, 'tabs');
-    testMatch.same(ui.groups, { main: { order: 0 }, lines: { order: 1 }, notes: { order: 2 } });
+    const title = (key: string): { root: string; key: string } => ({
+      root: 'com.test.ui.Order',
+      key,
+    });
+    testMatch.same(ui.groups, {
+      main: { title: title('section.main'), order: 0 },
+      lines: { title: title('section.lines'), order: 1 },
+      notes: { title: title('section.notes'), order: 2 },
+    });
     testMatch.same(Object.keys(ui.properties), [
       'code',
       'discount',
@@ -116,6 +136,7 @@ describe('UI descriptor', () => {
       rules: { minLength: 1, maxLength: 20 },
       list: { isSortable: true },
       filter: { ops: ['eq'], isFavorite: true },
+      modes: { create: 'editable', edit: 'editable', view: 'read-only', clone: 'editable' },
     });
     testMatch.like(p['discount'], {
       widget: 'number',
@@ -175,6 +196,122 @@ describe('UI descriptor', () => {
       testTool.codeOf(() => uiOf(Either)),
       'leyyo.doc.ui-union',
     );
+  });
+});
+
+@Fqn('com.test.ui.Account')
+@Dto()
+@Widget({
+  form: {
+    sections: 'tabs',
+    sectionList: ['main', 'contact', 'phones', 'address'],
+    groups: { phones: { parent: 'contact' }, address: { parent: 'contact', layout: 'accordion' } },
+  },
+})
+class Account {
+  @Field('leyyo.core.PlainText')
+  @ServerSet(undefined)
+  id!: string;
+  @Field('leyyo.core.PlainText')
+  @InList(undefined)
+  @Widget({ section: 'main', placeholder: true, modes: { edit: 'read-only' } })
+  name!: string;
+  @Field('leyyo.core.PlainText')
+  @InList(undefined)
+  @Widget({ section: 'phones' })
+  phone!: string;
+  @Field('leyyo.core.PlainText')
+  @InList(undefined)
+  @Widget({ section: 'address' })
+  city!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  pin!: string;
+}
+
+describe('UI descriptor: modes, cards and sections', () => {
+  test('[doc-t192] each mode is resolved from the schema, @Widget({ modes }) over it; placeholder is a key', () => {
+    const p = uiOf(Account).properties;
+    testMatch.same(p['id']?.modes, {
+      create: 'hidden',
+      edit: 'read-only',
+      view: 'read-only',
+      clone: 'hidden',
+    });
+    testMatch.same(p['name']?.modes, {
+      create: 'editable',
+      edit: 'read-only',
+      view: 'read-only',
+      clone: 'editable',
+    });
+    testMatch.same(p['pin']?.modes, {
+      create: 'editable',
+      edit: 'editable',
+      view: 'hidden',
+      clone: 'editable',
+    });
+    testMatch.same(p['name']?.placeholder, {
+      root: 'com.test.ui.Account',
+      key: 'property.name#placeholder',
+    });
+    assert.equal(p['name']?.hint, undefined);
+  });
+
+  test('[doc-t193] the card takes the places @Widget gives, else the default columns of the list; sections nest', () => {
+    const ui = uiOf(Account);
+    testMatch.same(
+      Object.entries(ui.properties).map(([f, p]) => [f, p.card]),
+      [
+        ['id', undefined],
+        ['name', 'title'],
+        ['phone', 'subtitle'],
+        ['city', 'body'],
+        ['pin', undefined],
+      ],
+    );
+    @Fqn('com.test.ui.Badge')
+    @Dto()
+    class Badge {
+      @Field('leyyo.core.PlainText')
+      @InList(undefined)
+      name!: string;
+      @Field('leyyo.core.PlainText')
+      @Widget({ card: 'badge' })
+      state!: string;
+    }
+    const badge = uiOf(Badge).properties;
+    assert.equal(badge['name']?.card, undefined);
+    assert.equal(badge['state']?.card, 'badge');
+    const title = (key: string): { root: string; key: string } => ({
+      root: 'com.test.ui.Account',
+      key: `section.${key}`,
+    });
+    testMatch.same(ui.groups, {
+      main: { title: title('main'), order: 0 },
+      contact: { title: title('contact'), order: 1, layout: 'plain' },
+      phones: { title: title('phones'), order: 0, parent: 'contact' },
+      address: { title: title('address'), order: 1, parent: 'contact', layout: 'accordion' },
+    });
+  });
+
+  test('[doc-t194] @Widget refuses a text instead of true, an unknown mode, access or card place, and a wrong section tree', () => {
+    const refused = (options: Record<string, unknown>): string | undefined =>
+      testTool.codeOf(() => Widget(options));
+    assert.equal(refused({ hint: 'A text' }), 'leyyo.doc.invalid-widget');
+    assert.equal(refused({ modes: { list: 'hidden' } }), 'leyyo.doc.invalid-widget');
+    assert.equal(refused({ modes: { edit: 'locked' } }), 'leyyo.doc.invalid-widget');
+    assert.equal(refused({ card: 'footer' }), 'leyyo.doc.invalid-widget');
+    const form = (groups: Record<string, unknown>): Record<string, unknown> => ({
+      form: { sections: 'tabs', sectionList: ['a'], groups },
+    });
+    assert.equal(refused(form({ b: { parent: 'missing' } })), 'leyyo.doc.invalid-widget');
+    assert.equal(
+      refused(form({ b: { parent: 'c' }, c: { parent: 'b' } })),
+      'leyyo.doc.invalid-widget',
+    );
+    assert.equal(refused(form({ b: { layout: 'grid' } })), 'leyyo.doc.invalid-widget');
+    assert.equal(refused(form({ b: { parent: 'a', layout: 'stepper' } })), undefined);
+    assert.equal(refused({ hint: true, info: true, placeholder: true, card: 'title' }), undefined);
   });
 });
 

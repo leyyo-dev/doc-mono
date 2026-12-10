@@ -1,4 +1,7 @@
+import type { CardSlot } from './card-slot.ts';
 import type { FormLayout } from './form-layout.ts';
+import type { UiAccess } from './ui-access.ts';
+import type { UiMode } from './ui-mode.ts';
 import type { WidgetType } from './widget-type.ts';
 
 /**
@@ -12,10 +15,23 @@ export interface FieldWidget {
   readonly options?: Readonly<Record<string, unknown>>;
   /** The section of the form the field goes into (one of the class's `sectionList`). */
   readonly section?: string;
-  /** A short text shown with the field (under it, in the input). */
-  readonly hint?: string;
-  /** A longer text shown on demand (an info icon). */
-  readonly info?: string;
+  /**
+   * The field has a short text shown with it (under it): `property.<field>#hint` in the texts of
+   * the DTO (the leyyo `txt` rule); the code never holds the text itself.
+   */
+  readonly hint?: true;
+  /** The field has a longer text shown on demand (an info icon): `property.<field>#info`. */
+  readonly info?: true;
+  /** The field has a text shown in it while it is empty: `property.<field>#placeholder`. */
+  readonly placeholder?: true;
+  /**
+   * What a mode of the form does with the field, over the default of its schema (a `readOnly`
+   * field is hidden in `create` and `clone` and only shown in `edit`; a `writeOnly` one is hidden
+   * in `view`; `view` shows the others): `{ edit: 'read-only' }` for a field set once.
+   */
+  readonly modes?: Readonly<Partial<Record<UiMode, UiAccess>>>;
+  /** The place of the field on the card of a list (the list on a small screen). */
+  readonly card?: CardSlot;
 }
 
 /**
@@ -24,11 +40,28 @@ export interface FieldWidget {
  */
 export interface FormWidget {
   readonly form: {
-    /** How the sections of the fields are shown. */
+    /** How the sections of the top are shown. */
     readonly sections: FormLayout;
-    /** The sections in the order they are shown; the fields name theirs in `section`. */
+    /**
+     * The sections in the order they are shown, the ones inside other sections too; the fields
+     * name theirs in `section`.
+     */
     readonly sectionList?: readonly string[];
+    /**
+     * The sections inside other sections, and how a section shows its own: `{ address: { parent:
+     * 'main', layout: 'accordion' } }`. A parent is a section of `sectionList` or of this map; a
+     * section inside itself, directly or not, is refused.
+     */
+    readonly groups?: Readonly<Record<string, FormGroup>>;
   };
+}
+
+/** A section of a form inside another one, or one that shows its own sections in a layout. */
+export interface FormGroup {
+  /** The section it is inside. */
+  readonly parent?: string;
+  /** How its own sections are shown; `plain` when not given. */
+  readonly layout?: FormLayout;
 }
 
 /**

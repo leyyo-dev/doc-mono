@@ -2,12 +2,16 @@ import { createHash } from 'node:crypto';
 import { classOfNode, DeveloperError, getFqn, type AnyClass, type TypeNode } from '@leyyo/core';
 import {
   LEYYO_KEYWORD,
+  type CardSlot,
   type FieldWidget,
+  type FormGroup,
+  type UiAccess,
   type UiDef,
   type UiDescriptor,
   type UiFilter,
   type UiGroup,
   type UiList,
+  type UiMode,
   type UiProperty,
   type UiRules,
   type UiValues,
@@ -102,26 +106,102 @@ class UiBuilder {
     const def: UiDef = {
       name,
       layout: formOptions?.sections ?? 'plain',
-      properties,
-      groups: this._groups(properties, formOptions?.sectionList ?? []),
+      properties: this._cards(properties),
+      groups: this._groups(
+        name,
+        properties,
+        formOptions?.sectionList ?? [],
+        formOptions?.groups ?? {},
+      ),
     };
     this._defs.set(name, def);
     this._building.delete(name);
     return def;
   }
 
-  /** The groups: those of `sectionList` in its order, then the others the fields name. */
+  /**
+   * The groups: those of `sectionList` in its order, then the others of `groups`, then the others
+   * the fields name; each placed among the groups of its parent in that order. A group with groups
+   * inside shows them `plain` unless it says otherwise.
+   */
   private _groups(
+    owner: string,
     properties: Readonly<Record<string, UiProperty>>,
     sectionList: readonly string[],
+    given: Readonly<Record<string, FormGroup>>,
   ): Readonly<Record<string, UiGroup>> {
     const names = [...sectionList];
-    for (const property of Object.values(properties)) {
-      if (property.group !== undefined && !names.includes(property.group)) {
-        names.push(property.group);
+    const add = (group: string | undefined): void => {
+      if (group !== undefined && !names.includes(group)) {
+        names.push(group);
       }
+    };
+    Object.keys(given).forEach(add);
+    Object.values(properties).forEach((p) => {
+      add(p.group);
+    });
+    const counts = new Map<string | undefined, number>();
+    const groups: Record<string, UiGroup> = {};
+    for (const group of names) {
+      const { parent, layout } = given[group] ?? {};
+      const order = counts.get(parent) ?? 0;
+      counts.set(parent, order + 1);
+      const hasGroups = names.some((other) => given[other]?.parent === group);
+      const shown = layout ?? (hasGroups ? 'plain' : undefined);
+      groups[group] = {
+        title: { root: owner, key: `section.${group}` },
+        order,
+        ...(parent === undefined ? {} : { parent }),
+        ...(shown === undefined ? {} : { layout: shown }),
+      };
     }
-    return Object.fromEntries(names.map((group, order) => [group, { order }]));
+    return groups;
+  }
+
+  /**
+   * The places of the fields on the card of a list: those `@Widget({ card })` gives; when no
+   * field of the DTO gives one, the default columns of the list (`list.isDefault`) in their
+   * order: the title, the subtitle, then the body.
+   */
+  private _cards(
+    properties: Readonly<Record<string, UiProperty>>,
+  ): Readonly<Record<string, UiProperty>> {
+    const entries = Object.entries(properties);
+    if (entries.some(([, p]) => p.card !== undefined)) {
+      return properties;
+    }
+    const slots: readonly CardSlot[] = ['title', 'subtitle'];
+    let at = 0;
+    return Object.fromEntries(
+      entries.map(([field, p]) => {
+        if (p.list?.isDefault !== true) {
+          return [field, p];
+        }
+        const card = slots[at++] ?? 'body';
+        return [field, { ...p, card }];
+      }),
+    );
+  }
+
+  /**
+   * What each mode does with a field: `@Widget({ modes })` over the default of its schema. A
+   * `readOnly` field (set by the server) is hidden while a record is made (`create`, `clone`) and
+   * only shown otherwise; a `writeOnly` one (a password) is never shown back (`view`); `view`
+   * only shows the others, and the other modes edit them.
+   */
+  private _modes(
+    isReadOnly: boolean,
+    isWriteOnly: boolean,
+    given: Readonly<Partial<Record<UiMode, UiAccess>>> | undefined,
+  ): Readonly<Record<UiMode, UiAccess>> {
+    const made: UiAccess = isReadOnly ? 'hidden' : 'editable';
+    return {
+      create: made,
+      edit: isReadOnly ? 'read-only' : 'editable',
+      view: isWriteOnly ? 'hidden' : 'read-only',
+      clone: made,
+      ...given,
+    };
   }
 
   private _property(
@@ -141,15 +221,20 @@ class UiBuilder {
     const list = objectOf(extension['list']) as UiList | undefined;
     const filter = objectOf(extension['filter']) as UiFilter | undefined;
     const key = `property.${field}`;
+    const isReadOnly = given['readOnly'] === true || schema['readOnly'] === true;
+    const isWriteOnly = given['writeOnly'] === true || schema['writeOnly'] === true;
     return {
       widget: widget?.type ?? this._widget(schema, extension, item !== undefined),
       title: { root: owner, key },
-      ...(widget?.hint === undefined ? {} : { hint: { root: owner, key: `${key}#hint` } }),
-      ...(widget?.info === undefined ? {} : { info: { root: owner, key: `${key}#info` } }),
+      ...(widget?.hint === true ? { hint: { root: owner, key: `${key}#hint` } } : {}),
+      ...(widget?.info === true ? { info: { root: owner, key: `${key}#info` } } : {}),
+      ...(widget?.placeholder === true
+        ? { placeholder: { root: owner, key: `${key}#placeholder` } }
+        : {}),
       ...(widget?.section === undefined ? {} : { group: widget.section }),
       isRequired,
-      ...(given['readOnly'] === true || schema['readOnly'] === true ? { isReadOnly: true } : {}),
-      ...(given['writeOnly'] === true || schema['writeOnly'] === true ? { isWriteOnly: true } : {}),
+      ...(isReadOnly ? { isReadOnly: true } : {}),
+      ...(isWriteOnly ? { isWriteOnly: true } : {}),
       ...(isNullable ? { isNullable: true } : {}),
       ...(rules === undefined ? {} : { rules }),
       ...(widget?.options === undefined ? {} : { options: widget.options }),
@@ -157,6 +242,8 @@ class UiBuilder {
       ...(item === undefined ? {} : { item }),
       ...(list === undefined || Object.keys(list).length === 0 ? {} : { list }),
       ...(filter === undefined ? {} : { filter }),
+      modes: this._modes(isReadOnly, isWriteOnly, widget?.modes),
+      ...(widget?.card === undefined ? {} : { card: widget.card }),
     };
   }
 
@@ -181,7 +268,7 @@ class UiBuilder {
     throw uiError('ui-union', `${owner}.${field} is a union of several types`, {
       dto: owner,
       field,
-      hint: 'The first version of the UI descriptor shows one type per field (todo doc-184).',
+      hint: 'The UI descriptor shows one type per field.',
       fix: 'Give the field one type, or split it into fields of their own.',
     });
   }
@@ -288,8 +375,8 @@ class UiBuilder {
 }
 
 /**
- * The UI descriptor of a DTO: its fields with their widgets, labels, checks, values, list and
- * filter settings, and its groups, every default resolved from its JSON Schema (`x-leyyo`
+ * The UI descriptor of a DTO: its fields with their widgets, labels, checks, values, list,
+ * filter and card settings and what each mode of the form does with them, and its groups, every default resolved from its JSON Schema (`x-leyyo`
  * included), with the DTOs its fields hold in `defs`. A front end shows a form, a list or a filter
  * from it without reading JSON Schema; it is generated, never written by hand.
  * @throws {DeveloperError} `leyyo.doc.ui-no-fqn` (a DTO without an FQN), `leyyo.doc.ui-union`

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.35 (2026-12-10)
+
+doc: UI descriptor modes, card places, placeholder and nested sections; @Widget texts are true flags
+
 ## 2.0.34 (2026-12-10)
 
 doc: leyyo ui warns about the export only for a published package

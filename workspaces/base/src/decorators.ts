@@ -10,7 +10,10 @@ import {
   type UniversalDecorator,
 } from '@leyyo/core';
 import {
+  CardSlotItems,
   FormLayoutItems,
+  UiAccessItems,
+  UiModeItems,
   WidgetTypeItems,
   type FieldWidget,
   type FormWidget,
@@ -68,15 +71,136 @@ const tagDef = builtin('leyyo.doc.Tag', () =>
 export type WidgetOptions = FieldWidget | FormWidget;
 
 /** The keys `@Widget` takes on a field. */
-const FIELD_WIDGET_KEYS: readonly string[] = ['type', 'options', 'section', 'hint', 'info'];
+const FIELD_WIDGET_KEYS: readonly string[] = [
+  'type',
+  'options',
+  'section',
+  'hint',
+  'info',
+  'placeholder',
+  'modes',
+  'card',
+];
+
+/** The keys of `@Widget` on a field that only say the field has a text (`true`). */
+const TEXT_FLAGS: readonly string[] = ['hint', 'info', 'placeholder'];
 
 /** The developer error of wrong `@Widget` options. */
 function widgetError(message: string, fix: string): DeveloperError {
   return new DeveloperError('leyyo.doc.invalid-widget', message, {
-    hint: '@Widget takes { type, options, section, hint, info } on a field (type one of WidgetTypeItems) and { form: { sections, sectionList } } on a class.',
+    hint: '@Widget takes { type, options, section, hint, info, placeholder, modes, card } on a field (type one of WidgetTypeItems; hint, info and placeholder true, their texts in the texts of the DTO) and { form: { sections, sectionList, groups } } on a class.',
     fix,
   });
 }
+
+/** Whether a value is one of a list. */
+function isOneOf(list: readonly string[], value: unknown): boolean {
+  return (list as readonly unknown[]).includes(value);
+}
+
+/** Checks the options of `@Widget` when the factory is called. */
+class WidgetCheck {
+  /** Checks the options of a field or a class. */
+  check(o: WidgetOptions): void {
+    if (typeof o !== 'object' || (o as unknown) === null) {
+      throw widgetError('The options of @Widget are an object', 'Pass an object.');
+    }
+    if ('form' in o) {
+      this._form(o.form);
+    } else {
+      this._field(o);
+    }
+  }
+
+  private _form(form: Partial<FormWidget['form']>): void {
+    const { sections, sectionList, groups } = form;
+    if (!isOneOf(FormLayoutItems, sections)) {
+      throw widgetError(
+        `The sections of a form are one of ${FormLayoutItems.join(', ')}, not ${String(sections)}`,
+        `Set form.sections to one of ${FormLayoutItems.join(', ')}.`,
+      );
+    }
+    if (
+      sectionList !== undefined &&
+      (!Array.isArray(sectionList) || sectionList.some((i) => typeof i !== 'string'))
+    ) {
+      throw widgetError(
+        'The sectionList of a form is a list of section names',
+        "Set form.sectionList to the names of the sections, e.g. ['main', 'address'].",
+      );
+    }
+    if (groups === undefined) {
+      return;
+    }
+    const listed: readonly string[] = form.sectionList ?? [];
+    const known = new Set([...listed, ...Object.keys(groups)]);
+    for (const [name, group] of Object.entries(groups)) {
+      if (group.layout !== undefined && !isOneOf(FormLayoutItems, group.layout)) {
+        throw widgetError(
+          `The layout of the section ${name} is one of ${FormLayoutItems.join(', ')}, not ${group.layout}`,
+          `Set form.groups.${name}.layout to one of ${FormLayoutItems.join(', ')}.`,
+        );
+      }
+      if (group.parent !== undefined && !known.has(group.parent)) {
+        throw widgetError(
+          `The section ${name} is inside ${group.parent}, which the form does not have`,
+          `Add ${group.parent} to form.sectionList, or set the parent of ${name} to a section of the form.`,
+        );
+      }
+      // Up the parents: a section met again is inside itself.
+      const seen = new Set([name]);
+      for (let parent = group.parent; parent !== undefined; parent = groups[parent]?.parent) {
+        if (seen.has(parent)) {
+          throw widgetError(
+            `The section ${name} is inside itself (${[...seen, parent].join(' > ')})`,
+            'Give the sections a parent each that does not lead back to them.',
+          );
+        }
+        seen.add(parent);
+      }
+    }
+  }
+
+  private _field(o: FieldWidget): void {
+    const unknown = Object.keys(o).filter((k) => !FIELD_WIDGET_KEYS.includes(k));
+    if (unknown.length > 0) {
+      throw widgetError(
+        `@Widget does not know ${unknown.join(', ')}`,
+        `Use only ${FIELD_WIDGET_KEYS.join(', ')} on a field, or form on a class.`,
+      );
+    }
+    if (o.type !== undefined && !isOneOf(WidgetTypeItems, o.type)) {
+      throw widgetError(
+        `${o.type} is not a widget`,
+        `Set type to one of ${WidgetTypeItems.join(', ')}.`,
+      );
+    }
+    const record = o as Readonly<Record<string, unknown>>;
+    const texts = TEXT_FLAGS.filter((k) => record[k] !== undefined && record[k] !== true);
+    if (texts.length > 0) {
+      throw widgetError(
+        `${texts.join(', ')} of @Widget say that the field has the text, so they are true`,
+        `Write ${texts.map((k) => `${k}: true`).join(', ')} and put the texts in the texts of the DTO (property.<field>#${texts[0] ?? 'hint'} in src/assets/i18n/en.json).`,
+      );
+    }
+    if (o.card !== undefined && !isOneOf(CardSlotItems, o.card)) {
+      throw widgetError(
+        `${o.card} is not a place on a card`,
+        `Set card to one of ${CardSlotItems.join(', ')}.`,
+      );
+    }
+    for (const [mode, access] of Object.entries(o.modes ?? {})) {
+      if (!isOneOf(UiModeItems, mode) || !isOneOf(UiAccessItems, access)) {
+        throw widgetError(
+          `modes.${mode} = ${access} is not a mode and an access of a field`,
+          `Use the modes ${UiModeItems.join(', ')} with ${UiAccessItems.join(', ')}.`,
+        );
+      }
+    }
+  }
+}
+
+const widgetCheck = new WidgetCheck();
 
 const widgetDef = builtin('leyyo.doc.Widget', () =>
   registry.define<WidgetOptions>({
@@ -84,42 +208,7 @@ const widgetDef = builtin('leyyo.doc.Widget', () =>
     targets: ['class', 'field', 'accessor'],
     category: DOC_CATEGORY,
     validate: (o) => {
-      if (typeof o !== 'object' || (o as unknown) === null) {
-        throw widgetError('The options of @Widget are an object', 'Pass an object.');
-      }
-      if ('form' in o) {
-        const { sections, sectionList } = o.form as Partial<FormWidget['form']>;
-        if (!(FormLayoutItems as readonly unknown[]).includes(sections)) {
-          throw widgetError(
-            `The sections of a form are one of ${FormLayoutItems.join(', ')}, not ${String(sections)}`,
-            `Set form.sections to one of ${FormLayoutItems.join(', ')}.`,
-          );
-        }
-        if (
-          sectionList !== undefined &&
-          (!Array.isArray(sectionList) || sectionList.some((i) => typeof i !== 'string'))
-        ) {
-          throw widgetError(
-            'The sectionList of a form is a list of section names',
-            "Set form.sectionList to the names of the sections, e.g. ['main', 'address'].",
-          );
-        }
-        return;
-      }
-      const unknown = Object.keys(o).filter((k) => !FIELD_WIDGET_KEYS.includes(k));
-      if (unknown.length > 0) {
-        throw widgetError(
-          `@Widget does not know ${unknown.join(', ')}`,
-          `Use only ${FIELD_WIDGET_KEYS.join(', ')} on a field, or form on a class.`,
-        );
-      }
-      const { type } = o;
-      if (type !== undefined && !(WidgetTypeItems as readonly unknown[]).includes(type)) {
-        throw widgetError(
-          `${type} is not a widget`,
-          `Set type to one of ${WidgetTypeItems.join(', ')}.`,
-        );
-      }
+      widgetCheck.check(o);
     },
   }),
 );
@@ -172,11 +261,14 @@ export const Tag = tagDef.factory((...names: string[]) => tagDef.decorate(names)
 
 /**
  * How a form shows a field or a DTO, written to its JSON Schema as `x-leyyo.widget`: on a field
- * `@Widget({ type: 'textarea', section: 'main', hint: 'Shown on the invoice' })`, on a DTO class
- * `@Widget({ form: { sections: 'tabs', sectionList: ['main', 'address'] } })`. It describes only;
+ * `@Widget({ type: 'textarea', section: 'main', hint: true, modes: { edit: 'read-only' } })`
+ * (the hint's text is `property.<field>#hint` in the texts of the DTO), on a DTO class
+ * `@Widget({ form: { sections: 'tabs', sectionList: ['main', 'address'], groups: { address:
+ * { parent: 'main' } } } })`. It describes only;
  * nothing that runs reads it.
  * @throws {DeveloperError} `leyyo.doc.invalid-widget`: `form` on a field, field options on a
- * class, an unknown key or an unknown layout.
+ * class, an unknown key, layout, mode, access or card place, a text given instead of `true`, or
+ * a section inside an unknown one or inside itself.
  */
 export const Widget = widgetDef.factory((options: WidgetOptions): UniversalDecorator => {
   // Made at once, so wrong options fail when the factory is called.

@@ -53,7 +53,12 @@ const widget = extension?.widget as FieldWidget | undefined;
   AsyncAPI. `LeyyoKeywordObject` is its object: `widget` of `@leyyo/doc`, open for the properties
   of other packages (`relation` and `filter` are in `@leyyo/entity-types`).
 - `FieldWidget` is `x-leyyo.widget` of a field: `type` (a `WidgetType`), `options`, `section`,
-  `hint`, `info`. `FormWidget` is the one of a DTO: `{ form: { sections, sectionList? } }`.
+  `hint`, `info`, `placeholder` (each `true`: its text is in the texts of the DTO), `modes`,
+  `card`. `FormWidget` is the one of a DTO: `{ form: { sections, sectionList?, groups? } }`, a
+  `FormGroup` (`{ parent?, layout? }`) per section inside another.
+- `UiMode` / `UiModeItems` (`create`, `edit`, `view`, `clone`), `UiAccess` / `UiAccessItems`
+  (`editable`, `read-only`, `hidden`), `CardSlot` / `CardSlotItems` (`title`, `subtitle`,
+  `body`, `badge`, `media`).
 - `WidgetType` / `WidgetTypeItems`: the widgets a field may name (`text`, `combo`, `multi-money`,
   ...); `FormLayout` / `FormLayoutItems`: how a form shows its sections (`plain`, `tabs`,
   `accordion`, `stepper`, `anchor`).

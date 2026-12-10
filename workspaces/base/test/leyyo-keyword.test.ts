@@ -78,10 +78,10 @@ describe('x-leyyo', () => {
     class CustomerDto {
       @Field('string')
       @Pii()
-      @Widget({ type: 'textarea', options: { rows: 4 }, section: 'main', hint: 'Full name' })
+      @Widget({ type: 'textarea', options: { rows: 4 }, section: 'main', hint: true })
       name!: string;
       @Field('string')
-      @Widget({ section: 'address', info: 'Where invoices go' })
+      @Widget({ section: 'address', info: true })
       city!: string;
       @Field('string')
       code!: string;
@@ -94,10 +94,10 @@ describe('x-leyyo', () => {
         name: {
           'x-leyyo': {
             pii: true,
-            widget: { type: 'textarea', options: { rows: 4 }, section: 'main', hint: 'Full name' },
+            widget: { type: 'textarea', options: { rows: 4 }, section: 'main', hint: true },
           },
         },
-        city: { 'x-leyyo': { widget: { section: 'address', info: 'Where invoices go' } } },
+        city: { 'x-leyyo': { widget: { section: 'address', info: true } } },
       },
     });
     const code = (
@@ -107,7 +107,7 @@ describe('x-leyyo', () => {
     assert.equal(LEYYO_KEYWORD in (code ?? {}), false);
     testMatch.same(docOf(CustomerDto, 'city').widget, {
       section: 'address',
-      info: 'Where invoices go',
+      info: true,
     });
     testMatch.same(FormLayoutItems, ['plain', 'tabs', 'accordion', 'stepper', 'anchor']);
   });

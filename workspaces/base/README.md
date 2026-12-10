@@ -101,26 +101,39 @@ TypeScript and the `@typescript-eslint/no-deprecated` rule mark every use of it.
 import { Field } from '@leyyo/core';
 import { Widget } from '@leyyo/doc';
 
-@Widget({ form: { sections: 'tabs', sectionList: ['main', 'address'] } })
+@Widget({
+  form: {
+    sections: 'tabs',
+    sectionList: ['main', 'contact', 'address'],
+    groups: { address: { parent: 'contact', layout: 'accordion' } },
+  },
+})
 class CustomerDto {
-  @Widget({ type: 'textarea', options: { rows: 4 }, section: 'main', hint: 'Full name' })
+  @Widget({ type: 'textarea', options: { rows: 4 }, section: 'main', hint: true })
   @Field('leyyo.core.PlainText')
   name!: string;
 
-  @Widget({ section: 'address', info: 'Where invoices go' })
+  @Widget({ section: 'address', info: true, modes: { edit: 'read-only' }, card: 'subtitle' })
   @Field('leyyo.core.PlainText')
   city!: string;
 }
 ```
 
-- On a field it takes `{ type?, options?, section?, hint?, info? }`: `type` is the widget that
+- On a field it takes `{ type?, options?, section?, hint?, info?, placeholder?, modes?, card? }`: `type` is the widget that
   edits the field, one of `WidgetTypeItems` (`WidgetType`, doc-t182): `text`, `textarea`, `i18n`, `number`, `password`, `secret`, `email`, `link`, `toggle`, `checkbox`, `radio`, `button-toggle`, `combo`, `multi-combo`, `checklist`, `auto-suggest`, `multi-auto-suggest`, `tags`, `ref`, `refs`, `date`, `date-time`, `time`, `date-range`, `group`, `list`, `key-value`, `file`, `multi-file`, `code`, `mask`, `phone`, `duration`, `bytes`, `tree`, `multi-tree`, `language`, `country`, `currency`, `time-zone`, `cron`, `table`, `condition`, `field-path`, `secret-ref`, `yaml`, `markdown`, `template`, `color`, `icon`, `slider`, `multi-money`; `options` its JSON options, `section` the section the field goes
-  into, `hint` a short text with the field and `info` a longer one on demand.
-- On a DTO class it takes `{ form: { sections, sectionList? } }`: `sections` is how the sections
-  are shown (`FormLayout`: `plain`, `tabs`, `accordion`, `stepper` or `anchor`), `sectionList`
-  their order.
-- `form` on a field, field options on a class, an unknown key, widget or layout is the
-  developer error `leyyo.doc.invalid-widget` (doc-t178). `docOf(cls, member?).widget` reads it.
+  into; `hint` (a short text with the field), `info` (a longer one on demand) and
+  `placeholder` (in the empty field) are `true`: the field has the text, which is in the texts
+  of the DTO (`property.<field>#hint` in `src/assets/i18n/en.json`, the leyyo `txt` rule), never
+  in the code; `modes` what a mode of the form does with the field (`UiMode`: `create`, `edit`,
+  `view`, `clone`; `UiAccess`: `editable`, `read-only`, `hidden`); `card` its place on the card
+  of a list (`CardSlot`: `title`, `subtitle`, `body`, `badge`, `media`).
+- On a DTO class it takes `{ form: { sections, sectionList?, groups? } }`: `sections` is how the
+  sections of the top are shown (`FormLayout`: `plain`, `tabs`, `accordion`, `stepper` or
+  `anchor`), `sectionList` their order (the sections inside others too), `groups` the sections
+  inside other sections (`parent`) and how a section shows its own (`layout`).
+- `form` on a field, field options on a class, an unknown key, widget, layout, mode, access or
+  card place, a text instead of `true`, a section inside one the form does not have or inside
+  itself is the developer error `leyyo.doc.invalid-widget` (doc-t178, doc-t194). `docOf(cls, member?).widget` reads it.
 - `FieldWidget`, `FormWidget`, `WidgetType`, `FormLayout`, `LEYYO_KEYWORD` and
   `LeyyoKeywordObject` live in `@leyyo/doc-types`, which imports neither Node.js nor the core, so a
   front end reads the schema with the same types; this package re-exports them.
@@ -241,14 +254,23 @@ ui.properties['code'];
   for values, `multi-combo` for a list of values, `email`, `date-time`, `link`, ... by format,
   `password` or `secret` for a write-only field, `number`, `checkbox`, `tags` for texts,
   `table` for a list of DTOs, `group` for a DTO, `key-value` for a map, `ref` / `refs` for a
-  relation); `title` and, when `@Widget` gives them, `hint` and `info` as text keys
-  (`{ root: <DTO FQN>, key: 'property.<field>' }`, `#hint`, `#info`: the leyyo `txt` rule;
-  never a text); `group` (`section`); `isRequired`, `isReadOnly`, `isWriteOnly`, `isNullable`;
+  relation); `title` and, when `@Widget` asks for them, `hint`, `info` and `placeholder` as
+  text keys (`{ root: <DTO FQN>, key: 'property.<field>' }`, `#hint`, `#info`, `#placeholder`:
+  the leyyo `txt` rule; never a text); `group` (`section`); `isRequired`, `isReadOnly`, `isWriteOnly`, `isNullable`;
   `rules` (`minLength`, `maximum`, `pattern`, `format`, ...); `options` of the widget;
   `values` (`items` and the `literal` whose texts name them); `item`, the FQN of the DTO it
   holds; `list` and `filter` from `x-leyyo` (absent where the field is not listed or filtered).
-- `layout` and `groups` come from `@Widget({ form: { sections, sectionList } })`: the groups of
-  `sectionList` in its order, then the other sections the fields name; `plain` without it.
+- `modes` of a property gives all four modes, resolved (doc-t192): a `readOnly` field (set by
+  the server) is `hidden` in `create` and `clone` and `read-only` in `edit`; a `writeOnly` one
+  (a password) is `hidden` in `view`; `view` shows the others `read-only` and the other modes
+  edit them; `@Widget({ modes })` wins. A field hidden in every mode is not in the form.
+- `card` (doc-t193): the places `@Widget({ card })` gives; when no field gives one, the default
+  columns of the list (`list.isDefault`, `@InList` of `@leyyo/entity`) in their order: `title`,
+  `subtitle`, then `body`.
+- `layout` and `groups` come from `@Widget({ form })`: the groups of `sectionList` in its order,
+  then the others of `groups`, then the other sections the fields name; `plain` without it. A
+  group has its `title` (`section.<group>` below the DTO's FQN), its `order` among the groups of
+  its `parent`, and a `layout` when it has groups inside (`plain` unless it says otherwise).
 - The DTOs the fields hold are described once each in `defs`, by FQN.
 - `hash` is the SHA-256 of the content: the same DTO gives the same hash (doc-t188).
 - `leyyo ui` writes them from the built code: one `<fqn>.json` per DTO and entity, and an
