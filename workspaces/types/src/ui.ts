@@ -152,6 +152,12 @@ export interface UiProperty {
    * order (doc-201): a form keeps one a record holds and offers `use` instead for a new choice.
    */
   readonly deprecatedValues?: readonly UiDeprecatedValue[];
+  /**
+   * On a wrapped file (`file`, `multi-file`): the name of the definition (in `defs`) of the DTO of
+   * the values of its use, `custom` (`@FileRelation({ isWrapped: true, custom })` of
+   * `@leyyo/entity`, doc-209).
+   */
+  readonly fileFields?: string;
   /** The name of the definition (in `defs`) of a DTO field or of the items of a list of DTOs. */
   readonly item?: string;
   /** How a list shows it. */

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.9 (2026-12-10)
+
+doc: fileFields of a wrapped file in the UI descriptor (doc-209)
+
 ## 2.0.8 (2026-12-10)
 
 doc: value types, deprecated values and descriptions in the UI descriptor (doc-201, doc-205, doc-206)

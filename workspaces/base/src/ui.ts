@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   classOfNode,
   DeveloperError,
+  findByFqn,
   getFqn,
   isShape,
   type AnyClass,
@@ -277,6 +278,7 @@ class UiBuilder {
     const transitions = objectOf(extension['transitions']) as UiProperty['transitions'];
     const relation = this._relation(extension['relation']);
     const valueType = this._valueType(schema);
+    const fileFields = this._fileFields(owner, field, extension['file']);
     const deprecatedValues = this._deprecatedValues(schema);
     const validators = this._named(extension['rules'], 'rule') as UiValidator[] | undefined;
     const pipes = this._named(extension['pipes'], 'pipe') as UiPipe[] | undefined;
@@ -332,6 +334,7 @@ class UiBuilder {
         : { options: widget.options as Readonly<Record<string, unknown>> }),
       ...(values === undefined ? {} : { values }),
       ...(deprecatedValues === undefined ? {} : { deprecatedValues }),
+      ...(fileFields === undefined ? {} : { fileFields }),
       ...(item === undefined ? {} : { item }),
       ...(list === undefined || Object.keys(list).length === 0 ? {} : { list }),
       ...(filter === undefined ? {} : { filter }),
@@ -445,6 +448,36 @@ class UiBuilder {
       ];
     });
     return out.length === 0 ? undefined : out;
+  }
+
+  /**
+   * The DTO of the `custom` values of a wrapped file (`x-leyyo.file.custom`, an FQN), built into
+   * `defs` (doc-209).
+   * @throws {DeveloperError} `leyyo.doc.ui-file-fields` for an FQN that names no DTO.
+   */
+  private _fileFields(owner: string, field: string, given: unknown): string | undefined {
+    const custom = objectOf(given)?.['custom'];
+    if (typeof custom !== 'string') {
+      return undefined;
+    }
+    const cls = findByFqn(custom);
+    if (typeof cls !== 'function') {
+      throw uiError(
+        'ui-file-fields',
+        `${owner}.${field} names ${custom} for the values of its file, which is no DTO`,
+        {
+          dto: owner,
+          field,
+          custom,
+          hint: 'The values of a wrapped file are described by a DTO class with an FQN.',
+          fix: 'Give the custom DTO an FQN (@Fqn) and load its module before the descriptor is made.',
+        },
+      );
+    }
+    if (!this._building.has(custom)) {
+      this._def(cls as AnyClass, []);
+    }
+    return custom;
   }
 
   private _relation(given: unknown): UiRelation | undefined {

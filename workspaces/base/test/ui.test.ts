@@ -846,3 +846,54 @@ describe('descriptions', () => {
     assert.throws(() => Widget({ form: { sections: 'plain', description: 'x' } } as never));
   });
 });
+
+describe('file fields', () => {
+  test('[doc-t218] a wrapped file names the DTO of its custom values, described in defs', () => {
+    @Fqn('com.test.ui.Caption')
+    @Dto()
+    class Caption {
+      @Field('string')
+      text!: string;
+    }
+    const AsFile = defineValidator<{ custom?: string; isMany?: boolean }>({
+      fqn: 'com.test.ui.AsFile',
+      message: 'Is a file',
+      check: () => undefined,
+      properties: {
+        'json-schema': (o) => ({
+          'x-leyyo': {
+            widgets: [o.isMany === true ? 'multi-file' : 'file'],
+            file: { isWrapped: true, ...(o.custom === undefined ? {} : { custom: o.custom }) },
+          },
+        }),
+      },
+    });
+    @Fqn('com.test.ui.Manual')
+    @Dto()
+    class Manual {
+      @AsFile({ custom: 'com.test.ui.Caption' })
+      @Field('object')
+      cover!: unknown;
+      @AsFile({ isMany: true })
+      @Field('object[]')
+      pages!: unknown[];
+    }
+    const ui = uiOf(Manual);
+    testMatch.like(ui.properties['cover'], { widget: 'file', fileFields: 'com.test.ui.Caption' });
+    testMatch.like(ui.properties['pages'], { widget: 'multi-file' });
+    assert.equal(ui.properties['pages']?.fileFields, undefined);
+    testMatch.like(ui.defs['com.test.ui.Caption']?.properties['text'], { widget: 'text' });
+    assert.equal(Caption.name, 'Caption');
+
+    @Fqn('com.test.ui.Broken')
+    @Dto()
+    class Broken {
+      @AsFile({ custom: 'com.test.ui.Nowhere' })
+      @Field('object')
+      cover!: unknown;
+    }
+    const error = testTool.errorOf(() => uiOf(Broken));
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.doc.ui-file-fields');
+  });
+});

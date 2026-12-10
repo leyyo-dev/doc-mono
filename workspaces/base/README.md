@@ -279,6 +279,9 @@ ui.properties['code'];
 - `description` (doc-t217): the text key of what the field holds, `property.<field>#description`,
   when `@Widget({ description: true })` asks for it; a DTO's own, `meta.description`, when
   `@Widget({ form: { ..., description: true } })` does (on the descriptor and on each of `defs`).
+- `fileFields` (doc-t218): on a wrapped file (`file`, `multi-file`), the FQN of the DTO of the
+  values of its use (`x-leyyo.file.custom`, from `@FileRelation({ isWrapped: true, custom })` of
+  `@leyyo/entity`), described in `defs`; an FQN that names no DTO is `leyyo.doc.ui-file-fields`.
 - `validators` and `pipes` (doc-t214): the rules that JSON Schema has no keyword for
   (`x-leyyo.rules`: `{ rule, options? }`) and the pipes of the way in (`x-leyyo.pipes`:
   `{ pipe, mode, options? }`), in the order they run. A client runs those it knows by their FQN
