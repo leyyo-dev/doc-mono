@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-10)
+
+doc-types: the browser-safe types of x-leyyo, widgets and form layouts; doc re-exports them
+
 ## 2.0.30 (2026-12-10)
 
 doc: WidgetType follows the approved widget catalog

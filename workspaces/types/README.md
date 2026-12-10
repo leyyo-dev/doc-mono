@@ -1,0 +1,62 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+       ░██
+       ░██
+ ░████████ ░███████  ░███████
+░██    ░██░██    ░██░██    ░██
+░██    ░██░██    ░██░██
+░██   ░███░██    ░██░██    ░██
+ ░█████░██ ░███████  ░███████
+
+   ░██
+   ░██
+░████████░██    ░██░████████  ░███████  ░███████
+   ░██   ░██    ░██░██    ░██░██    ░██░██
+   ░██   ░██    ░██░██    ░██░█████████ ░███████
+   ░██   ░██   ░███░███   ░██░██              ░██
+    ░████ ░█████░██░██░█████  ░███████  ░███████
+                ░██░██
+          ░███████ ░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 doc
+🟩 types
+🟩 json-schema
+🟩 stable
+
+🟦 typescript
+
+🟥 x-js-component
+🟥 x-mr-child
+
+The types of the Leyyo API documents that a front end reads, without Node.js or the core: the
+`x-leyyo` keyword of JSON Schema and OpenAPI, the widgets of form fields and the layouts of forms.
+`@leyyo/doc` re-exports all of them, so a backend imports them from there.
+
+```ts
+import {
+  LEYYO_KEYWORD,
+  WidgetTypeItems,
+  type FieldWidget,
+  type LeyyoKeywordObject,
+} from '@leyyo/doc-types';
+
+const extension = schema[LEYYO_KEYWORD] as LeyyoKeywordObject | undefined;
+const widget = extension?.widget as FieldWidget | undefined;
+```
+
+- `LEYYO_KEYWORD` is `x-leyyo`, the one custom keyword of leyyo in JSON Schema, OpenAPI and
+  AsyncAPI. `LeyyoKeywordObject` is its object: `widget` of `@leyyo/doc`, open for the properties
+  of other packages (`relation` and `filter` are in `@leyyo/entity-types`).
+- `FieldWidget` is `x-leyyo.widget` of a field: `type` (a `WidgetType`), `options`, `section`,
+  `hint`, `info`. `FormWidget` is the one of a DTO: `{ form: { sections, sectionList? } }`.
+- `WidgetType` / `WidgetTypeItems`: the widgets a field may name (`text`, `combo`, `multi-money`,
+  ...); `FormLayout` / `FormLayoutItems`: how a form shows its sections (`plain`, `tabs`,
+  `accordion`, `stepper`, `anchor`).
+- The package imports only its own files (doc-t183), so it builds for a browser as it is; the
+  FQNs of the literals (`leyyo.doc.WidgetType`, `leyyo.doc.FormLayout`) and their texts are set by
+  `@leyyo/doc`.

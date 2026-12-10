@@ -22,6 +22,7 @@
   },
   "type": "module",
   "workspaces": [
+    "workspaces/types",
     "workspaces/base",
     "workspaces/openapi",
     "workspaces/swagger-ui",

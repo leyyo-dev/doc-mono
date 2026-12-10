@@ -121,6 +121,9 @@ class CustomerDto {
   their order.
 - `form` on a field, field options on a class, an unknown key, widget or layout is the
   developer error `leyyo.doc.invalid-widget` (doc-t178). `docOf(cls, member?).widget` reads it.
+- `FieldWidget`, `FormWidget`, `WidgetType`, `FormLayout`, `LEYYO_KEYWORD` and
+  `LeyyoKeywordObject` live in `@leyyo/doc-types`, which imports neither Node.js nor the core, so a
+  front end reads the schema with the same types; this package re-exports them.
 
 ## JSON Schema
 

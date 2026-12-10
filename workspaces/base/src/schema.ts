@@ -26,7 +26,8 @@ import {
   type VariantValue,
 } from '@leyyo/core';
 import { docOf } from './decorators.ts';
-import { LEYYO_KEYWORD, leyyoKeyword } from './leyyo-keyword.ts';
+import { LEYYO_KEYWORD } from '@leyyo/doc-types';
+import { leyyoKeyword } from './leyyo-keyword.ts';
 
 /** A JSON Schema (2020-12) object, e.g. `{ type: 'integer', minimum: 1 }`. */
 export type JsonSchema = Readonly<Record<string, unknown>>;

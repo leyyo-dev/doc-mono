@@ -12,13 +12,20 @@ export {
   Tag,
   Widget,
   type DocInfo,
-  type FieldWidget,
-  type FormWidget,
   type WidgetOptions,
 } from './decorators.ts';
-export { FormLayoutItems, type FormLayout } from './form-layout.ts';
-export { WidgetTypeItems, type WidgetType } from './widget-type.ts';
-export { LEYYO_KEYWORD, leyyoKeyword, type LeyyoKeyword } from './leyyo-keyword.ts';
+export { leyyoKeyword, type LeyyoKeyword } from './leyyo-keyword.ts';
+// The types of @leyyo/doc-types, so a backend imports them from one place.
+export {
+  FormLayoutItems,
+  LEYYO_KEYWORD,
+  WidgetTypeItems,
+  type FieldWidget,
+  type FormLayout,
+  type FormWidget,
+  type LeyyoKeywordObject,
+  type WidgetType,
+} from '@leyyo/doc-types';
 export {
   ApiDocProvider,
   ApiDocSetup,

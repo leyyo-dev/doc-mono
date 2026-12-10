@@ -9,8 +9,12 @@ import {
   type DecoratorDef,
   type UniversalDecorator,
 } from '@leyyo/core';
-import { FormLayoutItems, type FormLayout } from './form-layout.ts';
-import { WidgetTypeItems, type WidgetType } from './widget-type.ts';
+import {
+  FormLayoutItems,
+  WidgetTypeItems,
+  type FieldWidget,
+  type FormWidget,
+} from '@leyyo/doc-types';
 
 /** Category of the doc decorators: they describe, they never change what runs. */
 export const DOC_CATEGORY = 'doc';
@@ -59,36 +63,6 @@ const tagDef = builtin('leyyo.doc.Tag', () =>
     category: DOC_CATEGORY,
   }),
 );
-
-/**
- * How a form shows a field: written to the field's schema as `x-leyyo.widget`. Every property is
- * optional; a form reads what it knows and falls back to the field's type for the rest.
- */
-export interface FieldWidget {
-  /** The widget that edits the field (`textarea`, `color`, `multi-money`, ...). */
-  readonly type?: WidgetType;
-  /** The options of the widget, as JSON (`{ rows: 4 }`). */
-  readonly options?: Readonly<Record<string, unknown>>;
-  /** The section of the form the field goes into (one of the class's `sectionList`). */
-  readonly section?: string;
-  /** A short text shown with the field (under it, in the input). */
-  readonly hint?: string;
-  /** A longer text shown on demand (an info icon). */
-  readonly info?: string;
-}
-
-/**
- * How a form shows a DTO as a whole: written to the class's (root object) schema as
- * `x-leyyo.widget: { form }`.
- */
-export interface FormWidget {
-  readonly form: {
-    /** How the sections of the fields are shown. */
-    readonly sections: FormLayout;
-    /** The sections in the order they are shown; the fields name theirs in `section`. */
-    readonly sectionList?: readonly string[];
-  };
-}
 
 /** The options of `@Widget`: `FieldWidget` on a field, `FormWidget` on a class. */
 export type WidgetOptions = FieldWidget | FormWidget;
