@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.33 (2026-12-10)
+
+doc: leyyo ui writes the UI descriptors of the DTOs
+
 ## 2.0.32 (2026-12-10)
 
 doc: uiOf, the UI descriptor of a DTO (doc-types: its types)

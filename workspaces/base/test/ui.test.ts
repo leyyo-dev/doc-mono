@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
@@ -11,7 +12,8 @@ import {
   type ValidatorSpec,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { uiOf, Widget } from '@leyyo/doc';
+import { uiFiles, uiOf, Widget, type CliRequest } from '@leyyo/doc';
+import { vitestKit } from '@leyyo/test/vitest';
 
 const limitSpec = (fqn: string, keyword: string): ValidatorSpec<number> => ({
   fqn,
@@ -172,6 +174,67 @@ describe('UI descriptor', () => {
     assert.equal(
       testTool.codeOf(() => uiOf(Either)),
       'leyyo.doc.ui-union',
+    );
+  });
+});
+
+describe('leyyo ui', () => {
+  test('[doc-t190] the descriptors go into the types package of a monorepo, else into the project', () => {
+    const mono = vitestKit.tempFolder({ 'workspaces/types/package.json': '{}' });
+    assert.equal(
+      uiFiles.folderOf(mono.path, undefined),
+      mono.pathOf('workspaces/types/src/assets/leyyo/ui'),
+    );
+    const single = vitestKit.tempFolder({ 'package.json': '{}' });
+    assert.equal(uiFiles.folderOf(single.path, undefined), single.pathOf('src/assets/leyyo/ui'));
+    assert.equal(uiFiles.folderOf(single.path, 'out'), single.pathOf('out'));
+    const files = uiFiles.filesOf([Order, Line]);
+    testMatch.same([...files.keys()].sort(), [
+      'com.test.ui.Line.json',
+      'com.test.ui.Order.json',
+      'index.json',
+    ]);
+    const index = JSON.parse(files.get('index.json') ?? '') as {
+      items: { name: string; hash: string; file: string }[];
+    };
+    testMatch.same(
+      index.items.map((i) => i.name),
+      ['com.test.ui.Line', 'com.test.ui.Order'],
+    );
+    assert.equal(index.items[1]?.hash, uiOf(Order).hash);
+  });
+
+  test('[doc-t191] writes the built DTOs, removes the files of gone ones, and --check finds out-of-date ones', async () => {
+    (globalThis as Record<string, unknown>)['leyyoUiLine'] = Line;
+    const folder = vitestKit.tempFolder({
+      'dist/line.js': 'export const Line = globalThis.leyyoUiLine;\n',
+      'ui/com.test.ui.Gone.json': '{}\n',
+    });
+    const out = folder.pathOf('ui');
+    const requestOf = (args: readonly string[]): CliRequest => ({
+      command: 'ui',
+      args: [...args, '--out', out],
+      project: {},
+      definitions: [{ kind: 'dto', name: 'Line', dir: folder.path, file: 'src/line.ts' }],
+    });
+    await assert.rejects(
+      uiFiles.run(requestOf(['--check'])),
+      testMatch.error({ code: 'leyyo.doc.ui.out-of-date' }),
+    );
+    await uiFiles.run(requestOf([]));
+    testMatch.same(fs.readdirSync(out).sort(), ['com.test.ui.Line.json', 'index.json']);
+    testMatch.same(
+      JSON.parse(fs.readFileSync(folder.pathOf('ui/com.test.ui.Line.json'), 'utf8')),
+      JSON.parse(JSON.stringify(uiOf(Line))),
+    );
+    await uiFiles.run(requestOf(['--check']));
+    const missing: CliRequest = {
+      ...requestOf([]),
+      definitions: [{ kind: 'dto', name: 'X', dir: folder.path, file: 'src/x.ts' }],
+    };
+    await assert.rejects(
+      uiFiles.run(missing),
+      testMatch.error({ code: 'leyyo.doc.cli.not-built' }),
     );
   });
 });

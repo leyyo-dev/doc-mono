@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc",
-  "version": "2.0.32",
+  "version": "2.0.33",
   "description": "The api-doc area of the Leyyo platform for Node.js: its providers' base, the doc decorators and the JSON Schema of types and DTOs",
   "keywords": [
     "leyyo",
@@ -67,5 +67,18 @@
     "@leyyo/server": "^2.0.56",
     "@leyyo/test": "^2.0.0",
     "vitest": "^5.0.5"
+  },
+  "leyyo": {
+    "cli": {
+      "entry": "./dist/cli.js",
+      "commands": {
+        "ui": {
+          "description": "Writes the UI descriptors of the DTOs (uiOf) from the built code, one <fqn>.json per DTO and index.json, into src/assets/leyyo/ui of the types package (workspaces/types) or of the project; --check fails when they are out of date: [--check] [--out <folder>]",
+          "covers": [
+            "@leyyo/doc"
+          ]
+        }
+      }
+    }
   }
 }

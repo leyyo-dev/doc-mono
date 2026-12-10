@@ -16,6 +16,7 @@ export {
 } from './decorators.ts';
 export { leyyoKeyword, type LeyyoKeyword } from './leyyo-keyword.ts';
 export { uiOf } from './ui.ts';
+export { uiFiles, type UiFiles } from './ui-files.ts';
 // The types of @leyyo/doc-types, so a backend imports them from one place.
 export {
   FormLayoutItems,

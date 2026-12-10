@@ -251,6 +251,13 @@ ui.properties['code'];
   `sectionList` in its order, then the other sections the fields name; `plain` without it.
 - The DTOs the fields hold are described once each in `defs`, by FQN.
 - `hash` is the SHA-256 of the content: the same DTO gives the same hash (doc-t188).
+- `leyyo ui` writes them from the built code: one `<fqn>.json` per DTO and entity, and an
+  `index.json` (`{ formatVersion, items: [{ name, hash, file }] }`), into
+  `src/assets/leyyo/ui/` of the types package (`workspaces/types`) of a monorepo, which front
+  ends depend on, else of the project (`--out` for another folder); the files of DTOs that are
+  gone are removed (doc-t190, doc-t191). Commit the folder; `leyyo ui --check` fails when it is
+  out of date. The package exports it with `"./ui/*": "./dist/assets/leyyo/ui/*"` (the command
+  warns when it does not), so a front end imports `@velo/order-types/ui/velo.order.Order.json`.
 - A DTO without an FQN is `leyyo.doc.ui-no-fqn`; a field of several types (a union other than
   with `null`) is `leyyo.doc.ui-union` (doc-t189).
 
@@ -303,7 +310,7 @@ dependencies, runs the entry in a process of its own in the project's folder, so
 `LEYYO_CLI_REQUEST`: the command, its arguments, the definitions the CLI read from the sources
 and the project's name, version and description), `load(request, kinds)` (imports the built
 files of those definitions), `docOptions(request)`, `flag(request, name)` and `write(request,
-document)`.
+document)`. `@leyyo/doc` itself brings `leyyo ui` (see "UI descriptor").
 
 ## Serving
 
