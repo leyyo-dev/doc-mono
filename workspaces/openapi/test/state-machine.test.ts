@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import type { AnyClass } from '@leyyo/core';
 import { defineValidator, Field, Fqn, Input, Output, provider } from '@leyyo/core';
 import { testMatch } from '@leyyo/core/testing';
-import { STATE_MACHINES_KEYWORD } from '@leyyo/doc';
+import { LEYYO_KEYWORD, leyyoKeyword, type JsonSchema } from '@leyyo/doc';
 import { OpenApiProvider } from '@leyyo/doc-openapi';
 import { contract, Get, HttpApi, Post } from '@leyyo/common-http';
 import { Controller, httpServer } from '@leyyo/server';
@@ -22,7 +22,7 @@ const HoldsState = defineValidator<Machine>({
   fqn: 'com.test.openapi.machine.HoldsState',
   message: 'Must be a state of {{machine}}',
   properties: {
-    'json-schema': (m) => ({ enum: [...m.definition.states], 'x-leyyo-state-machine': m.name }),
+    'json-schema': (m) => ({ enum: [...m.definition.states], 'x-leyyo': { stateMachine: m.name } }),
     'state-machine': (m) => ({ name: m.name, definition: m.definition }),
   },
   check: (value, m) => (m.definition.states.includes(value as string) ? undefined : {}),
@@ -104,11 +104,11 @@ describe('state machines', () => {
     testMatch.like(bike?.['properties']?.['state'], {
       type: 'string',
       enum: ['available', 'reserved', 'rented'],
-      'x-leyyo-state-machine': 'velo.fleet.BikeState',
+      'x-leyyo': { stateMachine: 'velo.fleet.BikeState' },
     });
     // The field carries the name only, never the machine.
     assert.equal(JSON.stringify(bike).includes('transitions'), false);
-    assert.deepEqual(doc['components']?.[STATE_MACHINES_KEYWORD], {
+    assert.deepEqual(leyyoKeyword.of(doc['components'])['stateMachines'], {
       'velo.fleet.BikeState': bikeState.definition,
     });
   });
@@ -151,9 +151,9 @@ describe('state machines', () => {
     const properties = schemasOf(doc)['com.test.openapi.machine.Fleet']?.['properties'] ?? {};
     assert.equal(Object.keys(properties).length, 10);
     for (const field of Object.values(properties)) {
-      assert.equal((field as Record<string, unknown>)['x-leyyo-state-machine'], bikeState.name);
+      assert.equal(leyyoKeyword.of(field as JsonSchema)['stateMachine'], bikeState.name);
     }
-    const machines = doc['components']?.[STATE_MACHINES_KEYWORD] ?? {};
+    const machines = leyyoKeyword.of(doc['components'])['stateMachines'] ?? {};
     assert.deepEqual(Object.keys(machines), ['velo.fleet.BikeState']);
     // One copy in the whole document: the transitions are written once.
     assert.equal(JSON.stringify(doc).split('"transitions"').length - 1, 1);
@@ -172,10 +172,10 @@ describe('state machines', () => {
     const doc = documentOf('/locked-bikes', LockedBikeDto);
     const properties = schemasOf(doc)['com.test.openapi.machine.LockedBike']?.['properties'];
     testMatch.like(properties, {
-      state: { 'x-leyyo-state-machine': 'velo.fleet.BikeState' },
-      lock: { enum: ['open', 'locked'], 'x-leyyo-state-machine': 'velo.fleet.LockState' },
+      state: { 'x-leyyo': { stateMachine: 'velo.fleet.BikeState' } },
+      lock: { enum: ['open', 'locked'], 'x-leyyo': { stateMachine: 'velo.fleet.LockState' } },
     });
-    assert.deepEqual(doc['components']?.[STATE_MACHINES_KEYWORD], {
+    assert.deepEqual(leyyoKeyword.of(doc['components'])['stateMachines'], {
       'velo.fleet.BikeState': bikeState.definition,
       'velo.fleet.LockState': lockState.definition,
     });
@@ -213,11 +213,11 @@ describe('state machines', () => {
       .openapi({ samples: false })
       .attach()
       .document([LockController]) as Doc;
-    assert.deepEqual(doc['components']?.[STATE_MACHINES_KEYWORD], {
+    assert.deepEqual(leyyoKeyword.of(doc['components'])['stateMachines'], {
       'velo.fleet.LockState': lockState.definition,
     });
     provider.$testClear('api-doc');
     const plain = documentOf('/plain', PlainDto);
-    assert.equal(STATE_MACHINES_KEYWORD in (plain['components'] ?? {}), false);
+    assert.equal(LEYYO_KEYWORD in (plain['components'] ?? {}), false);
   });
 });

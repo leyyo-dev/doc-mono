@@ -46,7 +46,8 @@ import {
   apiDocServing,
   apiDocHub,
   ApiDocSetup,
-  DEPRECATED_VALUES_KEYWORD,
+  LEYYO_KEYWORD,
+  leyyoKeyword,
   Deprecated,
   Description,
   docOf,
@@ -294,7 +295,7 @@ describe('schema', () => {
       description: 'Someone who orders',
       required: ['name', 'address', 'password'],
       properties: {
-        name: { maxLength: 40, 'x-pii': true },
+        name: { maxLength: 40, 'x-leyyo': { pii: true } },
         iban: { type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' },
         password: { writeOnly: true },
         city: { deprecated: true },
@@ -681,7 +682,7 @@ describe('schema', () => {
       minLength: 1,
       pattern: '^A',
       allOf: [{ pattern: 'Z$' }],
-      'x-leyyo-rules': [{ rule: 'com.test.doc.MaxWords', options: 3 }],
+      'x-leyyo': { rules: [{ rule: 'com.test.doc.MaxWords', options: 3 }] },
     });
   });
 
@@ -712,7 +713,7 @@ describe('schema', () => {
       ],
     );
     testMatch.like(input[0]?.schema, { default: 'en' });
-    testMatch.like(input[1]?.schema, { writeOnly: true, 'x-pii': true });
+    testMatch.like(input[1]?.schema, { writeOnly: true, 'x-leyyo': { pii: true } });
     const output = new SchemaBuilder({ direction: 'output' }).fields(Query);
     assert.ok(!('default' in (output[0]?.schema ?? {})));
     assert.equal(output[0]?.isRequired, true);
@@ -749,7 +750,7 @@ describe('schema', () => {
     assert.equal(pattern.test('http://a.example'), false);
   });
 
-  test('[doc-t55] pipes without keywords are listed in x-leyyo-pipes, on their own side', () => {
+  test('[doc-t55] pipes without keywords are listed in x-leyyo.pipes, on their own side', () => {
     const Trim = definePipe({
       fqn: 'com.test.doc.Trim',
       mode: 'beforeValidate',
@@ -769,16 +770,16 @@ describe('schema', () => {
     testMatch.same(new SchemaBuilder().fields(Note)[0]?.schema, {
       type: 'string',
       minLength: 1,
-      'x-leyyo-pipes': [{ pipe: 'com.test.doc.Trim', mode: 'beforeValidate' }],
+      'x-leyyo': { pipes: [{ pipe: 'com.test.doc.Trim', mode: 'beforeValidate' }] },
     });
     testMatch.same(new SchemaBuilder({ direction: 'output' }).fields(Note)[0]?.schema, {
       type: 'string',
       minLength: 1,
-      'x-leyyo-pipes': [{ pipe: 'com.test.doc.Shorten', mode: 'response', options: 20 }],
+      'x-leyyo': { pipes: [{ pipe: 'com.test.doc.Shorten', mode: 'response', options: 20 }] },
     });
   });
 
-  test('[doc-t170] a log pipe is never listed in x-leyyo-pipes, on either side', () => {
+  test('[doc-t170] a log pipe is never listed in x-leyyo.pipes, on either side', () => {
     const Mask = definePipe({
       fqn: 'com.test.doc.Mask',
       mode: 'log',
@@ -824,8 +825,8 @@ describe('schema', () => {
       b!: string;
     }
     const [a, b] = new SchemaBuilder().fields(Box);
-    testMatch.same(a?.schema['x-leyyo-rules'], [{ rule: 'com.test.doc.Shape' }]);
-    testMatch.same(b?.schema['x-leyyo-rules'], [
+    testMatch.same(leyyoKeyword.of(a?.schema)['rules'], [{ rule: 'com.test.doc.Shape' }]);
+    testMatch.same(leyyoKeyword.of(b?.schema)['rules'], [
       { rule: 'com.test.doc.Shape', options: { left: { max: 2 }, right: { max: 2 } } },
     ]);
   });
@@ -1333,7 +1334,7 @@ class HoldDto {
 }
 
 describe('deprecated values', () => {
-  test('[doc-t155] deprecated literal and enum values are listed in x-deprecated-values and the description; samples never pick them', () => {
+  test('[doc-t155] deprecated literal and enum values are listed in x-leyyo.deprecatedValues and the description; samples never pick them', () => {
     const schema = schemaOf(HoldDto) as {
       $defs: Record<string, { properties: Record<string, JsonSchema> }>;
     };
@@ -1342,16 +1343,20 @@ describe('deprecated values', () => {
       enum: ['active', 'on-hold', 'legacy-hold', 'paused'],
       description:
         'Where the order stands\n\nDeprecated values: "legacy-hold" (since 2.4, removed in 3.0; use on-hold), "paused" (since 2.5, removed in 3.0).',
-      [DEPRECATED_VALUES_KEYWORD]: [
-        { value: 'legacy-hold', since: '2.4', removeIn: '3.0', use: 'on-hold' },
-        { value: 'paused', since: '2.5', removeIn: '3.0' },
-      ],
+      [LEYYO_KEYWORD]: {
+        deprecatedValues: [
+          { value: 'legacy-hold', since: '2.4', removeIn: '3.0', use: 'on-hold' },
+          { value: 'paused', since: '2.5', removeIn: '3.0' },
+        ],
+      },
     });
     // A numeric enum keeps its values as numbers; without a text of the field, the line alone.
     testMatch.same(def?.properties['priority'], {
       enum: [1, 2],
       description: 'Deprecated values: 1 (since 2.1, removed in 3.0; use 2).',
-      [DEPRECATED_VALUES_KEYWORD]: [{ value: 1, since: '2.1', removeIn: '3.0', use: '2' }],
+      [LEYYO_KEYWORD]: {
+        deprecatedValues: [{ value: 1, since: '2.1', removeIn: '3.0', use: '2' }],
+      },
     });
     // A literal without deprecated values is as before.
     testMatch.same(schemaOf("'draft' | 'active'")['enum'], ['draft', 'active']);
@@ -1366,7 +1371,7 @@ describe('deprecated values', () => {
       samples.of(
         {
           enum: ['x'],
-          [DEPRECATED_VALUES_KEYWORD]: [{ value: 'x', since: '1.0', removeIn: '2.0' }],
+          [LEYYO_KEYWORD]: { deprecatedValues: [{ value: 'x', since: '1.0', removeIn: '2.0' }] },
         },
         'a',
       ),

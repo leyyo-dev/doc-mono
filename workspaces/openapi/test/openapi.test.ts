@@ -34,7 +34,16 @@ import {
   testResets,
   typeRecords,
 } from '@leyyo/core';
-import { apiDocServing, Deprecated, Description, docOf, Example, Summary, Tag } from '@leyyo/doc';
+import {
+  apiDocServing,
+  Deprecated,
+  Description,
+  docOf,
+  Example,
+  leyyoKeyword,
+  Summary,
+  Tag,
+} from '@leyyo/doc';
 import {
   ERROR_SCHEMA,
   OPENAPI_DEFAULT_PATH,
@@ -666,7 +675,7 @@ describe('document', () => {
     assert.equal(post.responses['406']?.description, 'UnacceptableVersionError');
     assert.equal(post.responses['415']?.description, 'UnsupportedVersionError');
     assert.equal(post['operationId'], 'TicketController.createV2');
-    testMatch.same(post['x-leyyo-versions'], [
+    testMatch.same(leyyoKeyword.of(post)['versions'], [
       { version: 1, operationId: 'TicketController.create' },
       { version: 2, operationId: 'TicketController.createV2', deprecated: true },
     ]);
@@ -680,7 +689,7 @@ describe('document', () => {
     // A route of version 1 alone is as before versioning.
     const one = doc['paths']?.['/tickets/one']?.['get'] as Operation;
     testMatch.same(Object.keys(one.responses['200']?.content ?? {}), ['application/json']);
-    assert.ok(!('x-leyyo-versions' in one));
+    assert.ok(!('versions' in leyyoKeyword.of(one)));
     assert.equal(one.responses['406'], undefined);
   });
 
@@ -701,12 +710,14 @@ describe('document', () => {
   "email": {
     "type": "string",
     "format": "email",
-    "x-leyyo-pipes": [
-      {
-        "pipe": "leyyo.core.ToEmail",
-        "mode": "beforeValidate"
-      }
-    ]
+    "x-leyyo": {
+      "pipes": [
+        {
+          "pipe": "leyyo.core.ToEmail",
+          "mode": "beforeValidate"
+        }
+      ]
+    }
   },
   "emailAsSent": {
     "type": "string",
@@ -1399,7 +1410,7 @@ describe('the deprecation of core', () => {
     const list = doc['paths']?.['/parcels']?.['get'] as Operation;
     assert.equal(list['deprecated'], undefined);
     assert.equal(list['description'], 'Deprecated: version 1.');
-    testMatch.same(list['x-leyyo-versions'], [
+    testMatch.same(leyyoKeyword.of(list)['versions'], [
       { version: 1, operationId: 'ParcelController.list', deprecated: true },
       { version: 2, operationId: 'ParcelController.listV2' },
     ]);

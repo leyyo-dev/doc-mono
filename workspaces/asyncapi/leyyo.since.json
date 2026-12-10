@@ -1,0 +1,8 @@
+{
+  "leyyo.doc.asyncapi.AsyncApiArea": "2.0.0",
+  "leyyo.doc.asyncapi.AsyncApiArea#broker": "2.0.0",
+  "leyyo.doc.asyncapi.AsyncApiArea#mqtt": "2.0.0",
+  "leyyo.doc.asyncapi.AsyncApiArea#pubsub": "2.0.0",
+  "leyyo.doc.asyncapi.AsyncApiArea#queue": "2.0.0",
+  "leyyo.doc.asyncapi.AsyncApiArea#ws": "2.0.0"
+}

@@ -24,7 +24,7 @@ import {
   docOf,
   SampleBuilder,
   SchemaBuilder,
-  STATE_MACHINES_KEYWORD,
+  LEYYO_KEYWORD,
   type ApiDocSetupOptions,
   type SampleBuilderOptions,
   type JsonSchema,
@@ -56,7 +56,7 @@ export interface AsyncApiOptions {
   /**
    * The protocol of each area, for the bindings of its operations: `{ broker: 'kafka', mqtt:
    * 'mqtt' }`. The document cannot tell the driver of a connection; without a protocol an area is
-   * written without bindings (its group stays in `x-leyyo-group`). Kafka gets the `groupId` of a
+   * written without bindings (its group stays in `x-leyyo.group`). Kafka gets the `groupId` of a
    * reader, MQTT the `qos` and `retain` of a topic; the WebSocket channel gets the `ws` binding
    * when its provider is `ws`.
    */
@@ -334,7 +334,7 @@ interface MessageDraft {
  *   (`@Dispatcher` / `@Enqueue`, `@Worker` / `@OnJob`), pubsub-mono (`@Publisher` / `@Emit`,
  *   `@Subscriber` / `@OnChannel`) and mqtt-mono (`@MqttPublisher` / `@PublishTopic`,
  *   `@MqttSubscriber` / `@OnTopic`): a channel per target, a `send` operation per sending method,
- *   a `receive` operation per target a reading method handles (its group in `x-leyyo-group` when
+ *   a `receive` operation per target a reading method handles (its group in `x-leyyo.group` when
  *   it has one), a message per target and `dataVersion` with the `@Input` DTO as its payload.
  *   Broker channels are named by their topic, the others by area and target
  *   (`queue.emails.send-welcome`, `mqtt.devices__deviceId__telemetry`); dead letter targets and
@@ -425,7 +425,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
         ...(draft.hasHeaders ? { headers: HEADERS } : {}),
         payload,
         ...(example === undefined ? {} : { examples: [example] }),
-        'x-leyyo-data-version': draft.dataVersion,
+        [LEYYO_KEYWORD]: { dataVersion: draft.dataVersion },
       };
     }
     return {
@@ -449,7 +449,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
         schemas: builder.defs,
         ...(Object.keys(builder.machines).length === 0
           ? {}
-          : { [STATE_MACHINES_KEYWORD]: builder.machines }),
+          : { [LEYYO_KEYWORD]: { stateMachines: builder.machines } }),
       },
     };
   }
@@ -565,7 +565,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
               channel: { $ref: `#/channels/${id}` },
               // A reader takes every version of its target; it is described by the first.
               messages: [message(id, id, { dataVersion: 1, type, hasHeaders: true })],
-              ...(receive.group === undefined ? {} : { 'x-leyyo-group': receive.group }),
+              ...(receive.group === undefined ? {} : { [LEYYO_KEYWORD]: { group: receive.group } }),
               ...(bindings === undefined ? {} : { bindings }),
               ...about,
             };
@@ -617,7 +617,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
       address,
       messages: {},
       ...(library === 'ws' ? { bindings: { ws: { bindingVersion: BINDING_VERSIONS.ws } } } : {}),
-      ...(library === undefined ? {} : { extra: { 'x-leyyo-library': library } }),
+      ...(library === undefined ? {} : { extra: { [LEYYO_KEYWORD]: { library } } }),
     });
     for (const cls of controllers) {
       for (const entry of registry.decoratorsOf(cls)) {
@@ -646,7 +646,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
                   ],
                 },
               }),
-          'x-leyyo-message-type': messageType,
+          [LEYYO_KEYWORD]: { messageType },
           ...this._about(cls, entry.member),
         };
       }
@@ -689,7 +689,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
               hasHeaders: false,
             }),
           ],
-          'x-leyyo-message-type': type,
+          [LEYYO_KEYWORD]: { messageType: type },
         };
       }
     }
@@ -724,15 +724,14 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
         channel: { $ref: '#/channels/ws' },
         messages: [message('ws', 'ws.auth.reply', { ...draft, schema: AUTH.reply })],
       },
-      'x-leyyo-message-type': 'auth',
-      'x-leyyo-handlers': handlers,
+      [LEYYO_KEYWORD]: { messageType: 'auth', handlers },
     };
   }
 
   /**
    * The messages of a plug of the WebSocket server, from its catalog: a `receive` per type it
    * takes (with a `reply` when it answers), a `send` per topic and notice it sends; operations
-   * named `<plug>.<type>`, the facts of `details` as `x-leyyo-<name>`.
+   * named `<plug>.<type>`, the facts of `details` as properties of `x-leyyo` by their names.
    */
   private _plug(
     plug: PlugView,
@@ -741,12 +740,13 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
   ): void {
     const draft = { dataVersion: 1, type: undefined, hasHeaders: false };
     const extra = (m: PlugMessage): JsonSchema => ({
-      'x-leyyo-message-type': m.type,
-      'x-leyyo-plug': plug.name,
-      ...(m.isTopic === true ? { 'x-leyyo-topic': true } : {}),
-      ...Object.fromEntries(
-        Object.entries(m.details ?? {}).map(([k, v]) => [`x-leyyo-${keyOf(k)}`, v]),
-      ),
+      // The facts of the catalog first, so they never hide the plug's own properties.
+      [LEYYO_KEYWORD]: {
+        ...m.details,
+        messageType: m.type,
+        plug: plug.name,
+        ...(m.isTopic === true ? { topic: true } : {}),
+      },
       ...(m.summary === undefined ? {} : { summary: m.summary }),
     });
     for (const m of plug.catalog.takes) {

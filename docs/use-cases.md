@@ -37,8 +37,8 @@ OpenApiProvider.create()
 **What it brings.**
 
 - Nothing is written twice: a rule added to a field is in the next document.
-- Rules JSON Schema cannot express are still listed (`x-leyyo-rules`), and so are the pipes the
-  server applies (`x-leyyo-pipes`), each on its own side.
+- Rules JSON Schema cannot express are still listed (`x-leyyo.rules`), and so are the pipes the
+  server applies (`x-leyyo.pipes`), each on its own side.
 - `HttpList<T>` is written as the platform's list contract, `{ items, pagination }`.
 
 **Why it is shaped this way.** `.openapi(...)` takes only what Leyyo cannot know (servers,
@@ -142,7 +142,7 @@ media-type versioning gives one operation with no way to show the versions apart
 
 **What Leyyo offers.** The versions of `@Version(n)` become one operation whose request body and
 answers have one media type per version (`application/json` for 1,
-`application/json; version=2`), with `x-leyyo-versions` listing each version's `operationId` and
+`application/json; version=2`), with `x-leyyo.versions` listing each version's `operationId` and
 `deprecated`. Versioned paths also answer 406 `UnacceptableVersionError` (and 415 with a body).
 
 **What it brings.**
@@ -203,7 +203,7 @@ AsyncApiProvider.create()
 
 - One message per target and `dataVersion` (`orders.order-created.v2`), so payload versions are
   visible.
-- Consumer groups (`x-leyyo-group`), broadcast groups and MQTT shared subscriptions are in the
+- Consumer groups (`x-leyyo.group`), broadcast groups and MQTT shared subscriptions are in the
   document; `kafka` and `mqtt` bindings when the protocol is given.
 - Dead letter targets and Leyyo's own events are left out; every message has a seeded example.
 - None of the messaging packages is a dependency: the decorators are read from the registry by
@@ -313,7 +313,7 @@ data; client generators should mask password fields.
 
 **In NestJS.** Nothing marks personal data; `format: 'password'` is written by hand.
 
-**What Leyyo offers.** `@Pii` and `@Secret` of `@leyyo/core` add `x-pii`; `@Secret` and
+**What Leyyo offers.** `@Pii` and `@Secret` of `@leyyo/core` add `x-leyyo.pii`; `@Secret` and
 `@Exclude` make a field `writeOnly`, and a `@Secret` text has `format: 'password'`. An answer
 never lists or shows a `writeOnly` field, a request never a `readOnly` one.
 
@@ -336,7 +336,7 @@ written a second time.
 **What Leyyo offers.** The `ws` channel of the AsyncAPI document carries the `auth` message (when
 an `@OnAuthenticate` handler exists) and the catalog of every plug of the `ws` provider: a
 `receive` with its `reply` per type it takes, a `send` per topic and notice, the topic's permission
-and isolation as `x-leyyo-permission` and `x-leyyo-isolation`, with samples like every message.
+and isolation as `x-leyyo.permission` and `x-leyyo.isolation`, with samples like every message.
 
 **What it brings.**
 
@@ -394,8 +394,8 @@ the screens and the clients need for their buttons, were nowhere.
 
 **What Leyyo offers.** A validator of the field that gives the named property `state-machine`
 (`{ name, definition }`, `IsState` of `@leyyo/flow-fsm` does) makes the field keep its `enum`
-and carry only the machine's name, `x-leyyo-state-machine: 'velo.orders.OrderState'`; the
-machine is written once, keyed by its name, under `components` as `x-leyyo-state-machines` in
+and carry only the machine's name, `x-leyyo.stateMachine: 'velo.orders.OrderState'`; the
+machine is written once, keyed by its name, under `components` as `x-leyyo.stateMachines` in
 OpenAPI and AsyncAPI, and at the root of a plain JSON Schema (`schemaOf`). A machine met only in
 an answer is written too; a document without machines has no such block, and the AsyncAPI document
 stays valid for the AsyncAPI parser. Two different machines
@@ -478,7 +478,7 @@ sample may still show one of them.
 
 **What Leyyo offers.** `defineLiteral(Items, fqn, { deprecated: { 'legacy-hold': { since, removeIn,
 use } } })` of `@leyyo/core` (`defineEnum` the same) is read by the documents: the value stays in
-the `enum`, `x-deprecated-values` lists it with `since`, `removeIn` and `use`, a line of the
+the `enum`, `x-leyyo.deprecatedValues` lists it with `since`, `removeIn` and `use`, a line of the
 description says the same to the viewers, and the samples pick only current values.
 
 **What it brings.**
@@ -523,7 +523,7 @@ current. Both are one OpenAPI operation, since they share the method and the pat
 not, and the headers of an answer cannot say which version sends them.
 
 **What Leyyo offers.** The merged operation is `deprecated: true` only when every version is.
-Otherwise `x-leyyo-versions` marks the deprecated versions and a line of the description names
+Otherwise `x-leyyo.versions` marks the deprecated versions and a line of the description names
 them; each deprecation header of an answer says which versions send it (`; sent by version 1
 only`) and gives each version's value as an example of its own.
 

@@ -26,14 +26,7 @@ import {
   type VariantValue,
 } from '@leyyo/core';
 import { docOf } from './decorators.ts';
-
-/**
- * The keyword next to `enum` that lists its deprecated values (`defineLiteral(..., { deprecated })`,
- * `defineEnum` the same): `[{ value, since, removeIn, use? }]`. JSON Schema has `deprecated` only
- * for a whole schema, never for one value of it; an unknown keyword is an annotation in JSON Schema
- * 2020-12, an `x-` extension in OpenAPI 3.1 and AsyncAPI 3.0.
- */
-export const DEPRECATED_VALUES_KEYWORD = 'x-deprecated-values';
+import { LEYYO_KEYWORD, leyyoKeyword } from './leyyo-keyword.ts';
 
 /** A JSON Schema (2020-12) object, e.g. `{ type: 'integer', minimum: 1 }`. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
@@ -51,16 +44,9 @@ const PROPERTY = 'json-schema';
 /**
  * The named property of a validator that says the field holds the state of a machine:
  * `{ name, definition }` (`IsState` of `@leyyo/flow-fsm` gives it). The definition is written once
- * per machine (`x-leyyo-state-machines`), the field carries only `x-leyyo-state-machine: name`.
+ * per machine (`x-leyyo.stateMachines`), the field carries only `x-leyyo.stateMachine: name`.
  */
 const MACHINE_PROPERTY = 'state-machine';
-
-/**
- * The keyword of the machines a document holds, by name: under `components` in OpenAPI and
- * AsyncAPI, at the root of a plain JSON Schema (`schemaOf`). Information, not validation: an
- * unknown keyword is an annotation in JSON Schema 2020-12, an `x-` extension in OpenAPI 3.1.
- */
-export const STATE_MACHINES_KEYWORD = 'x-leyyo-state-machines';
 
 /**
  * The named property of types and validators that gives sample values: `{ values: [...] }`
@@ -236,18 +222,21 @@ function isJsonValue(value: unknown, seen = new Set<object>()): boolean {
  * The keywords of the rules on top of a schema, in the order the rules are written. A keyword a
  * rule gives wins over the schema's own; when two rules give the same one (two `pattern`s), the
  * later goes into `allOf`, so both hold. `allOf` always adds up. Rules without keywords are
- * listed in `x-leyyo-rules` by their FQN, with their options when JSON can write them; pipes
- * without keywords in `x-leyyo-pipes` (`{ pipe, mode, options }`), so the schema says what the
- * server does to the value (trim, lower case).
+ * listed in `x-leyyo.rules` by their FQN, with their options when JSON can write them; pipes
+ * without keywords in `x-leyyo.pipes` (`{ pipe, mode, options }`), so the schema says what the
+ * server does to the value (trim, lower case). The `x-leyyo` objects of the schema and the rules
+ * are merged into one (`leyyoKeyword.add`), never put into `allOf`.
  */
 function mergeRules(schema: JsonSchema, rules: RuleParts): JsonSchema {
-  const merged: Record<string, unknown> = { ...schema };
+  let merged: Record<string, unknown> = { ...schema };
   const fromRules = new Set<string>();
   const own: unknown = schema['allOf'];
   const allOf: unknown[] = Array.isArray(own) ? [...(own as unknown[])] : [];
   for (const part of rules.parts) {
     for (const [key, value] of Object.entries(part)) {
-      if (key === 'allOf' && Array.isArray(value)) {
+      if (key === LEYYO_KEYWORD) {
+        merged = { ...leyyoKeyword.add(merged, leyyoKeyword.of(part)) };
+      } else if (key === 'allOf' && Array.isArray(value)) {
         allOf.push(...(value as unknown[]));
       } else if (fromRules.has(key)) {
         allOf.push({ [key]: value });
@@ -260,13 +249,10 @@ function mergeRules(schema: JsonSchema, rules: RuleParts): JsonSchema {
   if (allOf.length > 0) {
     merged['allOf'] = allOf;
   }
-  if (rules.unwritten.length > 0) {
-    merged['x-leyyo-rules'] = rules.unwritten;
-  }
-  if (rules.pipes.length > 0) {
-    merged['x-leyyo-pipes'] = rules.pipes;
-  }
-  return merged;
+  return leyyoKeyword.add(merged, {
+    rules: rules.unwritten.length > 0 ? rules.unwritten : undefined,
+    pipes: rules.pipes.length > 0 ? rules.pipes : undefined,
+  });
 }
 
 /**
@@ -327,7 +313,7 @@ export class SchemaBuilder {
   }
 
   /**
-   * The state machines of the fields met so far, by name (`x-leyyo-state-machines`): each written
+   * The state machines of the fields met so far, by name (`x-leyyo.stateMachines`): each written
    * once, however many fields hold its state.
    */
   get machines(): Readonly<Record<string, JsonSchema>> {
@@ -530,7 +516,7 @@ export class SchemaBuilder {
   }
 
   /**
-   * The schema of a literal or an enum with its deprecated values: `x-deprecated-values` next to
+   * The schema of a literal or an enum with its deprecated values: `x-leyyo.deprecatedValues` next to
    * the `enum` (`{ value, since, removeIn, use? }` each, in the order of the values) and a line in
    * the description, which viewers show; the schema as it is without any.
    */
@@ -567,11 +553,13 @@ export class SchemaBuilder {
       )
       .join(', ')}.`;
     const given = schema['description'];
-    return {
-      ...schema,
-      description: typeof given === 'string' && given !== '' ? `${given}\n\n${line}` : line,
-      [DEPRECATED_VALUES_KEYWORD]: listed,
-    };
+    return leyyoKeyword.add(
+      {
+        ...schema,
+        description: typeof given === 'string' && given !== '' ? `${given}\n\n${line}` : line,
+      },
+      { deprecatedValues: listed },
+    );
   }
 
   /** The deprecated values of `deprecations.list()` (`<FQN>#<value>`), by FQN and value. */
@@ -651,14 +639,17 @@ export class SchemaBuilder {
         ? e
         : Object.fromEntries(Object.entries(e).filter(([name]) => !dropped.includes(name))),
     );
-    return {
-      type: 'object',
-      ...(doc.description === undefined ? {} : { description: doc.description }),
-      ...(examples.length === 0 ? {} : { examples }),
-      ...(doc.deprecated === undefined ? {} : { deprecated: true }),
-      properties: Object.fromEntries(fields.map((f) => [f.name, f.schema])),
-      ...(required.length === 0 ? {} : { required }),
-    };
+    return leyyoKeyword.add(
+      {
+        type: 'object',
+        ...(doc.description === undefined ? {} : { description: doc.description }),
+        ...(examples.length === 0 ? {} : { examples }),
+        ...(doc.deprecated === undefined ? {} : { deprecated: true }),
+        properties: Object.fromEntries(fields.map((f) => [f.name, f.schema])),
+        ...(required.length === 0 ? {} : { required }),
+      },
+      { widget: doc.widget },
+    );
   }
 
   private _field(cls: AnyClass, spec: FieldSpec, node: TypeNode): JsonSchema {
@@ -686,11 +677,14 @@ export class SchemaBuilder {
       ...(doc.deprecated === undefined ? {} : { deprecated: true }),
       // Read from input, never sent out.
       ...(spec.exclude ? { writeOnly: true } : {}),
-      ...(logPipes.includes(PII) || isSecret ? { 'x-pii': true } : {}),
     };
+    const marked = leyyoKeyword.add(own, {
+      pii: logPipes.includes(PII) || isSecret ? true : undefined,
+      widget: doc.widget,
+    });
     // What a rule says wins over the field's own keywords, so the rules come last.
     const self = rules.get('self') ?? EMPTY_RULES();
-    let schema = mergeRules(own, self);
+    let schema = mergeRules(marked, self);
     for (const scope of ['items', 'keys', 'values'] as const) {
       const parts = rules.get(scope);
       if (parts !== undefined) {
@@ -719,8 +713,8 @@ export class SchemaBuilder {
 
   /**
    * The `json-schema` parts of the validators and pipes of a field, by scope. A validator without
-   * one is listed by name (`x-leyyo-rules`); a pipe without one is listed by name and mode
-   * (`x-leyyo-pipes`) when it runs on the side of the builder (`log` pipes never: they change
+   * one is listed by name (`x-leyyo.rules`); a pipe without one is listed by name and mode
+   * (`x-leyyo.pipes`) when it runs on the side of the builder (`log` pipes never: they change
    * only what is logged).
    */
   private _rulesOf(cls: AnyClass, spec: FieldSpec, node: TypeNode): Map<RuleScope, RuleParts> {
@@ -844,16 +838,18 @@ export class SchemaBuilder {
 /**
  * The JSON Schema of a type, with the definitions of the classes it uses:
  * `schemaOf(OrderDto)` → `{ $schema, $ref: '#/$defs/velo.orders.OrderDto', $defs: { ... } }`.
- * The state machines of its fields are written once each at the root, `x-leyyo-state-machines`.
+ * The state machines of its fields are written once each at the root, `x-leyyo.stateMachines`.
  */
 export function schemaOf(type: TypeInput): JsonSchema {
   const builder = new SchemaBuilder();
   const schema = builder.of(type);
   const { defs, machines } = builder;
-  return {
-    $schema: JSON_SCHEMA_DIALECT,
-    ...schema,
-    ...(Object.keys(defs).length === 0 ? {} : { $defs: defs }),
-    ...(Object.keys(machines).length === 0 ? {} : { [STATE_MACHINES_KEYWORD]: machines }),
-  };
+  return leyyoKeyword.add(
+    {
+      $schema: JSON_SCHEMA_DIALECT,
+      ...schema,
+      ...(Object.keys(defs).length === 0 ? {} : { $defs: defs }),
+    },
+    { stateMachines: Object.keys(machines).length === 0 ? undefined : machines },
+  );
 }

@@ -27,7 +27,7 @@ import {
   JSON_SCHEMA_DIALECT,
   SampleBuilder,
   SchemaBuilder,
-  STATE_MACHINES_KEYWORD,
+  LEYYO_KEYWORD,
   type SampleBuilderOptions,
   type ApiDocSetupOptions,
   type FieldSchema,
@@ -368,7 +368,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   ): Readonly<Record<string, unknown>> {
     // One name per type in the document, for the requests and the answers alike.
     const names = contractNames.scope('OpenAPI');
-    // One name per state machine too, written once under components (x-leyyo-state-machines).
+    // One name per state machine too, written once under components (x-leyyo.stateMachines).
     const machineNames = contractNames.scope('OpenAPI state machines');
     const errors = new ErrorSchemas(names);
     const builder = new SchemaBuilder({ refPrefix: REF_PREFIX, names, machineNames });
@@ -441,7 +441,9 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           ...errors.defs,
         },
         ...(o.securitySchemes === undefined ? {} : { securitySchemes: o.securitySchemes }),
-        ...(Object.keys(machines).length === 0 ? {} : { [STATE_MACHINES_KEYWORD]: machines }),
+        ...(Object.keys(machines).length === 0
+          ? {}
+          : { [LEYYO_KEYWORD]: { stateMachines: machines } }),
       },
     };
   }
@@ -806,10 +808,10 @@ function versionedDeprecationHeaders(
  * The versions of one method and path as one operation (`@Version`): the latest version's, with
  * the media types of every version in its request body and answers (`application/json` for
  * version 1, `application/json; version=2`, ...), the parameters of every version, 406 (and 415
- * with a body) for a version the route lacks, and `x-leyyo-versions` with the operation of each.
+ * with a body) for a version the route lacks, and `x-leyyo.versions` with the operation of each.
  *
  * When only some versions are deprecated, the operation is not: it is `deprecated: true` only
- * when every version is. `x-leyyo-versions` marks the deprecated ones and the description names
+ * when every version is. `x-leyyo.versions` marks the deprecated ones and the description names
  * them; the deprecation headers of an answer say which versions send them
  * (`versionedDeprecationHeaders`), so a client of a current version never expects them.
  */
@@ -917,11 +919,13 @@ function mergeVersions(
           },
         }),
     responses,
-    'x-leyyo-versions': sorted.map(({ version, operation }) => ({
-      version,
-      operationId: operation['operationId'],
-      ...(operation['deprecated'] === true ? { deprecated: true } : {}),
-    })),
+    [LEYYO_KEYWORD]: {
+      versions: sorted.map(({ version, operation }) => ({
+        version,
+        operationId: operation['operationId'],
+        ...(operation['deprecated'] === true ? { deprecated: true } : {}),
+      })),
+    },
   };
 }
 

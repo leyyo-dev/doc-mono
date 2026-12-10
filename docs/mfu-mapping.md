@@ -15,11 +15,11 @@ field already has (see `todo.md`).
   input and answer differ needs two definitions (`OrderDto` and `OrderDto.Response`); today the
   builder writes one.
 - **Static values only.** A `CallValue` is a value or a function run at every call; only a value
-  can be written. A function gives nothing (or `x-leyyo-rules` without params).
+  can be written. A function gives nothing (or `x-leyyo.rules` without params).
 - **Conditions.** A rule with `when` does not always run; it is never written as a keyword, only
-  listed in `x-leyyo-rules` with `conditional: true`.
+  listed in `x-leyyo.rules` with `conditional: true`.
 - **What JSON Schema cannot say** (words, lines, relative dates, classes) goes to
-  `x-leyyo-rules: [{ name: 'MaxWords', params: { maxWords: 50 } }]`, so clients and UIs still see
+  `x-leyyo.rules: [{ name: 'MaxWords', params: { maxWords: 50 } }]`, so clients and UIs still see
   it. Negations use `not`.
 
 ## Validators
@@ -71,7 +71,7 @@ nothing in the document, which shows the type after casting.
 | `IsEven` / `IsOdd`                  | `multipleOf: 2` / `not: { multipleOf: 2 }`                  |
 
 The comparisons on strings, bigints and dates (`GreaterThan('m')`, `Between([d1, d2])`) have no
-keyword: `x-leyyo-rules`.
+keyword: `x-leyyo.rules`.
 
 ### Any value (`primitive/*`)
 
@@ -88,7 +88,7 @@ keyword: `x-leyyo-rules`.
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `MinLength(n)` / `MaxLength(n)`                | `minLength: n` / `maxLength: n`                                                          |
 | `BetweenLength([a, b])`                        | `minLength: a, maxLength: b`                                                             |
-| `Matches(p)`                                   | `pattern: p` (a `RegExp`'s source); flags such as `i` cannot be written: `x-leyyo-rules` |
+| `Matches(p)`                                   | `pattern: p` (a `RegExp`'s source); flags such as `i` cannot be written: `x-leyyo.rules` |
 | `NotMatch(p)`                                  | `not: { pattern: p }`                                                                    |
 | `StartsWith(s)` / `NotStartWith(s)`            | `pattern: '^esc(s)'` / in `not`                                                          |
 | `EndsWith(s)` / `NotEndWith(s)`                | `pattern: 'esc(s)$'` / in `not`                                                          |
@@ -98,14 +98,14 @@ keyword: `x-leyyo-rules`.
 | `SingleLine` / `Multiline`                     | `pattern: '^[^\n]*$'` / `pattern: '\n'`                                                  |
 | `NoTabs` / `NoWhitespace`                      | `pattern: '^[^\t]*$'` / `pattern: '^\S*$'`                                               |
 | `NoEmptyLines`                                 | `not: { pattern: '\n\s*\n' }`                                                            |
-| `MinWords`, `MaxWords`, `MinLines`, `MaxLines` | `x-leyyo-rules`                                                                          |
+| `MinWords`, `MaxWords`, `MinLines`, `MaxLines` | `x-leyyo.rules`                                                                          |
 
 ### Arrays and objects (`object/*`)
 
 | Decorator                       | Keywords                                                                        |
 | ------------------------------- | ------------------------------------------------------------------------------- |
 | `MinItems(n)` / `MaxItems(n)`   | `minItems: n` / `maxItems: n` (on an object: `minProperties` / `maxProperties`) |
-| `NotDuplicated`                 | `uniqueItems: true`; with a predicate (unique by a key) `x-leyyo-rules`         |
+| `NotDuplicated`                 | `uniqueItems: true`; with a predicate (unique by a key) `x-leyyo.rules`         |
 | `ContainsAny(seeds)`            | `contains: { enum: seeds }`                                                     |
 | `ContainsEvery(seeds)`          | `allOf: seeds.map((s) => ({ contains: { const: s } }))`                         |
 | `NotContainAny(seeds)`          | `items: { not: { enum: seeds } }`                                               |
@@ -114,14 +114,14 @@ keyword: `x-leyyo-rules`.
 | `RequiresAny(keys)`             | `anyOf: keys.map((k) => ({ required: [k] }))`                                   |
 | `BanKeysEvery(keys)`            | `not: { required: keys }`                                                       |
 | `BanKeysAny(keys)`              | `not: { anyOf: keys.map((k) => ({ required: [k] })) }`                          |
-| `IsInstanceOf`, `NotInstanceOf` | classes are not data: `x-leyyo-rules`                                           |
+| `IsInstanceOf`, `NotInstanceOf` | classes are not data: `x-leyyo.rules`                                           |
 
 ### Dates (`date/*`)
 
 | Decorator                                  | Keywords                                                                         |
 | ------------------------------------------ | -------------------------------------------------------------------------------- |
-| `MinDate(d)` / `MaxDate(d)`                | no standard keyword (`formatMinimum` of ajv is not JSON Schema): `x-leyyo-rules` |
-| `After`, `Before`, `InRange`, `NotInRange` | relative to now: `x-leyyo-rules`                                                 |
+| `MinDate(d)` / `MaxDate(d)`                | no standard keyword (`formatMinimum` of ajv is not JSON Schema): `x-leyyo.rules` |
+| `After`, `Before`, `InRange`, `NotInRange` | relative to now: `x-leyyo.rules`                                                 |
 
 ## Pipes
 
@@ -131,7 +131,7 @@ never limit it; on the answer they describe what comes back.
 | Pipe                                                                                                                                                                                                                              | Input                                                                       | Answer                                                                              |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `Default(v)`                                                                                                                                                                                                                      | `default: v`; the field is not required                                     | the field is always there                                                           |
-| `ToInteger`, `ToNumber`, `ToBoolean`, `ToDate`, ... (`type/*`)                                                                                                                                                                    | the canonical type; the accepted spellings (`'12'`) only in `x-leyyo-rules` | the type                                                                            |
+| `ToInteger`, `ToNumber`, `ToBoolean`, `ToDate`, ... (`type/*`)                                                                                                                                                                    | the canonical type; the accepted spellings (`'12'`) only in `x-leyyo.rules` | the type                                                                            |
 | `FromJsonString`                                                                                                                                                                                                                  | `type: 'string', contentMediaType: 'application/json'`                      | the parsed type                                                                     |
 | `ToJsonString`                                                                                                                                                                                                                    | the type                                                                    | `type: 'string', contentMediaType: 'application/json'`                              |
 | `Split(sep)`                                                                                                                                                                                                                      | `type: 'string'`                                                            | `type: 'array'`                                                                     |
@@ -144,7 +144,7 @@ never limit it; on the answer they describe what comes back.
 | `Trim(type)`                                                                                                                                                                                                                      | nothing                                                                     | the `pattern` of `IsTrimmed(type)`                                                  |
 | `Unique`                                                                                                                                                                                                                          | nothing                                                                     | `uniqueItems: true`                                                                 |
 | `Floor`, `Round`, `Trunc`                                                                                                                                                                                                         | nothing                                                                     | `type: 'integer'`                                                                   |
-| `Lowercase`, `Uppercase`, `Replace`, `Extract`, `RemoveTabs`, `StripEmptyLines`, `Divide`, `Multiply`, `Plus`, `Minus`, `AddItems`, `AddKeys`, `RemoveItems`, `RemoveKeys`, `Sort`, `SortedKeys`, `ToNamedObject`, `ToBareObject` | nothing                                                                     | `x-leyyo-rules` where it helps (`Lowercase`: `pattern: '^[^A-Z]*$'` only for ASCII) |
+| `Lowercase`, `Uppercase`, `Replace`, `Extract`, `RemoveTabs`, `StripEmptyLines`, `Divide`, `Multiply`, `Plus`, `Minus`, `AddItems`, `AddKeys`, `RemoveItems`, `RemoveKeys`, `Sort`, `SortedKeys`, `ToNamedObject`, `ToBareObject` | nothing                                                                     | `x-leyyo.rules` where it helps (`Lowercase`: `pattern: '^[^A-Z]*$'` only for ASCII) |
 
 ## Found while reading
 

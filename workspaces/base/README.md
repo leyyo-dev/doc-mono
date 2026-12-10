@@ -94,11 +94,50 @@ TypeScript and the `@typescript-eslint/no-deprecated` rule mark every use of it.
   not deprecated itself. A deprecated value of a literal or an enum is core's
   (`defineLiteral(..., { deprecated })`, see "JSON Schema").
 
+`@Widget` says how a form shows a field or a DTO; the schema carries it as `x-leyyo.widget` (see
+"JSON Schema"), and nothing that runs reads it (doc-t177):
+
+```ts
+import { Field } from '@leyyo/core';
+import { Widget } from '@leyyo/doc';
+
+@Widget({ form: { sections: 'tabs', sectionList: ['main', 'address'] } })
+class CustomerDto {
+  @Widget({ type: 'textarea', options: { rows: 4 }, section: 'main', hint: 'Full name' })
+  @Field('leyyo.core.PlainText')
+  name!: string;
+
+  @Widget({ section: 'address', info: 'Where invoices go' })
+  @Field('leyyo.core.PlainText')
+  city!: string;
+}
+```
+
+- On a field it takes `{ type?, options?, section?, hint?, info? }`: `type` is the name of the
+  widget that edits the field (`textarea`, `color`, ...), `options` its JSON options, `section`
+  the section the field goes into, `hint` a short text with the field and `info` a longer one on
+  demand.
+- On a DTO class it takes `{ form: { sections, sectionList? } }`: `sections` is how the sections
+  are shown (`FormLayout`: `plain`, `tabs`, `accordion`, `stepper` or `anchor`), `sectionList`
+  their order.
+- `form` on a field, field options on a class, an unknown key or an unknown layout is the
+  developer error `leyyo.doc.invalid-widget` (doc-t178). `docOf(cls, member?).widget` reads it.
+
 ## JSON Schema
 
 `schemaOf(type)` gives the JSON Schema (2020-12) of a type expression, a type node or a class,
 with the definitions of the classes it uses in `$defs`. `SchemaBuilder` collects the definitions
 of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the fields of a DTO.
+
+Leyyo writes one custom keyword only, `x-leyyo` (`LEYYO_KEYWORD`): an open object whose camelCase
+properties say what the standard keywords cannot (`rules`, `pipes`, `pii`, `stateMachine`,
+`stateMachines`, `deprecatedValues`, `widget`; `relation` from `@leyyo/entity`; `versions` in
+OpenAPI; `group`, `dataVersion`, `messageType`, `library`, `handlers`, `plug`, `topic` in
+AsyncAPI). An unknown keyword is an annotation in JSON Schema 2020-12 and an `x-` extension in
+OpenAPI 3.1 and AsyncAPI 3.0, so other readers ignore it. Several packages add to the same object:
+the parts of the field, its type and its rules are merged into one (`leyyoKeyword.add`, which
+keeps what is there and adds or replaces the given properties), never put into `allOf`
+(doc-t175, doc-t176). `leyyoKeyword.of(schema)` reads it (`{}` without one).
 
 - Classes are written once and referred to (`$ref`); a generic class gets one definition per set
   of arguments (`HttpList<OrderDto>` → `leyyo.http.HttpList_OrderDto`). The name spells out the
@@ -117,16 +156,16 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   `@Port()` adds `minimum: 1, maximum: 65535`.
 - A keyword a rule gives wins over the field's own; the same keyword from two rules (two
   `pattern`s) goes into `allOf`. A validator without keywords (`@MaxWords(50)`) is listed in
-  `x-leyyo-rules: [{ rule, options }]`; a pipe without keywords (a trim, a lower case) in
-  `x-leyyo-pipes: [{ pipe, mode, options }]`, only on its own side (the input modes, or
+  `x-leyyo.rules: [{ rule, options }]`; a pipe without keywords (a trim, a lower case) in
+  `x-leyyo.pipes: [{ pipe, mode, options }]`, only on its own side (the input modes, or
   `response`; `log` pipes never), so one definition says what the server does to the value
   (doc-t55, doc-t170).
 - A field that holds the state of a machine (a validator that gives the named property
   `state-machine`, `{ name, definition }`, as `@IsState` of `@leyyo/flow-fsm` does) keeps its
-  `enum` of states and carries only the machine's name, `x-leyyo-state-machine:
+  `enum` of states and carries only the machine's name, `x-leyyo.stateMachine:
 'velo.orders.OrderState'`. The machine is written once per document, keyed by its name:
   `machines` of the builder, at the root of `schemaOf`'s schema and under `components` of OpenAPI
-  and AsyncAPI as `x-leyyo-state-machines` (`STATE_MACHINES_KEYWORD`), guards and actions by name
+  and AsyncAPI as `x-leyyo.stateMachines`, guards and actions by name
   (doc-t141, doc-t139).
   Two different machines of one name are `leyyo.core.contract.name-clash` (`machineNames` shares
   their scope between the builders of one document). Information, not validation.
@@ -136,8 +175,8 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   DTO with a deprecated field is not deprecated itself.
 - A literal or an enum with deprecated values (`defineLiteral(Items, fqn, { deprecated: { value:
 { since, removeIn, use? } } })` of `@leyyo/core`, `defineEnum` the same) keeps every value in its
-  `enum` and lists the deprecated ones next to it in `x-deprecated-values`
-  (`DEPRECATED_VALUES_KEYWORD`), in the order of the values, with a line in its description that
+  `enum` and lists the deprecated ones next to it in `x-leyyo.deprecatedValues`, in the order of
+  the values, with a line in its description that
   viewers show. JSON Schema has `deprecated` only for a whole schema, never for one of its values,
   and an unknown keyword is an annotation in JSON Schema 2020-12 and an `x-` extension in OpenAPI
   3.1 and AsyncAPI 3.0. An enum keeps its wire values (numbers stay numbers):
@@ -145,10 +184,12 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
   "status": {
     "enum": ["active", "on-hold", "legacy-hold", "paused"],
     "description": "Where the order stands\n\nDeprecated values: \"legacy-hold\" (since 2.4, removed in 3.0; use on-hold), \"paused\" (since 2.5, removed in 3.0).",
-    "x-deprecated-values": [
-      { "value": "legacy-hold", "since": "2.4", "removeIn": "3.0", "use": "on-hold" },
-      { "value": "paused", "since": "2.5", "removeIn": "3.0" }
-    ]
+    "x-leyyo": {
+      "deprecatedValues": [
+        { "value": "legacy-hold", "since": "2.4", "removeIn": "3.0", "use": "on-hold" },
+        { "value": "paused", "since": "2.5", "removeIn": "3.0" }
+      ]
+    }
   }
   ```
   The field's own `@Description` comes first and the line of its type below it; without one the
@@ -164,7 +205,7 @@ of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the
 - `direction: 'output'` describes what a client gets back; the default is `input`. Pipes add
   keywords only on their own side. `nameSuffix` (`.Response`) names the class definitions of a
   builder apart from those of another one of the same document.
-- `@Pii` and `@Secret` add `x-pii`; `@Exclude` and `@Secret` make a field `writeOnly`; a
+- `@Pii` and `@Secret` add `x-leyyo.pii`; `@Exclude` and `@Secret` make a field `writeOnly`; a
   `@Secret` text has `format: 'password'`.
 - Each side lists only its own fields: an `output` schema leaves out the `writeOnly` fields and an
   `input` one the `readOnly` fields (a validator that says `readOnly`), from `properties`,
@@ -196,7 +237,7 @@ new ones.
 - Then the samples of the validators and types: their named property `sample` gives
   `{ values: [...] }`, next to `json-schema`. Then the standard formats (`uuid`, `email`,
   `date-time`, `ipv4`, ...; reserved names such as `example.com` only), `const` and `enum`. A
-  value listed in `x-deprecated-values` is never picked, unless only such values are left (doc-t155).
+  value listed in `x-leyyo.deprecatedValues` is never picked, unless only such values are left (doc-t155).
 - Last the type with its limits: numbers inside `minimum` / `maximum` (and the exclusive ones) on
   `multipleOf`, texts inside `minLength` / `maxLength`, arrays with 1 or 2 items inside
   `minItems` / `maxItems` (unique with `uniqueItems`), one branch of a union, every property of an

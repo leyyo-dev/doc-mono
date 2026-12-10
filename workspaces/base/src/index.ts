@@ -1,4 +1,5 @@
 import './guard.ts';
+import './literals.ts';
 
 export {
   DOC_CATEGORY,
@@ -9,8 +10,14 @@ export {
   Example,
   Summary,
   Tag,
+  Widget,
   type DocInfo,
+  type FieldWidget,
+  type FormWidget,
+  type WidgetOptions,
 } from './decorators.ts';
+export { FormLayoutItems, type FormLayout } from './form-layout.ts';
+export { LEYYO_KEYWORD, leyyoKeyword, type LeyyoKeyword } from './leyyo-keyword.ts';
 export {
   ApiDocProvider,
   ApiDocSetup,
@@ -18,11 +25,9 @@ export {
   type ApiDocSetupOptions,
 } from './provider.ts';
 export {
-  DEPRECATED_VALUES_KEYWORD,
   JSON_SCHEMA_DIALECT,
   SchemaBuilder,
   schemaOf,
-  STATE_MACHINES_KEYWORD,
   type FieldSchema,
   type JsonSchema,
   type SchemaBuilderOptions,

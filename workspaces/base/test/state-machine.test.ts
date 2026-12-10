@@ -2,7 +2,13 @@ import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { defineValidator, Field, Fqn } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { JSON_SCHEMA_DIALECT, SchemaBuilder, schemaOf, STATE_MACHINES_KEYWORD } from '@leyyo/doc';
+import {
+  JSON_SCHEMA_DIALECT,
+  SchemaBuilder,
+  schemaOf,
+  LEYYO_KEYWORD,
+  leyyoKeyword,
+} from '@leyyo/doc';
 
 /** A machine as a field's rule gives it: its name and definition (`toJSON()` shape). */
 interface Machine {
@@ -15,7 +21,7 @@ const HoldsState = defineValidator<Machine>({
   fqn: 'com.test.doc.machine.HoldsState',
   message: 'Must be a state of {{machine}}',
   properties: {
-    'json-schema': (m) => ({ enum: [...m.definition.states], 'x-leyyo-state-machine': m.name }),
+    'json-schema': (m) => ({ enum: [...m.definition.states], 'x-leyyo': { stateMachine: m.name } }),
     'state-machine': (m) => ({ name: m.name, definition: m.definition }),
   },
   check: (value, m) => (m.definition.states.includes(value as string) ? undefined : {}),
@@ -49,17 +55,17 @@ describe('state machines', () => {
           properties: {
             state: {
               enum: ['draft', 'placed', 'shipped'],
-              'x-leyyo-state-machine': 'velo.orders.OrderState',
+              'x-leyyo': { stateMachine: 'velo.orders.OrderState' },
             },
           },
         },
       },
     });
-    assert.deepEqual(schema[STATE_MACHINES_KEYWORD], {
+    assert.deepEqual(leyyoKeyword.of(schema)['stateMachines'], {
       'velo.orders.OrderState': orderState.definition,
     });
     // A schema without a machine has no such keyword.
-    assert.equal(STATE_MACHINES_KEYWORD in schemaOf('leyyo.core.PlainText'), false);
+    assert.equal(LEYYO_KEYWORD in schemaOf('leyyo.core.PlainText'), false);
   });
 
   test('[doc-t142] two different machines under one name are refused, as two types are', () => {

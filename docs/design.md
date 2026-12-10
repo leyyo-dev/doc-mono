@@ -99,7 +99,7 @@ per method and path, so the versions are one operation:
   `application/json; version=2` from 2; an event stream `text/event-stream; version=2`.
 - The operation is the latest version's (its `operationId`, summary, tags); its parameters are
   those of every version, the latest's first when two have the same name and place.
-- `x-leyyo-versions` lists each version with its `operationId` and `deprecated`, since a media
+- `x-leyyo.versions` lists each version with its `operationId` and `deprecated`, since a media
   type cannot be marked deprecated.
 - The operation stands for every version, so it is `deprecated: true` only when every version is
   (doc-152, 2026-11-28). The latest version's flag alone would hide a deprecated version 1 behind a
@@ -124,7 +124,7 @@ versions 1 and 2`) and gives each version's value in `examples` (`version-1`, ..
   `@leyyo/core`, read from `deprecations.list()`, kind `literal-value`, `<FQN>#<value>`) is kept in
   the schema's `enum`: it still works until `removeIn`, so a client must still be able to read it.
   JSON Schema has `deprecated` only for a whole schema, so the values go into the keyword
-  `x-deprecated-values` (`DEPRECATED_VALUES_KEYWORD`), `[{ value, since, removeIn, use? }]` in the
+  `x-leyyo.deprecatedValues`, `[{ value, since, removeIn, use? }]` in the
   order of the `enum`. The keyword is an annotation in JSON Schema 2020-12 and an extension in
   OpenAPI 3.1 and AsyncAPI 3.0, so one keyword serves every document, and the `enum` stays the
   shape every generator reads.
@@ -192,9 +192,9 @@ with JSON Schemas, read from `plugs` of the provider in `provider.list()` of `@l
 - A field holds the state of a machine when one of its validators gives the named property
   `state-machine`: `{ name, definition }` (`IsState` of `@leyyo/flow-fsm`, the definition is its
   `toJSON()` without the name). Its `json-schema` property gives the field's part:
-  `{ enum: [...states], 'x-leyyo-state-machine': name }`. The field carries only the name.
+  `{ enum: [...states], 'x-leyyo': { stateMachine: name } }`. The field carries only the name.
 - `SchemaBuilder` collects the machines (`machines`) and writes each once: `components` of OpenAPI
-  and AsyncAPI under `x-leyyo-state-machines`, the root of `schemaOf`'s JSON Schema. Ten fields on
+  and AsyncAPI under `x-leyyo.stateMachines`, the root of `schemaOf`'s JSON Schema. Ten fields on
   one machine carry no ten copies.
 - Names are claimed in a scope of their own (`machineNames`, shared by the request and answer
   builders of one document), keyed by the definition: the same machine again is one copy, another

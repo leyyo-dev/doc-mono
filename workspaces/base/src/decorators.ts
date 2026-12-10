@@ -2,11 +2,14 @@ import {
   builtin,
   Deprecated as CoreDeprecated,
   deprecations,
+  DeveloperError,
   Fqn,
   registry,
   type AnyClass,
   type DecoratorDef,
+  type UniversalDecorator,
 } from '@leyyo/core';
+import { FormLayoutItems, type FormLayout } from './form-layout.ts';
 
 /** Category of the doc decorators: they describe, they never change what runs. */
 export const DOC_CATEGORY = 'doc';
@@ -56,6 +59,89 @@ const tagDef = builtin('leyyo.doc.Tag', () =>
   }),
 );
 
+/**
+ * How a form shows a field: written to the field's schema as `x-leyyo.widget`. Every property is
+ * optional; a form reads what it knows and falls back to the field's type for the rest.
+ */
+export interface FieldWidget {
+  /** The name of the widget that edits the field (`textarea`, `color`, `slider`, ...). */
+  readonly type?: string;
+  /** The options of the widget, as JSON (`{ rows: 4 }`). */
+  readonly options?: Readonly<Record<string, unknown>>;
+  /** The section of the form the field goes into (one of the class's `sectionList`). */
+  readonly section?: string;
+  /** A short text shown with the field (under it, in the input). */
+  readonly hint?: string;
+  /** A longer text shown on demand (an info icon). */
+  readonly info?: string;
+}
+
+/**
+ * How a form shows a DTO as a whole: written to the class's (root object) schema as
+ * `x-leyyo.widget: { form }`.
+ */
+export interface FormWidget {
+  readonly form: {
+    /** How the sections of the fields are shown. */
+    readonly sections: FormLayout;
+    /** The sections in the order they are shown; the fields name theirs in `section`. */
+    readonly sectionList?: readonly string[];
+  };
+}
+
+/** The options of `@Widget`: `FieldWidget` on a field, `FormWidget` on a class. */
+export type WidgetOptions = FieldWidget | FormWidget;
+
+/** The keys `@Widget` takes on a field. */
+const FIELD_WIDGET_KEYS: readonly string[] = ['type', 'options', 'section', 'hint', 'info'];
+
+/** The developer error of wrong `@Widget` options. */
+function widgetError(message: string, fix: string): DeveloperError {
+  return new DeveloperError('leyyo.doc.invalid-widget', message, {
+    hint: '@Widget takes { type, options, section, hint, info } on a field and { form: { sections, sectionList } } on a class.',
+    fix,
+  });
+}
+
+const widgetDef = builtin('leyyo.doc.Widget', () =>
+  registry.define<WidgetOptions>({
+    fqn: 'leyyo.doc.Widget',
+    targets: ['class', 'field', 'accessor'],
+    category: DOC_CATEGORY,
+    validate: (o) => {
+      if (typeof o !== 'object' || (o as unknown) === null) {
+        throw widgetError('The options of @Widget are an object', 'Pass an object.');
+      }
+      if ('form' in o) {
+        const { sections, sectionList } = o.form as Partial<FormWidget['form']>;
+        if (!(FormLayoutItems as readonly unknown[]).includes(sections)) {
+          throw widgetError(
+            `The sections of a form are one of ${FormLayoutItems.join(', ')}, not ${String(sections)}`,
+            `Set form.sections to one of ${FormLayoutItems.join(', ')}.`,
+          );
+        }
+        if (
+          sectionList !== undefined &&
+          (!Array.isArray(sectionList) || sectionList.some((i) => typeof i !== 'string'))
+        ) {
+          throw widgetError(
+            'The sectionList of a form is a list of section names',
+            "Set form.sectionList to the names of the sections, e.g. ['main', 'address'].",
+          );
+        }
+        return;
+      }
+      const unknown = Object.keys(o).filter((k) => !FIELD_WIDGET_KEYS.includes(k));
+      if (unknown.length > 0) {
+        throw widgetError(
+          `@Widget does not know ${unknown.join(', ')}`,
+          `Use only ${FIELD_WIDGET_KEYS.join(', ')} on a field, or form on a class.`,
+        );
+      }
+    },
+  }),
+);
+
 /** A one-line summary of an endpoint: `@Summary('Lists the orders of the caller')`. */
 export const Summary = summaryDef.factory((text: string) => summaryDef.decorate(text));
 
@@ -102,6 +188,33 @@ export const Deprecated = deprecatedDef.factory((reason?: string) =>
 /** Groups endpoints in the document: on a class for all its endpoints, on a method for one. */
 export const Tag = tagDef.factory((...names: string[]) => tagDef.decorate(names));
 
+/**
+ * How a form shows a field or a DTO, written to its JSON Schema as `x-leyyo.widget`: on a field
+ * `@Widget({ type: 'textarea', section: 'main', hint: 'Shown on the invoice' })`, on a DTO class
+ * `@Widget({ form: { sections: 'tabs', sectionList: ['main', 'address'] } })`. It describes only;
+ * nothing that runs reads it.
+ * @throws {DeveloperError} `leyyo.doc.invalid-widget`: `form` on a field, field options on a
+ * class, an unknown key or an unknown layout.
+ */
+export const Widget = widgetDef.factory((options: WidgetOptions): UniversalDecorator => {
+  // Made at once, so wrong options fail when the factory is called.
+  const decorate = widgetDef.decorate(options);
+  return (value, context) => {
+    const isForm = 'form' in options;
+    if (isForm !== (context.kind === 'class')) {
+      throw widgetError(
+        isForm
+          ? `@Widget({ form }) describes a DTO class, not the ${context.kind} ${String(context.name)}`
+          : `@Widget on the class ${String(context.name)} takes { form }`,
+        isForm
+          ? 'Put @Widget({ form: { sections } }) on the class, and the field options on its fields.'
+          : "Write @Widget({ form: { sections: 'tabs' } }) on the class.",
+      );
+    }
+    decorate(value, context);
+  };
+});
+
 /** What the doc decorators say about a class or one of its members. */
 export interface DocInfo {
   readonly summary?: string;
@@ -114,6 +227,8 @@ export interface DocInfo {
    */
   readonly deprecated?: string | true;
   readonly tags: readonly string[];
+  /** What `@Widget` says: `FieldWidget` of a member, `FormWidget` of a class. */
+  readonly widget?: WidgetOptions;
 }
 
 function optionsOf<O>(
@@ -134,6 +249,7 @@ function optionsOf<O>(
 export function docOf(cls: AnyClass, member?: string): DocInfo {
   const [summary] = optionsOf(cls, summaryDef, member);
   const [description] = optionsOf(cls, descriptionDef, member);
+  const [widget] = optionsOf(cls, widgetDef, member);
   const deprecated = optionsOf(cls, deprecatedDef, member);
   const core = member === undefined ? deprecations.of(cls) : deprecations.of(cls, member);
   return {
@@ -149,5 +265,6 @@ export function docOf(cls: AnyClass, member?: string): DocInfo {
         ? {}
         : { deprecated: true }),
     tags: optionsOf(cls, tagDef, member).flat(),
+    ...(widget === undefined ? {} : { widget }),
   };
 }

@@ -72,8 +72,8 @@ OpenApiProvider.create()
   (`RESPONSE_SUFFIX`; doc-t89). A class that is the same on both sides, down to the classes it holds, has
   one; a class only answered has the plain name.
 - A field that holds the state of a machine (`@IsState` of `@leyyo/flow-fsm`, see "JSON Schema"
-  in `@leyyo/doc`) keeps its `enum` and names the machine (`x-leyyo-state-machine`); the machine is
-  written once under `components` as `x-leyyo-state-machines`, keyed by its name, whichever side
+  in `@leyyo/doc`) keeps its `enum` and names the machine (`x-leyyo.stateMachine`); the machine is
+  written once under `components` as `x-leyyo.stateMachines`, keyed by its name, whichever side
   and however many fields use it:
   ```json
   "components": {
@@ -83,21 +83,23 @@ OpenApiProvider.create()
           "state": {
             "type": "string",
             "enum": ["available", "reserved", "rented"],
-            "x-leyyo-state-machine": "velo.fleet.BikeState"
+            "x-leyyo": { "stateMachine": "velo.fleet.BikeState" }
           }
         }
       }
     },
-    "x-leyyo-state-machines": {
-      "velo.fleet.BikeState": {
-        "states": ["available", "reserved", "rented"],
-        "initial": "available",
-        "transitions": {
-          "available": { "reserved": { "guard": "isCharged", "action": "reserve" } },
-          "reserved": { "rented": true, "available": true },
-          "rented": { "available": true }
-        },
-        "events": { "pick-up": { "reserved": "rented" } }
+    "x-leyyo": {
+      "stateMachines": {
+        "velo.fleet.BikeState": {
+          "states": ["available", "reserved", "rented"],
+          "initial": "available",
+          "transitions": {
+            "available": { "reserved": { "guard": "isCharged", "action": "reserve" } },
+            "reserved": { "rented": true, "available": true },
+            "rented": { "available": true }
+          },
+          "events": { "pick-up": { "reserved": "rented" } }
+        }
       }
     }
   }
@@ -144,7 +146,7 @@ OpenApiProvider.create()
   headers; it is deprecated itself, in favour of core's (see its README).
 - The versions of one method and path (`@Version(n)`) are one operation (`docs/design.md`,
   "Versions"). That operation is `deprecated: true` only when every version is: when only some
-  are, `x-leyyo-versions` marks them (`deprecated: true` on their entries) and a line of the
+  are, `x-leyyo.versions` marks them (`deprecated: true` on their entries) and a line of the
   description names them, so a client of a current version is not told the whole route goes
   away. OpenAPI gives an answer its headers per status, never per media type, so a deprecation
   header that only some versions send says so in its description and gives each version's value
@@ -153,10 +155,12 @@ OpenApiProvider.create()
   ```json
   "get": {
     "description": "Deprecated: version 1.",
-    "x-leyyo-versions": [
-      { "version": 1, "operationId": "ParcelController.list", "deprecated": true },
-      { "version": 2, "operationId": "ParcelController.listV2" }
-    ],
+    "x-leyyo": {
+      "versions": [
+        { "version": 1, "operationId": "ParcelController.list", "deprecated": true },
+        { "version": 2, "operationId": "ParcelController.listV2" }
+      ]
+    },
     "responses": {
       "200": {
         "headers": {
@@ -176,7 +180,7 @@ versions 1 and 2` and `examples` has one entry per version. An answer only a cur
 - A DTO class or field marked `@Deprecated` of `@leyyo/core` (or of `@leyyo/doc`) is
   `deprecated: true` in its schema under `components.schemas` (see "JSON Schema" in
   `@leyyo/doc`).
-- A literal or an enum with deprecated values lists them in `x-deprecated-values` next to its
+- A literal or an enum with deprecated values lists them in `x-leyyo.deprecatedValues` next to its
   `enum`, with a line in its description, and samples never pick them (see "JSON Schema" in
   `@leyyo/doc`; doc-t155).
 - `security` of `.openapi(...)` is written to each operation, never to the document (doc-t133). A route that

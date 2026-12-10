@@ -31,16 +31,24 @@ standard TC39 decorators, `@leyyo/core` imported first.
   of it describes the headers the server sends (`deprecations.toHeaders`: `Deprecation`, `Sunset`,
   `Link`), each with its value as the example (common-230, decided 2026-11-28).
 - A merged versioned operation (`mergeVersions`) is `deprecated: true` only when every version
-  is; otherwise `x-leyyo-versions` marks the deprecated versions and the description names them.
+  is; otherwise `x-leyyo.versions` marks the deprecated versions and the description names them.
   An answer's headers are per status, not per media type, so a deprecation header that only some
   versions send says so in its description (`; sent by version 1 only`) and gives each version's
   value in `examples` (doc-152, 2026-11-28).
 - `@Deprecated` of `@leyyo/doc` is deprecated by core's (`leyyo.doc.Deprecated`, since 2.0.17,
   removed in 3.0): it still marks what it decorates and warns once per process (doc-152).
 - Deprecated values of a literal or an enum (`defineLiteral(..., { deprecated })`) are listed
-  next to its `enum` in `x-deprecated-values` (`{ value, since, removeIn, use? }`) and in a line of
+  next to its `enum` in `x-leyyo.deprecatedValues` (`{ value, since, removeIn, use? }`) and in a line of
   its description; JSON Schema has no `deprecated` for one value. Samples never pick them
   (common-230).
+- Leyyo writes one custom keyword only, `x-leyyo`, an open object with camelCase properties
+  (`LEYYO_KEYWORD`), in JSON Schema, OpenAPI and AsyncAPI; never a keyword of its own per fact
+  (`x-leyyo-rules`, `x-deprecated-values`). Every package that adds to it merges through
+  `leyyoKeyword.add` (or writes `{ 'x-leyyo': { ... } }` as a rule part, which `SchemaBuilder`
+  merges), so no package replaces another's properties (doc-174, decided 2026-12-10).
+- `@Widget` (category `doc`) says how a form shows a field (`{ type, options, section, hint,
+info }`) or a DTO (`{ form: { sections, sectionList } }`); written as `x-leyyo.widget`
+  (doc-174).
 - Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
   `index.ts`.
 - The serving parts the providers and the viewers share (the path rule, the route of a document,
@@ -88,8 +96,8 @@ version of a package that did not change.
 ## Notes from the todo (2026-11-09)
 
 - Merging the `json-schema` parts of the rules: a keyword a rule gives wins over the field's own;
-  the same keyword from two rules goes into `allOf`; a validator without keywords goes into
-  `x-leyyo-rules`. `readOnly` and `writeOnly` together are the developer error
+  the same keyword from two rules goes into `allOf` (except `x-leyyo`, whose objects are merged);
+  a validator without keywords goes into `x-leyyo.rules`. `readOnly` and `writeOnly` together are the developer error
   `leyyo.doc.read-write-conflict`. The mapping of leyyo/rule-mono's rules is in
   `docs/mfu-mapping.md`.
 - GraphQL: no `graphql` named properties. leyyo/graphql-mono reads each field's schema from

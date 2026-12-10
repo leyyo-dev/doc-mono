@@ -1,5 +1,6 @@
 import type { PropertyDirection, TypeInput } from '@leyyo/core';
-import { DEPRECATED_VALUES_KEYWORD, SchemaBuilder, type JsonSchema } from './schema.ts';
+import { leyyoKeyword } from './leyyo-keyword.ts';
+import { SchemaBuilder, type JsonSchema } from './schema.ts';
 
 /** Options of a `SampleBuilder`. */
 export interface SampleBuilderOptions {
@@ -194,9 +195,9 @@ export class SampleBuilder {
     return chosen;
   }
 
-  /** The values that `x-deprecated-values` does not list. */
+  /** The values that `x-leyyo.deprecatedValues` does not list. */
   private _current(schema: JsonSchema, values: readonly unknown[]): readonly unknown[] {
-    const listed = schema[DEPRECATED_VALUES_KEYWORD];
+    const listed = leyyoKeyword.of(schema)['deprecatedValues'];
     if (!Array.isArray(listed)) {
       return values;
     }

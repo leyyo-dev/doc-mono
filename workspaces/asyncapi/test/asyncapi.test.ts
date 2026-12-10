@@ -14,7 +14,7 @@ import {
   type DecoratorDef,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { Description, STATE_MACHINES_KEYWORD, Summary } from '@leyyo/doc';
+import { Description, LEYYO_KEYWORD, leyyoKeyword, Summary } from '@leyyo/doc';
 import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
 import { Dispatcher, Enqueue, enqueued, OnJob, Worker } from '@leyyo/queue';
 import { Emit, emitted, OnChannel, Publisher, Subscriber } from '@leyyo/pubsub';
@@ -300,17 +300,17 @@ describe('document', () => {
     });
     testMatch.like(doc['operations']?.['OrderBillingListener.created'], {
       action: 'receive',
-      'x-leyyo-group': testMatch.text(/\.order-billing$/),
+      'x-leyyo': { group: testMatch.text(/\.order-billing$/) },
     });
     testMatch.like(doc['operations']?.['OrderBillingListener.other'], {
       channel: { $ref: '#/channels/orders.order-cancelled' },
     });
     testMatch.like(doc['operations']?.['CacheListener.clear'], {
-      'x-leyyo-group': testMatch.text(/\.clear-cache\.<instance>$/),
+      'x-leyyo': { group: testMatch.text(/\.clear-cache\.<instance>$/) },
     });
     testMatch.like(doc['components']?.['messages']?.['orders.order-created.v2'], {
       payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreatedV2' },
-      'x-leyyo-data-version': 2,
+      'x-leyyo': { dataVersion: 2 },
     });
     testMatch.like(doc['components']?.['schemas']?.['com.test.asyncapi.OrderCreated'], {
       properties: { total: { description: 'The total of the order' } },
@@ -369,7 +369,10 @@ describe('state machines', () => {
       fqn: 'com.test.asyncapi.machine.HoldsState',
       message: 'Must be a state of {{machine}}',
       properties: {
-        'json-schema': (m) => ({ enum: [...m.definition.states], 'x-leyyo-state-machine': m.name }),
+        'json-schema': (m) => ({
+          enum: [...m.definition.states],
+          'x-leyyo': { stateMachine: m.name },
+        }),
         'state-machine': (m) => ({ name: m.name, definition: m.definition }),
       },
       check: (value, m) => (m.definition.states.includes(value as string) ? undefined : {}),
@@ -397,11 +400,14 @@ describe('state machines', () => {
       .document([BikeProducer]) as Doc;
     testMatch.like(doc['components']?.['schemas']?.['com.test.asyncapi.machine.BikeMoved'], {
       properties: {
-        from: { enum: ['available', 'rented'], 'x-leyyo-state-machine': 'velo.fleet.BikeState' },
-        to: { 'x-leyyo-state-machine': 'velo.fleet.BikeState' },
+        from: {
+          enum: ['available', 'rented'],
+          'x-leyyo': { stateMachine: 'velo.fleet.BikeState' },
+        },
+        to: { 'x-leyyo': { stateMachine: 'velo.fleet.BikeState' } },
       },
     });
-    assert.deepEqual(doc['components']?.[STATE_MACHINES_KEYWORD], {
+    assert.deepEqual(leyyoKeyword.of(doc['components'])['stateMachines'], {
       'velo.fleet.BikeState': bikeState.definition,
     });
     assert.equal(JSON.stringify(doc).split('"transitions"').length - 1, 1);
@@ -412,7 +418,7 @@ describe('state machines', () => {
     // A document without machines has no such block.
     provider.$testClear('api-doc');
     const plain = AsyncApiProvider.create().attach().document(classes) as Doc;
-    assert.equal(STATE_MACHINES_KEYWORD in (plain['components'] ?? {}), false);
+    assert.equal(LEYYO_KEYWORD in (plain['components'] ?? {}), false);
   });
 });
 
@@ -516,7 +522,7 @@ describe('other areas', () => {
       channel: { $ref: '#/channels/queue.emails.send-welcome' },
     });
     testMatch.like(d['operations']?.['MailWorker.send'], { action: 'receive' });
-    assert.ok(!('x-leyyo-group' in (d['operations']?.['MailWorker.send'] ?? {})));
+    assert.ok(!('group' in leyyoKeyword.of(d['operations']?.['MailWorker.send'])));
     testMatch.like(d['operations']?.['PriceSubscriber.changed'], { action: 'receive' });
     testMatch.like(d['components']?.['messages']?.['queue.emails.send-welcome'], {
       payload: { $ref: '#/components/schemas/com.test.asyncapi.Welcome' },
@@ -532,7 +538,7 @@ describe('other areas', () => {
       bindings: { mqtt: { qos: 1, retain: true } },
     });
     testMatch.like(d['operations']?.['TelemetrySubscriber.telemetry'], {
-      'x-leyyo-group': 'telemetry',
+      'x-leyyo': { group: 'telemetry' },
       bindings: { mqtt: { qos: 1 } },
     });
     // Without protocols nothing is bound.
@@ -550,7 +556,7 @@ describe('other areas', () => {
       channel: { $ref: '#/channels/ws' },
       messages: [{ $ref: '#/channels/ws/messages/ws.orders.create' }],
       reply: { messages: [{ $ref: '#/channels/ws/messages/ws.orders.create.reply' }] },
-      'x-leyyo-message-type': 'orders.create',
+      'x-leyyo': { messageType: 'orders.create' },
     });
     testMatch.like(d['components']?.['messages']?.['ws.orders.create.reply'], {
       payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreated' },
@@ -564,7 +570,7 @@ describe('other areas', () => {
       action: 'send',
       channel: { $ref: '#/channels/ws' },
       messages: [{ $ref: '#/channels/ws/messages/ws.orders.changed' }],
-      'x-leyyo-message-type': 'orders.changed',
+      'x-leyyo': { messageType: 'orders.changed' },
     });
     testMatch.like(d['components']?.['messages']?.['ws.orders.changed'], {
       payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderChanged' },
@@ -585,7 +591,7 @@ describe('other areas', () => {
       .attach()
       .document(classes) as Doc;
     testMatch.like(d['operations']?.['OrderBillingListener.created'], {
-      'x-leyyo-group': 'orders-service.order-billing',
+      'x-leyyo': { group: 'orders-service.order-billing' },
     });
   });
 });
@@ -615,23 +621,27 @@ describe('plugs of the WebSocket server', () => {
     testMatch.like(d['operations']?.['ws.auth'], {
       action: 'receive',
       reply: { messages: [{ $ref: '#/channels/ws/messages/ws.auth.reply' }] },
-      'x-leyyo-handlers': ['LiveSocket.authenticated'],
+      'x-leyyo': { messageType: 'auth', handlers: ['LiveSocket.authenticated'] },
     });
     testMatch.like(d['operations']?.['live.subscribe'], {
       action: 'receive',
       summary: 'Subscribes to topics',
       reply: { messages: [{ $ref: '#/channels/ws/messages/ws.subscribe.reply' }] },
-      'x-leyyo-plug': 'live',
+      'x-leyyo': { plug: 'live' },
     });
     testMatch.like(d['operations']?.['live.user.record-updated'], {
       action: 'send',
       messages: [{ $ref: '#/channels/ws/messages/ws.user.record-updated' }],
-      'x-leyyo-topic': true,
-      'x-leyyo-permission': { action: 'list', resource: 'app.User' },
-      'x-leyyo-isolation': ['tenant'],
+      'x-leyyo': {
+        messageType: 'user.record-updated',
+        plug: 'live',
+        topic: true,
+        permission: { action: 'list', resource: 'app.User' },
+        isolation: ['tenant'],
+      },
     });
     testMatch.like(d['operations']?.['live.resync'], { action: 'send' });
-    assert.ok(!('x-leyyo-topic' in (d['operations']?.['live.resync'] ?? {})));
+    assert.ok(!('topic' in leyyoKeyword.of(d['operations']?.['live.resync'])));
     testMatch.like(d['components']?.['messages']?.['ws.user.record-updated'], {
       payload: { required: ['id', 'revision'] },
       examples: [{ payload: { id: testMatch.text(/./) } }],
