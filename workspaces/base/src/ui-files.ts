@@ -90,7 +90,7 @@ class UiFilesImpl implements UiFiles {
   }
 
   /**
-   * Warns when the package of the folder does not export it, so a front end cannot import a
+   * Warns when the package of the folder (one that is published) does not export it, so a front end cannot import a
    * descriptor (`@velo/order-types/ui/velo.order.Order.json`).
    */
   private _warnExport(root: string, folder: string): void {
@@ -99,9 +99,16 @@ class UiFilesImpl implements UiFiles {
     if (path.relative(dir, folder) !== FOLDER || !fs.existsSync(file)) {
       return;
     }
-    const json = JSON.parse(fs.readFileSync(file, 'utf8')) as { exports?: unknown };
+    const json = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+      exports?: unknown;
+      private?: unknown;
+    };
     const exports = json.exports;
-    if (typeof exports === 'object' && exports !== null && './ui/*' in exports) {
+    // An application is never imported, so it needs no export.
+    if (
+      json.private === true ||
+      (typeof exports === 'object' && exports !== null && './ui/*' in exports)
+    ) {
       return;
     }
     log.warn('the package does not export its UI descriptors', {

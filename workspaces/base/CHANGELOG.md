@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.34 (2026-12-10)
+
+doc: leyyo ui warns about the export only for a published package
+
 ## 2.0.33 (2026-12-10)
 
 doc: leyyo ui writes the UI descriptors of the DTOs

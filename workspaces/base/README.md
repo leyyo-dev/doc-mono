@@ -257,7 +257,7 @@ ui.properties['code'];
   ends depend on, else of the project (`--out` for another folder); the files of DTOs that are
   gone are removed (doc-t190, doc-t191). Commit the folder; `leyyo ui --check` fails when it is
   out of date. The package exports it with `"./ui/*": "./dist/assets/leyyo/ui/*"` (the command
-  warns when it does not), so a front end imports `@velo/order-types/ui/velo.order.Order.json`.
+  warns when a published package does not), so a front end imports `@velo/order-types/ui/velo.order.Order.json`.
 - A DTO without an FQN is `leyyo.doc.ui-no-fqn`; a field of several types (a union other than
   with `null`) is `leyyo.doc.ui-union` (doc-t189).
 
