@@ -146,6 +146,7 @@ describe('UI descriptor', () => {
       hint: { root: 'com.test.ui.Order', key: 'property.code#hint' },
       group: 'main',
       isRequired: true,
+      valueType: 'string',
       rules: { minLength: 1, maxLength: 20 },
       list: { isSortable: true },
       filter: { ops: ['eq'], isFavorite: true },
@@ -768,5 +769,80 @@ describe('widget options', () => {
     const error = testTool.errorOf(() => uiOf(Bad));
     assert.ok(error instanceof DeveloperError);
     assert.equal(error.code, 'leyyo.doc.ui-widget-options');
+  });
+});
+
+describe('value types and deprecated values', () => {
+  test('[doc-t216] every property gives its JSON value type, and a literal its deprecated values', () => {
+    const items = ['open', 'old-open', 'closed'] as const;
+    defineLiteral(items, 'com.test.ui.Stage', {
+      deprecated: { 'old-open': { since: '2.4', removeIn: '3.0', use: 'open' } },
+    });
+    @Fqn('com.test.ui.Typed')
+    @Dto()
+    class Typed {
+      @Field('com.test.ui.Stage')
+      stage!: string;
+      @Field('com.test.ui.Stage[]')
+      stages!: string[];
+      @Field('leyyo.core.Integer')
+      count!: number;
+      @Field('number | null')
+      ratio!: number | null;
+      @Field('unknown')
+      data!: unknown;
+    }
+    const p = uiOf(Typed).properties;
+    testMatch.same(Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v.valueType])), {
+      stage: 'string',
+      stages: 'array',
+      count: 'integer',
+      ratio: 'number',
+      data: 'object',
+    });
+    const deprecated = [{ value: 'old-open', since: '2.4', removeIn: '3.0', use: 'open' }];
+    testMatch.same(p['stage']?.deprecatedValues, deprecated);
+    testMatch.same(p['stages']?.deprecatedValues, deprecated);
+    assert.equal(p['count']?.deprecatedValues, undefined);
+    const order = uiOf(Order).properties;
+    testMatch.same(Object.fromEntries(Object.entries(order).map(([k, v]) => [k, v.valueType])), {
+      code: 'string',
+      discount: 'number',
+      at: 'string',
+      mail: 'string',
+      isPaid: 'boolean',
+      color: 'string',
+      colors: 'array',
+      memo: 'string',
+      pin: 'string',
+      note: 'string',
+      lines: 'array',
+      first: 'object',
+    });
+  });
+});
+
+describe('descriptions', () => {
+  test('[doc-t217] a DTO and a field that ask for a description get its text key', () => {
+    @Fqn('com.test.ui.Described')
+    @Dto()
+    @Widget({ form: { sections: 'plain', description: true } })
+    class Described {
+      @Widget({ description: true })
+      @Field('string')
+      name!: string;
+      @Field('string')
+      plain!: string;
+    }
+    const ui = uiOf(Described);
+    testMatch.same(ui.description, { root: 'com.test.ui.Described', key: 'meta.description' });
+    testMatch.same(ui.properties['name']?.description, {
+      root: 'com.test.ui.Described',
+      key: 'property.name#description',
+    });
+    assert.equal(ui.properties['plain']?.description, undefined);
+    assert.equal(uiOf(Line).description, undefined);
+    assert.throws(() => Widget({ description: 'Name' } as never));
+    assert.throws(() => Widget({ form: { sections: 'plain', description: 'x' } } as never));
   });
 });

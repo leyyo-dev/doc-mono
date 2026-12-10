@@ -24,7 +24,10 @@ import {
   type UiMode,
   type UiOverlay,
   type UiProperty,
+  type UiDeprecatedValue,
   type UiPipe,
+  type UiValueType,
+  UiValueTypeItems,
   type UiRelation,
   type UiValidator,
   type UiRules,
@@ -33,6 +36,7 @@ import {
   type WidgetType,
 } from '@leyyo/doc-types';
 import { docOf, widgetOptions } from './decorators.ts';
+import { leyyoKeyword } from './leyyo-keyword.ts';
 import { SchemaBuilder, type JsonSchema } from './schema.ts';
 import { typeWidgets } from './type-widgets.ts';
 import { uiOverlayTool } from './ui-overlay.tool.ts';
@@ -156,6 +160,9 @@ class UiBuilder {
     );
     const def: UiDef = {
       name,
+      ...(formOptions?.description === true
+        ? { description: { root: name, key: 'meta.description' } }
+        : {}),
       layout: overlay?.layout ?? formOptions?.sections ?? 'plain',
       properties: this._cards(shown),
       groups: overlay === undefined ? groups : uiOverlayTool.groups(name, groups, overlay),
@@ -269,6 +276,8 @@ class UiBuilder {
     const filter = objectOf(extension['filter']) as UiFilter | undefined;
     const transitions = objectOf(extension['transitions']) as UiProperty['transitions'];
     const relation = this._relation(extension['relation']);
+    const valueType = this._valueType(schema);
+    const deprecatedValues = this._deprecatedValues(schema);
     const validators = this._named(extension['rules'], 'rule') as UiValidator[] | undefined;
     const pipes = this._named(extension['pipes'], 'pipe') as UiPipe[] | undefined;
     const key = `property.${field}`;
@@ -302,6 +311,9 @@ class UiBuilder {
       title: { root: owner, key },
       ...(widget?.hint === true ? { hint: { root: owner, key: `${key}#hint` } } : {}),
       ...(widget?.info === true ? { info: { root: owner, key: `${key}#info` } } : {}),
+      ...(widget?.description === true
+        ? { description: { root: owner, key: `${key}#description` } }
+        : {}),
       ...(widget?.placeholder === true
         ? { placeholder: { root: owner, key: `${key}#placeholder` } }
         : {}),
@@ -310,6 +322,7 @@ class UiBuilder {
       ...(fallback === undefined || isReadOnly ? {} : { default: fallback }),
       ...(isReadOnly ? { isReadOnly: true } : {}),
       ...(isWriteOnly ? { isWriteOnly: true } : {}),
+      valueType,
       ...(isNullable ? { isNullable: true } : {}),
       ...(rules === undefined ? {} : { rules }),
       ...(validators === undefined ? {} : { validators }),
@@ -318,6 +331,7 @@ class UiBuilder {
         ? {}
         : { options: widget.options as Readonly<Record<string, unknown>> }),
       ...(values === undefined ? {} : { values }),
+      ...(deprecatedValues === undefined ? {} : { deprecatedValues }),
       ...(item === undefined ? {} : { item }),
       ...(list === undefined || Object.keys(list).length === 0 ? {} : { list }),
       ...(filter === undefined ? {} : { filter }),
@@ -366,6 +380,71 @@ class UiBuilder {
       .map((e) => objectOf(e))
       .filter((e): e is Readonly<Record<string, unknown>> => typeof e?.[key] === 'string');
     return named.length === 0 ? undefined : named;
+  }
+
+  /**
+   * The JSON type of a field's value (doc-205): its schema's `type` (the one that is not `null`),
+   * else what the schema says by its shape (a ref or properties: `object`; items: `array`; an
+   * `enum` or a `const`: the type of its values); a schema that says nothing (`unknown`) is
+   * `object`, any JSON.
+   */
+  private _valueType(schema: JsonSchema): UiValueType {
+    const given = schema['type'];
+    const types = (Array.isArray(given) ? given : [given]).filter(
+      (t): t is string => typeof t === 'string' && t !== 'null',
+    );
+    const first = types.find((t): t is UiValueType =>
+      (UiValueTypeItems as readonly string[]).includes(t),
+    );
+    if (first !== undefined) {
+      return first;
+    }
+    if (schema['items'] !== undefined) {
+      return 'array';
+    }
+    const values = Array.isArray(schema['enum'])
+      ? (schema['enum'] as unknown[])
+      : 'const' in schema
+        ? [schema['const']]
+        : [];
+    const value = values.find((v) => v !== null);
+    if (typeof value === 'string' || typeof value === 'boolean') {
+      return typeof value === 'string' ? 'string' : 'boolean';
+    }
+    if (typeof value === 'number') {
+      return Number.isInteger(value) && values.every((v) => Number.isInteger(v))
+        ? 'integer'
+        : 'number';
+    }
+    return 'object';
+  }
+
+  /** The deprecated values of a field or of its items (`x-leyyo.deprecatedValues`, doc-201). */
+  private _deprecatedValues(schema: JsonSchema): UiDeprecatedValue[] | undefined {
+    const items = objectOf(schema['items']);
+    const listed =
+      leyyoKeyword.of(schema)['deprecatedValues'] ??
+      (items === undefined ? undefined : leyyoKeyword.of(items)['deprecatedValues']);
+    if (!Array.isArray(listed)) {
+      return undefined;
+    }
+    const out = listed.flatMap((e): UiDeprecatedValue[] => {
+      const entry = objectOf(e);
+      const value = entry?.['value'];
+      if (typeof value !== 'string' && typeof value !== 'number') {
+        return [];
+      }
+      const { since, removeIn, use } = entry ?? {};
+      return [
+        {
+          value,
+          ...(typeof since === 'string' ? { since } : {}),
+          ...(typeof removeIn === 'string' ? { removeIn } : {}),
+          ...(typeof use === 'string' || typeof use === 'number' ? { use } : {}),
+        },
+      ];
+    });
+    return out.length === 0 ? undefined : out;
   }
 
   private _relation(given: unknown): UiRelation | undefined {

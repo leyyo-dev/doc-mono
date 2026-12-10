@@ -1,3 +1,4 @@
+import type { UiValueType } from './ui-value-type.ts';
 import type { CardSlot } from './card-slot.ts';
 import type { FormLayout } from './form-layout.ts';
 import type { UiCondition } from './types.ts';
@@ -114,6 +115,8 @@ export interface UiProperty {
   readonly hint?: UiText;
   /** A longer text on demand (`property.<field>#info`), when the DTO asks for one. */
   readonly info?: UiText;
+  /** What it holds (`property.<field>#description`), when the DTO asks for one (doc-206). */
+  readonly description?: UiText;
   /** A text in the empty field (`property.<field>#placeholder`), when the DTO asks for one. */
   readonly placeholder?: UiText;
   /** The group it is shown in; absent: the top of the form, before the groups. */
@@ -130,6 +133,8 @@ export interface UiProperty {
   readonly isReadOnly?: true;
   /** Only sent, never shown back (`writeOnly`: a password, a secret). */
   readonly isWriteOnly?: true;
+  /** The JSON type of its value (doc-205); `null` is told by `isNullable`. */
+  readonly valueType: UiValueType;
   /** It may be `null`. */
   readonly isNullable?: true;
   /** The checks of its value. */
@@ -142,6 +147,11 @@ export interface UiProperty {
   readonly options?: Readonly<Record<string, unknown>>;
   /** The values it may take. */
   readonly values?: UiValues;
+  /**
+   * The values of `values` that are deprecated (`defineLiteral(..., { deprecated })`), in their
+   * order (doc-201): a form keeps one a record holds and offers `use` instead for a new choice.
+   */
+  readonly deprecatedValues?: readonly UiDeprecatedValue[];
   /** The name of the definition (in `defs`) of a DTO field or of the items of a list of DTOs. */
   readonly item?: string;
   /** How a list shows it. */
@@ -172,6 +182,17 @@ export interface UiProperty {
   readonly transitions?: Readonly<Record<string, readonly string[]>>;
 }
 
+/** A deprecated value of a field (`x-leyyo.deprecatedValues`). */
+export interface UiDeprecatedValue {
+  readonly value: string | number;
+  /** The version that deprecated it. */
+  readonly since?: string;
+  /** The version that removes it. */
+  readonly removeIn?: string;
+  /** The value to use instead. */
+  readonly use?: string | number;
+}
+
 /** A group of fields: a section of the form. */
 export interface UiGroup {
   /** Its label: `{ root: <DTO FQN>, key: 'section.<group>' }`. */
@@ -188,6 +209,8 @@ export interface UiGroup {
 export interface UiDef {
   /** The FQN of the DTO. */
   readonly name: string;
+  /** What the DTO is (`meta.description`), when it asks for one (`@Widget({ form: { description } })`, doc-206). */
+  readonly description?: UiText;
   /** How the groups of the top are shown; `plain` when the DTO says nothing. */
   readonly layout: FormLayout;
   /** The fields, in the order the DTO declares them. */

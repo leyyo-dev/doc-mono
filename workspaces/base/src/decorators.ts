@@ -79,6 +79,7 @@ const FIELD_WIDGET_KEYS: readonly string[] = [
   'section',
   'hint',
   'info',
+  'description',
   'placeholder',
   'modes',
   'card',
@@ -87,7 +88,7 @@ const FIELD_WIDGET_KEYS: readonly string[] = [
 ];
 
 /** The keys of `@Widget` on a field that only say the field has a text (`true`). */
-const TEXT_FLAGS: readonly string[] = ['hint', 'info', 'placeholder'];
+const TEXT_FLAGS: readonly string[] = ['hint', 'info', 'description', 'placeholder'];
 
 /** The option keys of the widgets (`WIDGET_OPTION_KEYS`), checked by `@Widget` and `uiOf` (doc-207). */
 class WidgetOptionCheck {
@@ -141,6 +142,15 @@ class WidgetCheck {
 
   private _form(form: Partial<FormWidget['form']>): void {
     const { sections, sectionList, groups } = form;
+    if (
+      (form as Readonly<Record<string, unknown>>)['description'] !== undefined &&
+      form.description !== true
+    ) {
+      throw widgetError(
+        'form.description of @Widget says that the DTO has the text, so it is true',
+        'Write form: { description: true } and put the text in the texts of the DTO (meta.description in src/assets/i18n/en.json).',
+      );
+    }
     if (!isOneOf(FormLayoutItems, sections)) {
       throw widgetError(
         `The sections of a form are one of ${FormLayoutItems.join(', ')}, not ${String(sections)}`,

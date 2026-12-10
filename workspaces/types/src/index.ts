@@ -11,6 +11,7 @@ export type {
 } from './types.ts';
 export { UiAccessItems, type UiAccess } from './ui-access.ts';
 export { UiModeItems, type UiMode } from './ui-mode.ts';
+export { UiValueTypeItems, type UiValueType } from './ui-value-type.ts';
 export { WidgetTypeItems, type WidgetType } from './widget-type.ts';
 export type { UiOverlay, UiOverlayGroup, UiOverlayProperty } from './ui-overlay.ts';
 export { WIDGET_CHOICES, type WidgetKind } from './widget-choices.ts';
@@ -26,6 +27,7 @@ export {
 } from './widget-options.ts';
 export type {
   UiDef,
+  UiDeprecatedValue,
   UiDescriptor,
   UiFilter,
   UiGroup,

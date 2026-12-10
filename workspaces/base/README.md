@@ -271,6 +271,14 @@ ui.properties['code'];
 - `transitions` (doc-t211): the map of `@Transitions` of `@leyyo/core` as it is (`{ draft:
 ['sent'], sent: ['done'], done: [] }`), so a front end offers only the moves from the stored
   state that the backend accepts (leyyo/entity-mono refuses the others).
+- `valueType` (doc-t216): the JSON type of the value, always given: `string`, `number`, `integer`,
+  `boolean`, `object` or `array` (a field of `unknown` is `object`); `null` is told by `isNullable`.
+- `deprecatedValues` (doc-t216): the deprecated values of its literal or enum (also of the items of
+  a list), `{ value, since?, removeIn?, use? }` in the order of the values, so a form keeps one a
+  record holds and offers `use` for a new choice.
+- `description` (doc-t217): the text key of what the field holds, `property.<field>#description`,
+  when `@Widget({ description: true })` asks for it; a DTO's own, `meta.description`, when
+  `@Widget({ form: { ..., description: true } })` does (on the descriptor and on each of `defs`).
 - `validators` and `pipes` (doc-t214): the rules that JSON Schema has no keyword for
   (`x-leyyo.rules`: `{ rule, options? }`) and the pipes of the way in (`x-leyyo.pipes`:
   `{ pipe, mode, options? }`), in the order they run. A client runs those it knows by their FQN

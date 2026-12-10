@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.8 (2026-12-10)
+
+doc: value types, deprecated values and descriptions in the UI descriptor (doc-201, doc-205, doc-206)
+
 ## 2.0.7 (2026-12-10)
 
 doc: rules, pipes and typed widget options in the UI descriptor (doc-200, doc-207)

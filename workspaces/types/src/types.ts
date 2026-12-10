@@ -40,6 +40,11 @@ export interface FieldWidgetBase {
   readonly hint?: true;
   /** The field has a longer text shown on demand (an info icon): `property.<field>#info`. */
   readonly info?: true;
+  /**
+   * The field has a description, the text that says what it holds (doc-206), where the form
+   * describes its fields (a help panel, a column's tooltip): `property.<field>#description`.
+   */
+  readonly description?: true;
   /** The field has a text shown in it while it is empty: `property.<field>#placeholder`. */
   readonly placeholder?: true;
   /**
@@ -87,6 +92,8 @@ export interface FormWidget {
      * section inside itself, directly or not, is refused.
      */
     readonly groups?: Readonly<Record<string, FormGroup>>;
+    /** The DTO has a description (doc-206): `meta.description` in its texts. */
+    readonly description?: true;
   };
 }
 
