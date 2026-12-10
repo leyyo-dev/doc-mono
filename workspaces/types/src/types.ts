@@ -2,17 +2,35 @@ import type { CardSlot } from './card-slot.ts';
 import type { FormLayout } from './form-layout.ts';
 import type { UiAccess } from './ui-access.ts';
 import type { UiMode } from './ui-mode.ts';
+import type { WidgetOptionsOf } from './widget-options.ts';
 import type { WidgetType } from './widget-type.ts';
 
 /**
  * How a form shows a field: written to the field's schema as `x-leyyo.widget`. Every property is
- * optional; a form reads what it knows and falls back to the field's type for the rest.
+ * optional; a form reads what it knows and falls back to the field's type for the rest. With a
+ * `type`, `options` are that widget's (`WidgetOptionsMap`, doc-207): `{ type: 'textarea', options:
+ * { minRows: 4 } }`; without one, the widget comes from the field's type and its options are
+ * checked when the descriptor is made (`uiOf`).
  */
-export interface FieldWidget {
-  /** The widget that edits the field (`textarea`, `color`, `multi-money`, ...). */
-  readonly type?: WidgetType;
-  /** The options of the widget, as JSON (`{ rows: 4 }`). */
-  readonly options?: Readonly<Record<string, unknown>>;
+export type FieldWidget = FieldWidgetBase &
+  (
+    | {
+        readonly type?: undefined;
+        /** The options of the widget the field's type gives, as JSON. */
+        readonly options?: Readonly<Record<string, unknown>>;
+      }
+    | {
+        [T in WidgetType]: {
+          /** The widget that edits the field (`textarea`, `color`, `multi-money`, ...). */
+          readonly type: T;
+          /** The options of the widget (`WidgetOptionsMap`). */
+          readonly options?: WidgetOptionsOf<T>;
+        };
+      }[WidgetType]
+  );
+
+/** What `FieldWidget` says besides the widget and its options. */
+export interface FieldWidgetBase {
   /** The section of the form the field goes into (one of the class's `sectionList`). */
   readonly section?: string;
   /**

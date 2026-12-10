@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.7 (2026-12-10)
+
+doc: rules, pipes and typed widget options in the UI descriptor (doc-200, doc-207)
+
 ## 2.0.6 (2026-12-10)
 
 doc: relations, kept fields and conditional fields in the UI descriptor (doc-202, doc-204)

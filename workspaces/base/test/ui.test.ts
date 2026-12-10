@@ -100,7 +100,7 @@ class Order {
   @Secret()
   pin!: string;
   @Field('leyyo.core.PlainText')
-  @Widget({ type: 'textarea', options: { rows: 4 }, section: 'notes' })
+  @Widget({ type: 'textarea', options: { minRows: 4 }, section: 'notes' })
   note!: string;
   @Field('com.test.ui.Line[]')
   @Widget({ section: 'lines' })
@@ -172,7 +172,7 @@ describe('UI descriptor', () => {
     testMatch.like(p['note'], {
       widget: 'textarea',
       widgets: ['textarea'],
-      options: { rows: 4 },
+      options: { minRows: 4 },
       group: 'notes',
     });
     testMatch.like(p['lines'], { widget: 'table', item: 'com.test.ui.Line', group: 'lines' });
@@ -683,5 +683,90 @@ describe('relations and conditions', () => {
     assert.equal(error.code, 'leyyo.doc.ui-show-if');
     assert.throws(() => Widget({ showIf: { field: 'kind', values: [{}] } } as never));
     assert.throws(() => Widget({ isKept: false } as never));
+  });
+});
+
+describe('rules and pipes without keywords', () => {
+  const MaxWords = defineValidator<number>({
+    fqn: 'com.test.ui.MaxWords',
+    message: 'Too many words',
+    check: () => undefined,
+  });
+  const Squash = definePipe({
+    fqn: 'com.test.ui.Squash',
+    mode: 'beforeValidate',
+    transform: (value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ') : value),
+  });
+  const Shorten = definePipe<number>({
+    fqn: 'com.test.ui.Shorten',
+    mode: 'response',
+    transform: (value, max) => (typeof value === 'string' ? value.slice(0, max) : value),
+  });
+
+  test('[doc-t214] a field gives the rules and the pipes of the way in that JSON Schema cannot say', () => {
+    @Fqn('com.test.ui.Remark')
+    @Dto()
+    class Remark {
+      @MaxWords(3)
+      @Squash()
+      @Shorten(20)
+      @Field('string')
+      text!: string;
+      @Field('string')
+      plain!: string;
+    }
+    const { properties } = uiOf(Remark);
+    testMatch.same(properties['text']?.validators, [{ rule: 'com.test.ui.MaxWords', options: 3 }]);
+    testMatch.same(properties['text']?.pipes, [
+      { pipe: 'com.test.ui.Squash', mode: 'beforeValidate' },
+    ]);
+    assert.equal(properties['plain']?.validators, undefined);
+    assert.equal(properties['plain']?.pipes, undefined);
+  });
+});
+
+describe('widget options', () => {
+  test('[doc-t215] @Widget takes only the options its widget reads; uiOf checks those of a widget the type gives', () => {
+    @Fqn('com.test.ui.Article')
+    @Dto()
+    class Article {
+      @Widget({ type: 'code', options: { language: 'yaml', minLines: 4 } })
+      @Field('string')
+      body!: string;
+      @Widget({ type: 'textarea', options: { minRows: 2, showCount: true } })
+      @Field('string')
+      summary!: string;
+    }
+    const { properties } = uiOf(Article);
+    testMatch.same(properties['body']?.options, { language: 'yaml', minLines: 4 });
+    testMatch.same(properties['summary']?.options, { minRows: 2, showCount: true });
+
+    const refused = testTool.errorOf(() =>
+      Widget({ type: 'textarea', options: { rows: 4 } } as never),
+    );
+    assert.ok(refused instanceof DeveloperError);
+    assert.equal(refused.code, 'leyyo.doc.invalid-widget');
+    assert.match(refused.message, /reads no option rows/);
+    assert.throws(() => Widget({ type: 'color', options: { alpha: true } } as never));
+
+    @Fqn('com.test.ui.Counter')
+    @Dto()
+    class Counter {
+      @Widget({ options: { step: 5, unit: 'kg' } })
+      @Field('leyyo.core.Integer')
+      weight!: number;
+    }
+    testMatch.same(uiOf(Counter).properties['weight']?.options, { step: 5, unit: 'kg' });
+
+    @Fqn('com.test.ui.Bad')
+    @Dto()
+    class Bad {
+      @Widget({ options: { rows: 4 } })
+      @Field('string')
+      note!: string;
+    }
+    const error = testTool.errorOf(() => uiOf(Bad));
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.doc.ui-widget-options');
   });
 });

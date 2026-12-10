@@ -78,7 +78,7 @@ describe('x-leyyo', () => {
     class CustomerDto {
       @Field('string')
       @Pii()
-      @Widget({ type: 'textarea', options: { rows: 4 }, section: 'main', hint: true })
+      @Widget({ type: 'textarea', options: { minRows: 4 }, section: 'main', hint: true })
       name!: string;
       @Field('string')
       @Widget({ section: 'address', info: true })
@@ -94,7 +94,7 @@ describe('x-leyyo', () => {
         name: {
           'x-leyyo': {
             pii: true,
-            widget: { type: 'textarea', options: { rows: 4 }, section: 'main', hint: true },
+            widget: { type: 'textarea', options: { minRows: 4 }, section: 'main', hint: true },
           },
         },
         city: { 'x-leyyo': { widget: { section: 'address', info: true } } },

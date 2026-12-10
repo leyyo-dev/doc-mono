@@ -63,6 +63,29 @@ export interface UiFilter {
   readonly isRegex?: true;
 }
 
+/**
+ * A rule of a field that JSON Schema has no keyword for (`x-leyyo.rules`): its FQN and its options
+ * when JSON can write them. A client runs the rules it knows by their FQN and skips the others;
+ * the backend checks every rule anyway.
+ */
+export interface UiValidator {
+  /** The FQN of the validator (`leyyo.rule.Iban`). */
+  readonly rule: string;
+  readonly options?: unknown;
+}
+
+/**
+ * A pipe that changes the value of a field on its way in (`x-leyyo.pipes`): its FQN, its mode
+ * (`beforeCast`, `afterCast`, ...) and its options when JSON can write them. A client may apply
+ * the ones it knows (trim a text while it is typed); the backend applies every pipe anyway.
+ */
+export interface UiPipe {
+  /** The FQN of the pipe (`leyyo.core.Trim`). */
+  readonly pipe: string;
+  readonly mode: string;
+  readonly options?: unknown;
+}
+
 /** The relation of a `ref` or `refs` field to another entity (`x-leyyo.relation`). */
 export interface UiRelation {
   /** The FQN of the target entity, the name of its descriptor too. */
@@ -111,6 +134,10 @@ export interface UiProperty {
   readonly isNullable?: true;
   /** The checks of its value. */
   readonly rules?: UiRules;
+  /** The rules without a JSON Schema keyword, in the order they run (doc-200). */
+  readonly validators?: readonly UiValidator[];
+  /** The pipes of the way in, in the order they run (doc-200). */
+  readonly pipes?: readonly UiPipe[];
   /** The options of the widget, as the DTO gives them (`@Widget({ options })`). */
   readonly options?: Readonly<Record<string, unknown>>;
   /** The values it may take. */

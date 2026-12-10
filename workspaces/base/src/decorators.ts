@@ -12,6 +12,8 @@ import {
 import {
   CardSlotItems,
   FormLayoutItems,
+  WIDGET_OPTION_KEYS,
+  type WidgetType,
   UiAccessItems,
   UiModeItems,
   WidgetTypeItems,
@@ -86,6 +88,29 @@ const FIELD_WIDGET_KEYS: readonly string[] = [
 
 /** The keys of `@Widget` on a field that only say the field has a text (`true`). */
 const TEXT_FLAGS: readonly string[] = ['hint', 'info', 'placeholder'];
+
+/** The option keys of the widgets (`WIDGET_OPTION_KEYS`), checked by `@Widget` and `uiOf` (doc-207). */
+class WidgetOptionCheck {
+  /** The keys of `options` the widget does not read; none without options. */
+  unknownOf(type: WidgetType, options: unknown): string[] {
+    if (typeof options !== 'object' || options === null) {
+      return [];
+    }
+    const known: readonly string[] = WIDGET_OPTION_KEYS[type];
+    return Object.keys(options).filter((k) => !known.includes(k));
+  }
+
+  /** The fix that names what the widget reads. */
+  fixOf(type: WidgetType): string {
+    const known: readonly string[] = WIDGET_OPTION_KEYS[type];
+    return known.length === 0
+      ? `Leave options out: the ${type} widget reads none.`
+      : `Use only ${known.join(', ')} in the options of the ${type} widget (WidgetOptionsMap of @leyyo/doc-types).`;
+  }
+}
+
+/** @internal */
+export const widgetOptions = new WidgetOptionCheck();
 
 /** The developer error of wrong `@Widget` options. */
 function widgetError(message: string, fix: string): DeveloperError {
@@ -192,6 +217,15 @@ class WidgetCheck {
         `${o.type} is not a widget`,
         `Set type to one of ${WidgetTypeItems.join(', ')}.`,
       );
+    }
+    if (o.type !== undefined) {
+      const extra = widgetOptions.unknownOf(o.type, o.options);
+      if (extra.length > 0) {
+        throw widgetError(
+          `The ${o.type} widget reads no option ${extra.join(', ')}`,
+          widgetOptions.fixOf(o.type),
+        );
+      }
     }
     const record = o as Readonly<Record<string, unknown>>;
     const texts = TEXT_FLAGS.filter((k) => record[k] !== undefined && record[k] !== true);

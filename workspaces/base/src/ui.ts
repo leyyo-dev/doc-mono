@@ -24,13 +24,15 @@ import {
   type UiMode,
   type UiOverlay,
   type UiProperty,
+  type UiPipe,
   type UiRelation,
+  type UiValidator,
   type UiRules,
   type UiValues,
   type WidgetKind,
   type WidgetType,
 } from '@leyyo/doc-types';
-import { docOf } from './decorators.ts';
+import { docOf, widgetOptions } from './decorators.ts';
 import { SchemaBuilder, type JsonSchema } from './schema.ts';
 import { typeWidgets } from './type-widgets.ts';
 import { uiOverlayTool } from './ui-overlay.tool.ts';
@@ -267,11 +269,31 @@ class UiBuilder {
     const filter = objectOf(extension['filter']) as UiFilter | undefined;
     const transitions = objectOf(extension['transitions']) as UiProperty['transitions'];
     const relation = this._relation(extension['relation']);
+    const validators = this._named(extension['rules'], 'rule') as UiValidator[] | undefined;
+    const pipes = this._named(extension['pipes'], 'pipe') as UiPipe[] | undefined;
     const key = `property.${field}`;
     const widgets: readonly [WidgetType, ...WidgetType[]] =
       widget?.type === undefined
         ? this._widgets(schema, extension, itemNode, item !== undefined)
         : [widget.type];
+    if (widget?.type === undefined && widget?.options !== undefined) {
+      // The widget came from the field's type: its options are checked against it here (doc-207).
+      const extra = widgetOptions.unknownOf(widgets[0], widget.options);
+      if (extra.length > 0) {
+        throw uiError(
+          'ui-widget-options',
+          `${owner}.${field} gives the ${widgets[0]} widget options it does not read: ${extra.join(', ')}`,
+          {
+            dto: owner,
+            field,
+            widget: widgets[0],
+            options: extra,
+            hint: 'Without a type in @Widget the widget comes from the field type, and the options must be ones it reads.',
+            fix: `${widgetOptions.fixOf(widgets[0])} Or name the widget: @Widget({ type, options }).`,
+          },
+        );
+      }
+    }
     const isReadOnly = given['readOnly'] === true || schema['readOnly'] === true;
     const isWriteOnly = given['writeOnly'] === true || schema['writeOnly'] === true;
     return {
@@ -290,7 +312,11 @@ class UiBuilder {
       ...(isWriteOnly ? { isWriteOnly: true } : {}),
       ...(isNullable ? { isNullable: true } : {}),
       ...(rules === undefined ? {} : { rules }),
-      ...(widget?.options === undefined ? {} : { options: widget.options }),
+      ...(validators === undefined ? {} : { validators }),
+      ...(pipes === undefined ? {} : { pipes }),
+      ...(widget?.options === undefined
+        ? {}
+        : { options: widget.options as Readonly<Record<string, unknown>> }),
       ...(values === undefined ? {} : { values }),
       ...(item === undefined ? {} : { item }),
       ...(list === undefined || Object.keys(list).length === 0 ? {} : { list }),
@@ -325,6 +351,23 @@ class UiBuilder {
   }
 
   /** The relation of `x-leyyo.relation`, when it names its target, kind and role. */
+  /**
+   * The entries of `x-leyyo.rules` or `x-leyyo.pipes` that name their rule or pipe (`key`), as the
+   * schema wrote them; none when the list is empty (doc-200).
+   */
+  private _named(
+    given: unknown,
+    key: 'rule' | 'pipe',
+  ): Readonly<Record<string, unknown>>[] | undefined {
+    if (!Array.isArray(given)) {
+      return undefined;
+    }
+    const named = given
+      .map((e) => objectOf(e))
+      .filter((e): e is Readonly<Record<string, unknown>> => typeof e?.[key] === 'string');
+    return named.length === 0 ? undefined : named;
+  }
+
   private _relation(given: unknown): UiRelation | undefined {
     const relation = objectOf(given);
     const { target, kind, role } = relation ?? {};

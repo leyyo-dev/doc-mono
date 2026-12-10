@@ -3,6 +3,7 @@ export { FormLayoutItems, type FormLayout } from './form-layout.ts';
 export { LEYYO_KEYWORD } from './leyyo-keyword.ts';
 export type {
   FieldWidget,
+  FieldWidgetBase,
   FormGroup,
   FormWidget,
   LeyyoKeywordObject,
@@ -13,6 +14,16 @@ export { UiModeItems, type UiMode } from './ui-mode.ts';
 export { WidgetTypeItems, type WidgetType } from './widget-type.ts';
 export type { UiOverlay, UiOverlayGroup, UiOverlayProperty } from './ui-overlay.ts';
 export { WIDGET_CHOICES, type WidgetKind } from './widget-choices.ts';
+export {
+  WIDGET_OPTION_KEYS,
+  type ChoiceWidgetOptions,
+  type CodesWidgetOptions,
+  type WidgetConditionField,
+  type WidgetOptionsOf,
+  type WidgetOptionsMap,
+  type WidgetTableColumn,
+  type WidgetTreeNode,
+} from './widget-options.ts';
 export type {
   UiDef,
   UiDescriptor,
@@ -20,7 +31,9 @@ export type {
   UiGroup,
   UiList,
   UiProperty,
+  UiPipe,
   UiRelation,
+  UiValidator,
   UiRules,
   UiText,
   UiValues,

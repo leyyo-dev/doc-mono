@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.41 (2026-12-10)
+
+doc: rules, pipes and typed widget options in the UI descriptor (doc-200, doc-207)
+
 ## 2.0.40 (2026-12-10)
 
 doc: the peer range of doc-types covers UiRelation

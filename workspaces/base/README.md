@@ -109,7 +109,7 @@ import { Widget } from '@leyyo/doc';
   },
 })
 class CustomerDto {
-  @Widget({ type: 'textarea', options: { rows: 4 }, section: 'main', hint: true })
+  @Widget({ type: 'textarea', options: { minRows: 4 }, section: 'main', hint: true })
   @Field('leyyo.core.PlainText')
   name!: string;
 
@@ -271,6 +271,19 @@ ui.properties['code'];
 - `transitions` (doc-t211): the map of `@Transitions` of `@leyyo/core` as it is (`{ draft:
 ['sent'], sent: ['done'], done: [] }`), so a front end offers only the moves from the stored
   state that the backend accepts (leyyo/entity-mono refuses the others).
+- `validators` and `pipes` (doc-t214): the rules that JSON Schema has no keyword for
+  (`x-leyyo.rules`: `{ rule, options? }`) and the pipes of the way in (`x-leyyo.pipes`:
+  `{ pipe, mode, options? }`), in the order they run. A client runs those it knows by their FQN
+  (trims a text as it is typed, checks a rule before the call) and skips the others; the backend
+  checks and applies every one anyway.
+- `options` (doc-t215): the options of the widget as `@Widget({ options })` gives them. Each widget
+  reads its own keys (`WidgetOptionsMap` and `WidgetOptionsOf<'textarea'>` of `@leyyo/doc-types`,
+  the keys at run time in `WIDGET_OPTION_KEYS`): `textarea` `{ minRows, maxRows, showCount }`,
+  `code` `{ language, minLines, maxLines }`, `file` `{ accept, maxSizeBytes }`, and so on. What the
+  descriptor says elsewhere is not an option: limits (`rules`), values, the placeholder, the target
+  of a relation. With a `type`, `@Widget` refuses another key (`leyyo.doc.invalid-widget`) and
+  TypeScript types the options; without one, `uiOf` checks them against the widget the field's type
+  gives (`leyyo.doc.ui-widget-options`).
 - `relation` (doc-t212): on a `ref` or `refs` field, the target entity's FQN, the kind
   (`many-to-one`, `one-to-one`, `many-to-many`, `one-to-many`) and the role (`parent`, `peer`), from
   `x-leyyo.relation` (`@Relation` of `@leyyo/entity`).
