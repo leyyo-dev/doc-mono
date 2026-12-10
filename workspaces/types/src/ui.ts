@@ -1,5 +1,6 @@
 import type { CardSlot } from './card-slot.ts';
 import type { FormLayout } from './form-layout.ts';
+import type { UiCondition } from './types.ts';
 import type { UiAccess } from './ui-access.ts';
 import type { UiMode } from './ui-mode.ts';
 import type { WidgetType } from './widget-type.ts';
@@ -62,6 +63,19 @@ export interface UiFilter {
   readonly isRegex?: true;
 }
 
+/** The relation of a `ref` or `refs` field to another entity (`x-leyyo.relation`). */
+export interface UiRelation {
+  /** The FQN of the target entity, the name of its descriptor too. */
+  readonly target: string;
+  /**
+   * `many-to-one`, `one-to-one`, `many-to-many` or `one-to-many` (`RelationKind` of the entity
+   * types); `refs` holds several, the others one.
+   */
+  readonly kind: string;
+  /** What the target is to the record: `parent` (it owns it) or `peer` (`RelationRole`). */
+  readonly role: string;
+}
+
 /** One field of a DTO as the UI shows it, every default resolved. */
 export interface UiProperty {
   /** The widget that shows and edits it. */
@@ -107,6 +121,15 @@ export interface UiProperty {
   readonly list?: UiList;
   /** How a list filters it. */
   readonly filter?: UiFilter;
+  /** Its relation, on a `ref` or `refs` field: the target entity, the kind and the role. */
+  readonly relation?: UiRelation;
+  /**
+   * Never shown, but its value is kept and sent back with the record (`@Widget({ isKept })`);
+   * every mode is `hidden`.
+   */
+  readonly isKept?: true;
+  /** Shown only while another field has a value, or one of `values` (`@Widget({ showIf })`). */
+  readonly showIf?: UiCondition;
   /**
    * What each mode of the form does with it, resolved: every mode is given. A field hidden in
    * every mode is not in the form at all (it may still be in the list or on the card).

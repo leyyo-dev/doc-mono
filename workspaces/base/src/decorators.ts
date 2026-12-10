@@ -80,6 +80,8 @@ const FIELD_WIDGET_KEYS: readonly string[] = [
   'placeholder',
   'modes',
   'card',
+  'isKept',
+  'showIf',
 ];
 
 /** The keys of `@Widget` on a field that only say the field has a text (`true`). */
@@ -161,6 +163,22 @@ class WidgetCheck {
     }
   }
 
+  /** Whether a `showIf` is a field name with, if any, a list of plain values. */
+  private _isCondition(given: unknown): boolean {
+    if (typeof given !== 'object' || given === null) {
+      return false;
+    }
+    const { field, values, ...rest } = given as Record<string, unknown>;
+    return (
+      typeof field === 'string' &&
+      field !== '' &&
+      Object.keys(rest).length === 0 &&
+      (values === undefined ||
+        (Array.isArray(values) &&
+          values.every((v) => ['string', 'number', 'boolean'].includes(typeof v))))
+    );
+  }
+
   private _field(o: FieldWidget): void {
     const unknown = Object.keys(o).filter((k) => !FIELD_WIDGET_KEYS.includes(k));
     if (unknown.length > 0) {
@@ -187,6 +205,16 @@ class WidgetCheck {
       throw widgetError(
         `${o.card} is not a place on a card`,
         `Set card to one of ${CardSlotItems.join(', ')}.`,
+      );
+    }
+    if (record['isKept'] !== undefined && record['isKept'] !== true) {
+      throw widgetError('isKept of @Widget is a flag', 'Write isKept: true, or leave it out.');
+    }
+    const showIf: unknown = record['showIf'];
+    if (showIf !== undefined && !this._isCondition(showIf)) {
+      throw widgetError(
+        'showIf of @Widget names a field and, if any, the values it shows the field for',
+        "Write showIf: { field: 'kind' } or showIf: { field: 'kind', values: ['company'] }.",
       );
     }
     for (const [mode, access] of Object.entries(o.modes ?? {})) {

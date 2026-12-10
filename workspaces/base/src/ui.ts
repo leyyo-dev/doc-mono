@@ -24,6 +24,7 @@ import {
   type UiMode,
   type UiOverlay,
   type UiProperty,
+  type UiRelation,
   type UiRules,
   type UiValues,
   type WidgetKind,
@@ -83,6 +84,14 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
     : undefined;
 }
 
+/** The modes of a field the form keeps without showing it (`@Widget({ isKept })`). */
+const KEPT_MODES: Readonly<Record<UiMode, UiAccess>> = {
+  create: 'hidden',
+  edit: 'hidden',
+  view: 'hidden',
+  clone: 'hidden',
+};
+
 /** Builds the UI descriptor of one DTO and of the DTOs its fields hold. */
 class UiBuilder {
   private readonly _schemas = new SchemaBuilder({ keepOtherSide: true });
@@ -132,6 +141,7 @@ class UiBuilder {
         this._default(cls, field.spec),
       );
     }
+    this._checkConditions(name, properties);
     const overlay = this._options.overlays?.[name];
     const shown =
       overlay === undefined ? properties : uiOverlayTool.properties(name, properties, overlay);
@@ -256,6 +266,7 @@ class UiBuilder {
     const list = objectOf(extension['list']) as UiList | undefined;
     const filter = objectOf(extension['filter']) as UiFilter | undefined;
     const transitions = objectOf(extension['transitions']) as UiProperty['transitions'];
+    const relation = this._relation(extension['relation']);
     const key = `property.${field}`;
     const widgets: readonly [WidgetType, ...WidgetType[]] =
       widget?.type === undefined
@@ -284,10 +295,42 @@ class UiBuilder {
       ...(item === undefined ? {} : { item }),
       ...(list === undefined || Object.keys(list).length === 0 ? {} : { list }),
       ...(filter === undefined ? {} : { filter }),
-      modes: this._modes(isReadOnly, isWriteOnly, widget?.modes),
+      modes:
+        widget?.isKept === true ? KEPT_MODES : this._modes(isReadOnly, isWriteOnly, widget?.modes),
+      ...(widget?.isKept === true ? { isKept: true } : {}),
+      ...(widget?.showIf === undefined ? {} : { showIf: widget.showIf }),
       ...(widget?.card === undefined ? {} : { card: widget.card }),
       ...(transitions === undefined ? {} : { transitions }),
+      ...(relation === undefined ? {} : { relation }),
     };
+  }
+
+  /**
+   * Refuses a `showIf` that names no other field of the DTO.
+   * @throws {DeveloperError} `leyyo.doc.ui-show-if`
+   */
+  private _checkConditions(owner: string, properties: Readonly<Record<string, UiProperty>>): void {
+    for (const [field, p] of Object.entries(properties)) {
+      const other = p.showIf?.field;
+      if (other !== undefined && (other === field || properties[other] === undefined)) {
+        throw uiError('ui-show-if', `${owner}.${field} is shown by ${other}, no other field`, {
+          dto: owner,
+          field,
+          showIf: other,
+          hint: 'showIf names another field of the same DTO, whose value shows this one.',
+          fix: `Name a field of ${owner} other than ${field} in showIf.`,
+        });
+      }
+    }
+  }
+
+  /** The relation of `x-leyyo.relation`, when it names its target, kind and role. */
+  private _relation(given: unknown): UiRelation | undefined {
+    const relation = objectOf(given);
+    const { target, kind, role } = relation ?? {};
+    return typeof target === 'string' && typeof kind === 'string' && typeof role === 'string'
+      ? { target, kind, role }
+      : undefined;
   }
 
   /**

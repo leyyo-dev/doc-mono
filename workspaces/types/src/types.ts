@@ -32,6 +32,22 @@ export interface FieldWidget {
   readonly modes?: Readonly<Partial<Record<UiMode, UiAccess>>>;
   /** The place of the field on the card of a list (the list on a small screen). */
   readonly card?: CardSlot;
+  /**
+   * The form never shows the field but keeps its value and sends it back with the record (a
+   * version, an id of another system): every mode is `hidden`, and the field stays in the form.
+   */
+  readonly isKept?: true;
+  /** The field is shown only while another field of the DTO has a value (`UiCondition`). */
+  readonly showIf?: UiCondition;
+}
+
+/**
+ * When a field is shown: while `field`, another field of the same DTO, has a value (neither
+ * `undefined`, `null` nor an empty text or list); with `values`, while its value is one of them.
+ */
+export interface UiCondition {
+  readonly field: string;
+  readonly values?: readonly (string | number | boolean)[];
 }
 
 /**

@@ -271,6 +271,14 @@ ui.properties['code'];
 - `transitions` (doc-t211): the map of `@Transitions` of `@leyyo/core` as it is (`{ draft:
 ['sent'], sent: ['done'], done: [] }`), so a front end offers only the moves from the stored
   state that the backend accepts (leyyo/entity-mono refuses the others).
+- `relation` (doc-t212): on a `ref` or `refs` field, the target entity's FQN, the kind
+  (`many-to-one`, `one-to-one`, `many-to-many`, `one-to-many`) and the role (`parent`, `peer`), from
+  `x-leyyo.relation` (`@Relation` of `@leyyo/entity`).
+- `isKept` and `showIf` (doc-t213): `@Widget({ isKept: true })` keeps a field in the form without
+  showing it (every mode `hidden`) and sends its value back with the record;
+  `@Widget({ showIf: { field: 'kind', values: ['company'] } })` shows a field only while another
+  field of the DTO has a value (any, without `values`). A `showIf` naming no other field of the DTO
+  is the developer error `leyyo.doc.ui-show-if`.
 - `card` (doc-t193): the places `@Widget({ card })` gives; when no field gives one, the default
   columns of the list (`list.isDefault`, `@InList` of `@leyyo/entity`) in their order: `title`,
   `subtitle`, then `body`.

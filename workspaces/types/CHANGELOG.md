@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.6 (2026-12-10)
+
+doc: relations, kept fields and conditional fields in the UI descriptor (doc-202, doc-204)
+
 ## 2.0.5 (2026-12-10)
 
 doc: the transitions of a field in the UI descriptor (doc-203)

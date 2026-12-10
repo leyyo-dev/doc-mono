@@ -1,7 +1,13 @@
 export { CardSlotItems, type CardSlot } from './card-slot.ts';
 export { FormLayoutItems, type FormLayout } from './form-layout.ts';
 export { LEYYO_KEYWORD } from './leyyo-keyword.ts';
-export type { FieldWidget, FormGroup, FormWidget, LeyyoKeywordObject } from './types.ts';
+export type {
+  FieldWidget,
+  FormGroup,
+  FormWidget,
+  LeyyoKeywordObject,
+  UiCondition,
+} from './types.ts';
 export { UiAccessItems, type UiAccess } from './ui-access.ts';
 export { UiModeItems, type UiMode } from './ui-mode.ts';
 export { WidgetTypeItems, type WidgetType } from './widget-type.ts';
@@ -14,6 +20,7 @@ export type {
   UiGroup,
   UiList,
   UiProperty,
+  UiRelation,
   UiRules,
   UiText,
   UiValues,

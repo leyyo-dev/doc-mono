@@ -4,6 +4,7 @@ import { strict as assert } from 'node:assert';
 import {
   defineLiteral,
   definePipe,
+  DeveloperError,
   defineValidator,
   PartialType,
   Dto,
@@ -605,5 +606,82 @@ describe('transitions', () => {
     const { properties } = uiOf(Ticket);
     testMatch.same(properties['status']?.transitions, { open: ['closed'], closed: ['open'] });
     assert.equal(properties['title']?.transitions, undefined);
+  });
+});
+
+describe('relations and conditions', () => {
+  const Related = defineValidator({
+    fqn: 'com.test.ui.Related',
+    message: 'A relation',
+    check: () => undefined,
+    properties: {
+      'json-schema': () => ({
+        'x-leyyo': {
+          relation: { target: 'com.test.ui.Brand', kind: 'many-to-one', role: 'peer' },
+        },
+      }),
+    },
+  });
+
+  test('[doc-t212] a relation field gives its target, kind and role', () => {
+    @Fqn('com.test.ui.Bike')
+    @Dto()
+    class Bike {
+      @Related()
+      @Field('string')
+      brand!: string;
+      @Field('string')
+      name!: string;
+    }
+    const { properties } = uiOf(Bike);
+    testMatch.same(properties['brand']?.relation, {
+      target: 'com.test.ui.Brand',
+      kind: 'many-to-one',
+      role: 'peer',
+    });
+    assert.equal(properties['brand']?.widget, 'ref');
+    assert.equal(properties['name']?.relation, undefined);
+  });
+
+  test('[doc-t213] isKept keeps a field without showing it; showIf shows one by another field, which must exist', () => {
+    @Fqn('com.test.ui.Customer')
+    @Dto()
+    class Customer {
+      @Field('string')
+      kind!: string;
+      @Widget({ showIf: { field: 'kind', values: ['company'] } })
+      @Field('string')
+      taxNumber?: string;
+      @Widget({ showIf: { field: 'kind' } })
+      @Field('string')
+      note?: string;
+      @Widget({ isKept: true })
+      @Field('string')
+      externalId?: string;
+    }
+    const { properties } = uiOf(Customer);
+    testMatch.same(properties['taxNumber']?.showIf, { field: 'kind', values: ['company'] });
+    testMatch.same(properties['note']?.showIf, { field: 'kind' });
+    assert.equal(properties['externalId']?.isKept, true);
+    testMatch.same(properties['externalId'].modes, {
+      create: 'hidden',
+      edit: 'hidden',
+      view: 'hidden',
+      clone: 'hidden',
+    });
+    assert.equal(properties['kind']?.isKept, undefined);
+
+    @Fqn('com.test.ui.Lonely')
+    @Dto()
+    class Lonely {
+      @Widget({ showIf: { field: 'missing' } })
+      @Field('string')
+      note?: string;
+    }
+    const error = testTool.errorOf(() => uiOf(Lonely));
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.doc.ui-show-if');
+    assert.throws(() => Widget({ showIf: { field: 'kind', values: [{}] } } as never));
+    assert.throws(() => Widget({ isKept: false } as never));
   });
 });
