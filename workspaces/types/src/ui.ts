@@ -1,0 +1,130 @@
+import type { FormLayout } from './form-layout.ts';
+import type { WidgetType } from './widget-type.ts';
+
+/**
+ * A text of the UI, by its place in the text files (the leyyo `txt` rule): the root key (the FQN of
+ * the DTO or the literal) and the key below it, with a variation after `#` (`property.code#hint`).
+ * The descriptor never holds a text itself; a front end looks the key up in its texts, and a
+ * missing variation is missing.
+ */
+export interface UiText {
+  /** The root key: an FQN. */
+  readonly root: string;
+  /** The key below the root: `property.code`, `property.code#hint`, `red`. */
+  readonly key: string;
+}
+
+/** The checks of a value, as JSON Schema says them, for a front end to check before sending. */
+export interface UiRules {
+  readonly minLength?: number;
+  readonly maxLength?: number;
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly exclusiveMinimum?: number;
+  readonly exclusiveMaximum?: number;
+  readonly multipleOf?: number;
+  /** A regular expression (ECMA-262) the text matches. */
+  readonly pattern?: string;
+  /** The JSON Schema format of a text (`email`, `date-time`, `uri`, ...). */
+  readonly format?: string;
+  readonly minItems?: number;
+  readonly maxItems?: number;
+  /** The items of an array are different from each other. */
+  readonly isUnique?: true;
+}
+
+/** The values a field may take (a literal, an enum, a union of constants). */
+export interface UiValues {
+  /** The values, in their order. */
+  readonly items: readonly (string | number)[];
+  /** The FQN of the literal or enum, the root of the texts of its values; none for a plain union. */
+  readonly literal?: string;
+}
+
+/** How a list shows a field; absent when the list does not. */
+export interface UiList {
+  /** A column of the list when the caller names no fields (`@InList`). */
+  readonly isDefault?: true;
+  /** The list may be sorted by it (`@Sortable`). */
+  readonly isSortable?: true;
+}
+
+/** How a list filters a field (`x-leyyo.filter`); absent when the field is not filterable. */
+export interface UiFilter {
+  /** The operators the field takes; left out when its type does not say them. */
+  readonly ops?: readonly string[];
+  /** In the filter row of its list by default. */
+  readonly isFavorite?: true;
+  /** `matches` takes a regular expression too. */
+  readonly isRegex?: true;
+}
+
+/** One field of a DTO as the UI shows it, every default resolved. */
+export interface UiProperty {
+  /** The widget that shows and edits it. */
+  readonly widget: WidgetType;
+  /** The label: `{ root: <DTO FQN>, key: 'property.<field>' }`. */
+  readonly title: UiText;
+  /** A short text with the field (`property.<field>#hint`), when the DTO asks for one. */
+  readonly hint?: UiText;
+  /** A longer text on demand (`property.<field>#info`), when the DTO asks for one. */
+  readonly info?: UiText;
+  /** The group it is shown in; absent: the top of the form, before the groups. */
+  readonly group?: string;
+  /** The field must have a value. */
+  readonly isRequired: boolean;
+  /** Only shown, never sent (`readOnly` in the schema). */
+  readonly isReadOnly?: true;
+  /** Only sent, never shown back (`writeOnly`: a password, a secret). */
+  readonly isWriteOnly?: true;
+  /** It may be `null`. */
+  readonly isNullable?: true;
+  /** The checks of its value. */
+  readonly rules?: UiRules;
+  /** The options of the widget, as the DTO gives them (`@Widget({ options })`). */
+  readonly options?: Readonly<Record<string, unknown>>;
+  /** The values it may take. */
+  readonly values?: UiValues;
+  /** The name of the definition (in `defs`) of a DTO field or of the items of a list of DTOs. */
+  readonly item?: string;
+  /** How a list shows it. */
+  readonly list?: UiList;
+  /** How a list filters it. */
+  readonly filter?: UiFilter;
+}
+
+/** A group of fields: a section of the form. */
+export interface UiGroup {
+  /** The place among the groups of the same parent, from 0. */
+  readonly order: number;
+  /** The group it is inside; absent: a group of the top. */
+  readonly parent?: string;
+  /** How its own groups are shown. */
+  readonly layout?: FormLayout;
+}
+
+/** The UI of one DTO. */
+export interface UiDef {
+  /** The FQN of the DTO. */
+  readonly name: string;
+  /** How the groups of the top are shown; `plain` when the DTO says nothing. */
+  readonly layout: FormLayout;
+  /** The fields, in the order the DTO declares them. */
+  readonly properties: Readonly<Record<string, UiProperty>>;
+  /** The groups, by name. */
+  readonly groups: Readonly<Record<string, UiGroup>>;
+}
+
+/**
+ * The UI descriptor of a DTO (`uiOf` of `@leyyo/doc`): generated from its JSON Schema with every
+ * default resolved, so a front end shows a form, a list or a filter without reading JSON Schema.
+ * Never written by hand.
+ */
+export interface UiDescriptor extends UiDef {
+  /** The version of this shape; a front end refuses one it does not know. */
+  readonly formatVersion: 1;
+  /** The SHA-256 of the content (without itself), hex: the same content, the same hash. */
+  readonly hash: string;
+  /** The UIs of the DTOs its fields hold, by FQN (`item`). */
+  readonly defs: Readonly<Record<string, UiDef>>;
+}

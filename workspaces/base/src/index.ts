@@ -15,6 +15,7 @@ export {
   type WidgetOptions,
 } from './decorators.ts';
 export { leyyoKeyword, type LeyyoKeyword } from './leyyo-keyword.ts';
+export { uiOf } from './ui.ts';
 // The types of @leyyo/doc-types, so a backend imports them from one place.
 export {
   FormLayoutItems,
@@ -24,6 +25,15 @@ export {
   type FormLayout,
   type FormWidget,
   type LeyyoKeywordObject,
+  type UiDef,
+  type UiDescriptor,
+  type UiFilter,
+  type UiGroup,
+  type UiList,
+  type UiProperty,
+  type UiRules,
+  type UiText,
+  type UiValues,
   type WidgetType,
 } from '@leyyo/doc-types';
 export {

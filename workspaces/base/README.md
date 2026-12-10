@@ -222,6 +222,38 @@ keeps what is there and adds or replaces the given properties), never put into `
   `discriminator` out for string values too (AsyncAPI, whose Schema Object has another
   `discriminator`). A union told apart by its keys is `oneOf` with each member's `required`.
 
+## UI descriptor
+
+`uiOf(cls)` gives the UI of a DTO, generated from its JSON Schema (`x-leyyo` included) with every
+default resolved, so a front end shows a form, a list or a filter without reading JSON Schema. It
+is generated, never written by hand; its types (`UiDescriptor`, `UiProperty`, ...) are in
+`@leyyo/doc-types`.
+
+```ts
+const ui = uiOf(OrderDto);
+// { formatVersion: 1, hash, name: 'velo.order.Order', layout: 'tabs', properties, groups, defs }
+ui.properties['code'];
+// { widget: 'text', title: { root: 'velo.order.Order', key: 'property.code' }, group: 'main',
+//   isRequired: true, rules: { minLength: 1, maxLength: 20 }, filter: { ops: [...] } }
+```
+
+- A property (doc-t187): `widget` (the one of `@Widget({ type })`, else by the schema: `combo`
+  for values, `multi-combo` for a list of values, `email`, `date-time`, `link`, ... by format,
+  `password` or `secret` for a write-only field, `number`, `checkbox`, `tags` for texts,
+  `table` for a list of DTOs, `group` for a DTO, `key-value` for a map, `ref` / `refs` for a
+  relation); `title` and, when `@Widget` gives them, `hint` and `info` as text keys
+  (`{ root: <DTO FQN>, key: 'property.<field>' }`, `#hint`, `#info`: the leyyo `txt` rule;
+  never a text); `group` (`section`); `isRequired`, `isReadOnly`, `isWriteOnly`, `isNullable`;
+  `rules` (`minLength`, `maximum`, `pattern`, `format`, ...); `options` of the widget;
+  `values` (`items` and the `literal` whose texts name them); `item`, the FQN of the DTO it
+  holds; `list` and `filter` from `x-leyyo` (absent where the field is not listed or filtered).
+- `layout` and `groups` come from `@Widget({ form: { sections, sectionList } })`: the groups of
+  `sectionList` in its order, then the other sections the fields name; `plain` without it.
+- The DTOs the fields hold are described once each in `defs`, by FQN.
+- `hash` is the SHA-256 of the content: the same DTO gives the same hash (doc-t188).
+- A DTO without an FQN is `leyyo.doc.ui-no-fqn`; a field of several types (a union other than
+  with `null`) is `leyyo.doc.ui-union` (doc-t189).
+
 ## Samples
 
 `SampleBuilder` makes a sample value of a schema a `SchemaBuilder` wrote, for the `example`s of a
