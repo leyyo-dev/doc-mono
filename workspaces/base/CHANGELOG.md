@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.40 (2026-12-10)
+
+doc: the peer range of doc-types covers UiRelation
+
 ## 2.0.39 (2026-12-10)
 
 doc: relations, kept fields and conditional fields in the UI descriptor (doc-202, doc-204)
