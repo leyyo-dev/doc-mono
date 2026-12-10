@@ -5,6 +5,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   docOf,
   FormLayoutItems,
+  WidgetTypeItems,
   LEYYO_KEYWORD,
   leyyoKeyword,
   SchemaBuilder,
@@ -111,6 +112,20 @@ describe('x-leyyo', () => {
     testMatch.same(FormLayoutItems, ['plain', 'tabs', 'accordion', 'stepper', 'anchor']);
   });
 
+  test('[doc-t182] a widget is one of WidgetTypeItems, multi-money among them; another name is a developer error', () => {
+    assert.ok(WidgetTypeItems.includes('multi-money'));
+    class Price {
+      @Field('number')
+      @Widget({ type: 'multi-money' })
+      amount!: number;
+    }
+    testMatch.same(docOf(Price, 'amount').widget, { type: 'multi-money' });
+    assert.equal(
+      testTool.codeOf(() => Widget({ type: 'wysiwyg' as 'text' })),
+      'leyyo.doc.invalid-widget',
+    );
+  });
+
   test('[doc-t178] @Widget refuses a form on a field, field options on a class, unknown keys and layouts', () => {
     const code = 'leyyo.doc.invalid-widget';
     assert.equal(
@@ -133,7 +148,7 @@ describe('x-leyyo', () => {
       code,
     );
     assert.equal(
-      testTool.codeOf(() => Widget({ kind: 'textarea' } as unknown as { type: string })),
+      testTool.codeOf(() => Widget({ kind: 'textarea' } as unknown as { type: 'textarea' })),
       code,
     );
     assert.equal(

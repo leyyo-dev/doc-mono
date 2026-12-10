@@ -113,14 +113,18 @@ class CustomerDto {
 }
 ```
 
-- On a field it takes `{ type?, options?, section?, hint?, info? }`: `type` is the name of the
-  widget that edits the field (`textarea`, `color`, ...), `options` its JSON options, `section`
-  the section the field goes into, `hint` a short text with the field and `info` a longer one on
-  demand.
+- On a field it takes `{ type?, options?, section?, hint?, info? }`: `type` is the widget that
+  edits the field, one of `WidgetTypeItems` (`WidgetType`, doc-t182): `text`, `textarea`,
+  `rich-text`, `markdown`, `code`, `json`, `password`, `email`, `phone`, `url`, `number`,
+  `slider`, `percent`, `money`, `multi-money` (an amount in several currencies), `currency`,
+  `checkbox`, `toggle`, `radio`, `select`, `multi-select`, `autocomplete`, `chips`, `date`,
+  `time`, `date-time`, `date-range`, `time-zone`, `country`, `language`, `locale`, `color`,
+  `icon`, `file`, `image`; `options` its JSON options, `section` the section the field goes
+  into, `hint` a short text with the field and `info` a longer one on demand.
 - On a DTO class it takes `{ form: { sections, sectionList? } }`: `sections` is how the sections
   are shown (`FormLayout`: `plain`, `tabs`, `accordion`, `stepper` or `anchor`), `sectionList`
   their order.
-- `form` on a field, field options on a class, an unknown key or an unknown layout is the
+- `form` on a field, field options on a class, an unknown key, widget or layout is the
   developer error `leyyo.doc.invalid-widget` (doc-t178). `docOf(cls, member?).widget` reads it.
 
 ## JSON Schema

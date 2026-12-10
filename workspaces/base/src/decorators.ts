@@ -10,6 +10,7 @@ import {
   type UniversalDecorator,
 } from '@leyyo/core';
 import { FormLayoutItems, type FormLayout } from './form-layout.ts';
+import { WidgetTypeItems, type WidgetType } from './widget-type.ts';
 
 /** Category of the doc decorators: they describe, they never change what runs. */
 export const DOC_CATEGORY = 'doc';
@@ -64,8 +65,8 @@ const tagDef = builtin('leyyo.doc.Tag', () =>
  * optional; a form reads what it knows and falls back to the field's type for the rest.
  */
 export interface FieldWidget {
-  /** The name of the widget that edits the field (`textarea`, `color`, `slider`, ...). */
-  readonly type?: string;
+  /** The widget that edits the field (`textarea`, `color`, `multi-money`, ...). */
+  readonly type?: WidgetType;
   /** The options of the widget, as JSON (`{ rows: 4 }`). */
   readonly options?: Readonly<Record<string, unknown>>;
   /** The section of the form the field goes into (one of the class's `sectionList`). */
@@ -98,7 +99,7 @@ const FIELD_WIDGET_KEYS: readonly string[] = ['type', 'options', 'section', 'hin
 /** The developer error of wrong `@Widget` options. */
 function widgetError(message: string, fix: string): DeveloperError {
   return new DeveloperError('leyyo.doc.invalid-widget', message, {
-    hint: '@Widget takes { type, options, section, hint, info } on a field and { form: { sections, sectionList } } on a class.',
+    hint: '@Widget takes { type, options, section, hint, info } on a field (type one of WidgetTypeItems) and { form: { sections, sectionList } } on a class.',
     fix,
   });
 }
@@ -136,6 +137,13 @@ const widgetDef = builtin('leyyo.doc.Widget', () =>
         throw widgetError(
           `@Widget does not know ${unknown.join(', ')}`,
           `Use only ${FIELD_WIDGET_KEYS.join(', ')} on a field, or form on a class.`,
+        );
+      }
+      const { type } = o;
+      if (type !== undefined && !(WidgetTypeItems as readonly unknown[]).includes(type)) {
+        throw widgetError(
+          `${type} is not a widget`,
+          `Set type to one of ${WidgetTypeItems.join(', ')}.`,
         );
       }
     },

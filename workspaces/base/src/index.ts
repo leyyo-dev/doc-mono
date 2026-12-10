@@ -17,6 +17,7 @@ export {
   type WidgetOptions,
 } from './decorators.ts';
 export { FormLayoutItems, type FormLayout } from './form-layout.ts';
+export { WidgetTypeItems, type WidgetType } from './widget-type.ts';
 export { LEYYO_KEYWORD, leyyoKeyword, type LeyyoKeyword } from './leyyo-keyword.ts';
 export {
   ApiDocProvider,
