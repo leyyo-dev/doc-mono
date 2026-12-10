@@ -255,6 +255,7 @@ class UiBuilder {
     const rules = this._rules(schema);
     const list = objectOf(extension['list']) as UiList | undefined;
     const filter = objectOf(extension['filter']) as UiFilter | undefined;
+    const transitions = objectOf(extension['transitions']) as UiProperty['transitions'];
     const key = `property.${field}`;
     const widgets: readonly [WidgetType, ...WidgetType[]] =
       widget?.type === undefined
@@ -285,6 +286,7 @@ class UiBuilder {
       ...(filter === undefined ? {} : { filter }),
       modes: this._modes(isReadOnly, isWriteOnly, widget?.modes),
       ...(widget?.card === undefined ? {} : { card: widget.card }),
+      ...(transitions === undefined ? {} : { transitions }),
     };
   }
 

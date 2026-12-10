@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.38 (2026-12-10)
+
+doc: the transitions of a field in the UI descriptor (doc-203)
+
 ## 2.0.37 (2026-12-10)
 
 doc: the default of a field in the UI descriptor, from its default pipes or a fixed initializer (doc-199)

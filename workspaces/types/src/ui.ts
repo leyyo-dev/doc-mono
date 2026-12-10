@@ -114,6 +114,12 @@ export interface UiProperty {
   readonly modes: Readonly<Record<UiMode, UiAccess>>;
   /** Its place on the card of a list; absent: not on the card. */
   readonly card?: CardSlot;
+  /**
+   * The states of the field and the states each may move to (`@Transitions` of `@leyyo/core`),
+   * data only, so a front end offers only the moves the backend accepts from the stored state:
+   * `{ draft: ['sent'], sent: ['done', 'draft'], done: [] }`. The backend refuses any other move.
+   */
+  readonly transitions?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** A group of fields: a section of the form. */

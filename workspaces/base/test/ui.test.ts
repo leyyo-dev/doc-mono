@@ -11,6 +11,7 @@ import {
   Field,
   Fqn,
   Secret,
+  Transitions,
   type ValidatorSpec,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
@@ -586,5 +587,23 @@ describe('defaults', () => {
     });
     const patch = uiOf(DefaultedPatch);
     assert.ok(Object.values(patch.properties).every((p) => p.default === undefined));
+  });
+});
+
+describe('transitions', () => {
+  @Fqn('com.test.ui.Ticket')
+  @Dto()
+  class Ticket {
+    @Transitions({ open: ['closed'], closed: ['open'] })
+    @Field('string')
+    status!: string;
+    @Field('string')
+    title!: string;
+  }
+
+  test('[doc-t211] a field with @Transitions gives its map to the descriptor as it is', () => {
+    const { properties } = uiOf(Ticket);
+    testMatch.same(properties['status']?.transitions, { open: ['closed'], closed: ['open'] });
+    assert.equal(properties['title']?.transitions, undefined);
   });
 });

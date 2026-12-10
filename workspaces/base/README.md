@@ -264,6 +264,13 @@ ui.properties['code'];
   the server) is `hidden` in `create` and `clone` and `read-only` in `edit`; a `writeOnly` one
   (a password) is `hidden` in `view`; `view` shows the others `read-only` and the other modes
   edit them; `@Widget({ modes })` wins. A field hidden in every mode is not in the form.
+- `default` (doc-t210): the value a new record starts with, as JSON (a date as its ISO text): what
+  the field's default pipes give (`@Default(x)`, `Integer<{ default: 10 }>`), else a fixed
+  initializer (`x = 10`); one made per record (`id = randomUUID()`, `createdAt = new Date()`) is
+  none. Absent on a read-only field and on a `PartialType`; the edit mode never fills it in.
+- `transitions` (doc-t211): the map of `@Transitions` of `@leyyo/core` as it is (`{ draft:
+['sent'], sent: ['done'], done: [] }`), so a front end offers only the moves from the stored
+  state that the backend accepts (leyyo/entity-mono refuses the others).
 - `card` (doc-t193): the places `@Widget({ card })` gives; when no field gives one, the default
   columns of the list (`list.isDefault`, `@InList` of `@leyyo/entity`) in their order: `title`,
   `subtitle`, then `body`.
