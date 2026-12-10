@@ -121,7 +121,7 @@ describe('x-leyyo', () => {
     }
     testMatch.same(docOf(Price, 'amount').widget, { type: 'multi-money' });
     assert.equal(
-      testTool.codeOf(() => Widget({ type: 'wysiwyg' as 'text' })),
+      testTool.codeOf(() => Widget({ type: 'rich-text' as 'text' })),
       'leyyo.doc.invalid-widget',
     );
   });
