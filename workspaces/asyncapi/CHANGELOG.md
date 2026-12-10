@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.28 (2026-12-10)
+
+doc-openapi, doc-asyncapi: peer @leyyo/doc ^2.0.28 for x-leyyo
+
 ## 2.0.27 (2026-12-10)
 
 doc: one custom keyword x-leyyo (rules, pipes, pii, deprecatedValues, widget, ...), @Widget for fields and forms
