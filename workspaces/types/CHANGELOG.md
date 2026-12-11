@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.12 (2026-12-11)
+
+doc-types: date-wide and fiscal-wide take a lookup of time zones or countries
+
 ## 2.0.11 (2026-12-11)
 
 doc-types: selected left out shows every filled value in the order of values

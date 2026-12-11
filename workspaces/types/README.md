@@ -68,7 +68,7 @@ const widget = extension?.widget as FieldWidget | undefined;
   ...). The `-wide` widgets (`money-wide`, `unit-wide`, `date-wide`, `fiscal-wide`) take one value,
   `MoneyWide`, `UnitWide`, `DateWide` or `FiscalWide` of `@leyyo/caller-types`, whose `values` the
   backend fills on save in the currencies, units, time zones or countries (their fiscal periods)
-  of the widget's `selected` option; `fiscal-wide` takes `country` too, the country of a new value; the front end converts nothing and leaves `values`
+  of the widget's `selected` option; `fiscal-wide` takes `country` too, the country of a new value; `date-wide` and `fiscal-wide` take `lookup`, the FQN of a lookup of time zones or countries a box beside the value picks from (doc-t224); the front end converts nothing and leaves `values`
   out when the value changes. `FormLayout` / `FormLayoutItems`: how a form shows its sections (`plain`, `tabs`,
   `accordion`, `stepper`, `anchor`).
 - The package imports only its own files (doc-t183), so it builds for a browser as it is; the

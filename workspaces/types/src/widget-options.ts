@@ -141,14 +141,23 @@ export interface WidgetOptionsMap {
   };
   /**
    * `selected`: the IANA time zones the view shows beside the time, in order (left out: every
-   * filled value, in the order of `values`).
+   * filled value, in the order of `values`); `lookup`: the FQN of a lookup of time zones
+   * (`leyyo.caller.TimeZone` or an entity's): a zone box beside the time, a new value starting in
+   * its first zone, the time typed in the picked zone; without it the zone is the user's own.
    */
-  readonly 'date-wide': { readonly selected?: readonly string[] };
+  readonly 'date-wide': { readonly selected?: readonly string[]; readonly lookup?: string };
   /**
    * `selected`: the countries whose fiscal periods the view shows beside the day, in order;
-   * `country`: the country of a new value (ISO 3166-1 alpha-2).
+   * `country`: the country of a new value (ISO 3166-1 alpha-2); `lookup`: the FQN of a lookup of
+   * countries (`leyyo.caller.CountryCode` or an entity's): a country box beside the day, a new
+   * value starting with its first country; without it the country is `country`, else the front
+   * end's default.
    */
-  readonly 'fiscal-wide': { readonly selected?: readonly string[]; readonly country?: string };
+  readonly 'fiscal-wide': {
+    readonly selected?: readonly string[];
+    readonly country?: string;
+    readonly lookup?: string;
+  };
   readonly language: CodesWidgetOptions;
   readonly country: CodesWidgetOptions;
   readonly 'time-zone': CodesWidgetOptions;
@@ -259,6 +268,6 @@ export const WIDGET_OPTION_KEYS: {
   'multi-money': ['codes', 'precision'],
   'money-wide': ['selected', 'precision'],
   'unit-wide': ['selected', 'lookup', 'precision'],
-  'date-wide': ['selected'],
-  'fiscal-wide': ['selected', 'country'],
+  'date-wide': ['selected', 'lookup'],
+  'fiscal-wide': ['selected', 'country', 'lookup'],
 };

@@ -37,6 +37,11 @@ describe('doc types', () => {
 
   test('[doc-t223] fiscal-wide reads the selected countries and the country of a new value', () => {
     assert.ok(WidgetTypeItems.includes('fiscal-wide'));
-    assert.deepEqual(WIDGET_OPTION_KEYS['fiscal-wide'], ['selected', 'country']);
+    assert.deepEqual(WIDGET_OPTION_KEYS['fiscal-wide'], ['selected', 'country', 'lookup']);
+  });
+
+  test('[doc-t224] date-wide and fiscal-wide read the lookup of their time zones or countries', () => {
+    assert.deepEqual(WIDGET_OPTION_KEYS['date-wide'], ['selected', 'lookup']);
+    assert.ok(WIDGET_OPTION_KEYS['fiscal-wide'].includes('lookup'));
   });
 });
