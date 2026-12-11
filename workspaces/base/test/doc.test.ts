@@ -32,6 +32,7 @@ import {
   Port,
   provider,
   Secret,
+  ServerSet as CoreServerSet,
   type ProviderFactory,
   systemInfo,
   Url,
@@ -281,6 +282,27 @@ describe('schema', () => {
       allOf: [{ type: 'string', pattern: '^[A-Z]{2}[0-9]{2}' }, {}],
     });
     testMatch.same(b.of('Unbound'), {});
+  });
+
+  test('[doc-t219] a field the server sets is read-only, and a request leaves it out', () => {
+    @Fqn('com.test.doc.Ticket')
+    class TicketDto {
+      @Field('string')
+      title!: string;
+      @Field('string')
+      @CoreServerSet()
+      code!: string;
+    }
+    const answers = new SchemaBuilder({ direction: 'output' });
+    answers.of(TicketDto);
+    testMatch.like(answers.defs['com.test.doc.Ticket'], {
+      properties: { code: { type: 'string', readOnly: true } },
+    });
+    const requests = new SchemaBuilder({ direction: 'input' });
+    requests.of(TicketDto);
+    const request = requests.defs['com.test.doc.Ticket'];
+    testMatch.same(Object.keys(request?.['properties'] as Record<string, unknown>), ['title']);
+    testMatch.same(request?.['required'], ['title']);
   });
 
   test('[doc-t44] a DTO becomes a definition with its fields, limits, doc and personal data', () => {

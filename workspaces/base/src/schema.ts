@@ -678,6 +678,8 @@ export class SchemaBuilder {
       ...(doc.deprecated === undefined ? {} : { deprecated: true }),
       // Read from input, never sent out.
       ...(spec.exclude ? { writeOnly: true } : {}),
+      // Set by the server (`@ServerSet`): its input value is ignored, so a request leaves it out.
+      ...(spec.serverSet ? { readOnly: true } : {}),
     };
     const marked = leyyoKeyword.add(own, {
       pii: logPipes.includes(PII) || isSecret ? true : undefined,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.44 (2026-12-11)
+
+doc: a @ServerSet field is readOnly, so a request schema leaves it out
+
 ## 2.0.43 (2026-12-10)
 
 doc: fileFields of a wrapped file in the UI descriptor (doc-209)
