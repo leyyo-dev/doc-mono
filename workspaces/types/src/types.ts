@@ -60,6 +60,13 @@ export interface FieldWidgetBase {
    * version, an id of another system): every mode is `hidden`, and the field stays in the form.
    */
   readonly isKept?: true;
+  /**
+   * The backend computes the field (a rollup: the sum of the lines, a count, a total): the form
+   * never builds a control for it and never sends it. `create`, `edit` and `clone` are `hidden`,
+   * `view` is `read-only`, the list shows it; `modes` still sets a mode. It is read-only (no
+   * default); with `isKept` or a `writeOnly` field it is a developer error.
+   */
+  readonly isDerived?: true;
   /** The field is shown only while another field of the DTO has a value (`UiCondition`). */
   readonly showIf?: UiCondition;
 }

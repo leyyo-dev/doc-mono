@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.46 (2026-12-11)
+
+doc: @Widget({ isDerived }) for a field the backend computes: shown only in view and the list
+
 ## 2.0.45 (2026-12-11)
 
 doc: the fiscal-wide widget (selected, country); doc: -wide widget types

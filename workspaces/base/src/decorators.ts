@@ -84,6 +84,7 @@ const FIELD_WIDGET_KEYS: readonly string[] = [
   'modes',
   'card',
   'isKept',
+  'isDerived',
   'showIf',
 ];
 
@@ -116,7 +117,7 @@ export const widgetOptions = new WidgetOptionCheck();
 /** The developer error of wrong `@Widget` options. */
 function widgetError(message: string, fix: string): DeveloperError {
   return new DeveloperError('leyyo.doc.invalid-widget', message, {
-    hint: '@Widget takes { type, options, section, hint, info, placeholder, modes, card } on a field (type one of WidgetTypeItems; hint, info and placeholder true, their texts in the texts of the DTO) and { form: { sections, sectionList, groups } } on a class.',
+    hint: '@Widget takes { type, options, section, hint, info, placeholder, modes, card, isKept, isDerived, showIf } on a field (type one of WidgetTypeItems; hint, info and placeholder true, their texts in the texts of the DTO) and { form: { sections, sectionList, groups } } on a class.',
     fix,
   });
 }
@@ -253,6 +254,18 @@ class WidgetCheck {
     }
     if (record['isKept'] !== undefined && record['isKept'] !== true) {
       throw widgetError('isKept of @Widget is a flag', 'Write isKept: true, or leave it out.');
+    }
+    if (record['isDerived'] !== undefined && record['isDerived'] !== true) {
+      throw widgetError(
+        'isDerived of @Widget is a flag',
+        'Write isDerived: true, or leave it out.',
+      );
+    }
+    if (record['isDerived'] === true && record['isKept'] === true) {
+      throw widgetError(
+        'isDerived and isKept of @Widget contradict: a derived field is shown in view, a kept one never, and a kept one is sent back',
+        'Keep isDerived for a value the backend computes, or isKept for one the form sends back unseen.',
+      );
     }
     const showIf: unknown = record['showIf'];
     if (showIf !== undefined && !this._isCondition(showIf)) {

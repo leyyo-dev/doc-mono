@@ -171,6 +171,11 @@ export interface UiProperty {
    * every mode is `hidden`.
    */
   readonly isKept?: true;
+  /**
+   * Computed by the backend (`@Widget({ isDerived })`): never edited nor sent; hidden in `create`,
+   * `edit` and `clone`, read-only in `view`, shown in the list. `isReadOnly` is `true` with it.
+   */
+  readonly isDerived?: true;
   /** Shown only while another field has a value, or one of `values` (`@Widget({ showIf })`). */
   readonly showIf?: UiCondition;
   /**

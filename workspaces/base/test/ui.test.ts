@@ -685,6 +685,42 @@ describe('relations and conditions', () => {
     assert.throws(() => Widget({ showIf: { field: 'kind', values: [{}] } } as never));
     assert.throws(() => Widget({ isKept: false } as never));
   });
+
+  test('[doc-t225] isDerived shows a computed field only in view and the list; modes still set a mode; with isKept or write-only it fails', () => {
+    @Fqn('com.test.ui.Invoice')
+    @Dto()
+    class Invoice {
+      @Widget({ isDerived: true })
+      @Field('leyyo.core.Integer')
+      lineCount!: number;
+      @Widget({ isDerived: true, modes: { edit: 'read-only' } })
+      @Field('number')
+      total!: number;
+    }
+    const { properties } = uiOf(Invoice);
+    testMatch.like(properties['lineCount'], { isDerived: true, isReadOnly: true });
+    testMatch.same(properties['lineCount']?.modes, {
+      create: 'hidden',
+      edit: 'hidden',
+      view: 'read-only',
+      clone: 'hidden',
+    });
+    assert.equal(properties['total']?.modes.edit, 'read-only');
+
+    @Fqn('com.test.ui.Secretive')
+    @Dto()
+    class Secretive {
+      @Widget({ isDerived: true })
+      @Field('leyyo.core.PlainText')
+      @Secret()
+      pin!: string;
+    }
+    const error = testTool.errorOf(() => uiOf(Secretive));
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.doc.ui-derived');
+    assert.throws(() => Widget({ isDerived: true, isKept: true }), DeveloperError);
+    assert.throws(() => Widget({ isDerived: false } as never), DeveloperError);
+  });
 });
 
 describe('rules and pipes without keywords', () => {

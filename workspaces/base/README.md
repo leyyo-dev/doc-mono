@@ -303,6 +303,12 @@ ui.properties['code'];
   `@Widget({ showIf: { field: 'kind', values: ['company'] } })` shows a field only while another
   field of the DTO has a value (any, without `values`). A `showIf` naming no other field of the DTO
   is the developer error `leyyo.doc.ui-show-if`.
+- `isDerived` (doc-t225): `@Widget({ isDerived: true })` marks a field the backend computes (a
+  rollup: the sum of the lines, a count, a total). The form builds no control for it and never
+  sends it: `create`, `edit` and `clone` are `hidden`, `view` is `read-only`, the list shows it,
+  and the property says `isDerived` and `isReadOnly`. `modes` still sets a mode
+  (`{ edit: 'read-only' }`). With `isKept` it is `leyyo.doc.invalid-widget`, on a write-only field
+  (`@Secret`) `leyyo.doc.ui-derived`.
 - `card` (doc-t193): the places `@Widget({ card })` gives; when no field gives one, the default
   columns of the list (`list.isDefault`, `@InList` of `@leyyo/entity`) in their order: `title`,
   `subtitle`, then `body`.

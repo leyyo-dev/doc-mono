@@ -91,6 +91,14 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
     : undefined;
 }
 
+/** The modes of a field the backend computes (`@Widget({ isDerived })`): only shown. */
+const DERIVED_MODES: Readonly<Record<UiMode, UiAccess>> = {
+  create: 'hidden',
+  edit: 'hidden',
+  view: 'read-only',
+  clone: 'hidden',
+};
+
 /** The modes of a field the form keeps without showing it (`@Widget({ isKept })`). */
 const KEPT_MODES: Readonly<Record<UiMode, UiAccess>> = {
   create: 'hidden',
@@ -305,8 +313,18 @@ class UiBuilder {
         );
       }
     }
-    const isReadOnly = given['readOnly'] === true || schema['readOnly'] === true;
+    const isDerived = widget?.isDerived === true;
     const isWriteOnly = given['writeOnly'] === true || schema['writeOnly'] === true;
+    if (isDerived && isWriteOnly) {
+      throw uiError('ui-derived', `${owner}.${field} is derived and write-only`, {
+        dto: owner,
+        field,
+        hint: 'A derived field is computed by the backend and only shown; a write-only one is only sent.',
+        fix: `Leave out @Widget({ isDerived }) or the write-only mark of ${owner}.${field}.`,
+      });
+    }
+    // A derived field is computed by the backend: never sent, so read-only (no default).
+    const isReadOnly = isDerived || given['readOnly'] === true || schema['readOnly'] === true;
     return {
       widget: widgets[0],
       widgets,
@@ -339,8 +357,13 @@ class UiBuilder {
       ...(list === undefined || Object.keys(list).length === 0 ? {} : { list }),
       ...(filter === undefined ? {} : { filter }),
       modes:
-        widget?.isKept === true ? KEPT_MODES : this._modes(isReadOnly, isWriteOnly, widget?.modes),
+        widget?.isKept === true
+          ? KEPT_MODES
+          : isDerived
+            ? { ...DERIVED_MODES, ...widget.modes }
+            : this._modes(isReadOnly, isWriteOnly, widget?.modes),
       ...(widget?.isKept === true ? { isKept: true } : {}),
+      ...(isDerived ? { isDerived: true } : {}),
       ...(widget?.showIf === undefined ? {} : { showIf: widget.showIf }),
       ...(widget?.card === undefined ? {} : { card: widget.card }),
       ...(transitions === undefined ? {} : { transitions }),

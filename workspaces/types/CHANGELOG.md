@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.13 (2026-12-11)
+
+doc: @Widget({ isDerived }) for a field the backend computes: shown only in view and the list
+
 ## 2.0.12 (2026-12-11)
 
 doc-types: date-wide and fiscal-wide take a lookup of time zones or countries
