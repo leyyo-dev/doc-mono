@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.11 (2026-12-11)
+
+doc-types: selected left out shows every filled value in the order of values
+
 ## 2.0.10 (2026-12-11)
 
 doc: the fiscal-wide widget (selected, country); doc: -wide widget types

@@ -126,8 +126,8 @@ export interface WidgetOptionsMap {
   /** `precision` (the currency's), `codes`: the currency codes offered. */
   readonly 'multi-money': CodesWidgetOptions & { readonly precision?: number };
   /**
-   * `selected`: the currencies the view shows beside the amount, in order (left out: the front
-   * end's own setting); `precision` (the currency's).
+   * `selected`: the currencies the view shows beside the amount, in order (left out: every filled
+   * value, in the order of `values`); `precision` (the currency's).
    */
   readonly 'money-wide': { readonly selected?: readonly string[]; readonly precision?: number };
   /**
@@ -140,8 +140,8 @@ export interface WidgetOptionsMap {
     readonly precision?: number;
   };
   /**
-   * `selected`: the IANA time zones the view shows beside the time, in order (left out: the front
-   * end's own setting).
+   * `selected`: the IANA time zones the view shows beside the time, in order (left out: every
+   * filled value, in the order of `values`).
    */
   readonly 'date-wide': { readonly selected?: readonly string[] };
   /**
