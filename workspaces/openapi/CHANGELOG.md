@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.33 (2026-12-11)
+
+doc: the fiscal-wide widget (selected, country); doc: -wide widget types
+
 ## 2.0.32 (2026-12-10)
 
 doc-openapi, doc-asyncapi: peer @leyyo/doc ^2.0.28 for x-leyyo

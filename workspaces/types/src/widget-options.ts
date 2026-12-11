@@ -125,6 +125,30 @@ export interface WidgetOptionsMap {
   readonly currency: CodesWidgetOptions & { readonly precision?: number };
   /** `precision` (the currency's), `codes`: the currency codes offered. */
   readonly 'multi-money': CodesWidgetOptions & { readonly precision?: number };
+  /**
+   * `selected`: the currencies the view shows beside the amount, in order (left out: the front
+   * end's own setting); `precision` (the currency's).
+   */
+  readonly 'money-wide': { readonly selected?: readonly string[]; readonly precision?: number };
+  /**
+   * `selected`: the units the view shows beside the amount, in order (a part of the field, not of
+   * the application); `lookup`: the FQN of the lookup of the units; `precision`.
+   */
+  readonly 'unit-wide': {
+    readonly selected?: readonly string[];
+    readonly lookup?: string;
+    readonly precision?: number;
+  };
+  /**
+   * `selected`: the IANA time zones the view shows beside the time, in order (left out: the front
+   * end's own setting).
+   */
+  readonly 'date-wide': { readonly selected?: readonly string[] };
+  /**
+   * `selected`: the countries whose fiscal periods the view shows beside the day, in order;
+   * `country`: the country of a new value (ISO 3166-1 alpha-2).
+   */
+  readonly 'fiscal-wide': { readonly selected?: readonly string[]; readonly country?: string };
   readonly language: CodesWidgetOptions;
   readonly country: CodesWidgetOptions;
   readonly 'time-zone': CodesWidgetOptions;
@@ -233,4 +257,8 @@ export const WIDGET_OPTION_KEYS: {
   icon: [],
   slider: ['step', 'unit'],
   'multi-money': ['codes', 'precision'],
+  'money-wide': ['selected', 'precision'],
+  'unit-wide': ['selected', 'lookup', 'precision'],
+  'date-wide': ['selected'],
+  'fiscal-wide': ['selected', 'country'],
 };

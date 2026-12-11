@@ -28,6 +28,7 @@ import {
   SampleBuilder,
   SchemaBuilder,
   LEYYO_KEYWORD,
+  leyyoKeyword,
   type SampleBuilderOptions,
   type ApiDocSetupOptions,
   type FieldSchema,
@@ -471,6 +472,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       .map((i) => ({
         name: i.key,
         in: i.source,
+        ...describedBy(route, i.field.name),
         required: i.source === 'path' || i.field.isRequired,
         schema: i.field.schema,
         ...(given !== undefined && i.field.name in given
@@ -484,10 +486,13 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       ...this._success(route, answers, samplers?.output, `${operationId}.response`),
       ...this._errors(route, inputClass !== undefined, errors),
     };
-    return {
+    // The doc decorators of the application win over what the code that made the route says.
+    const summary = doc.summary ?? route.doc?.summary;
+    const description = doc.description ?? route.doc?.description;
+    const operation: JsonSchema = {
       operationId,
-      ...(doc.summary === undefined ? {} : { summary: doc.summary }),
-      ...(doc.description === undefined ? {} : { description: doc.description }),
+      ...(summary === undefined ? {} : { summary }),
+      ...(description === undefined ? {} : { description }),
       ...(tags.length === 0 ? {} : { tags }),
       ...(doc.deprecated === undefined &&
       classDoc.deprecated === undefined &&
@@ -512,6 +517,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           ? responses
           : withDeprecationHeaders(responses, deprecations.toHeaders(deprecation)),
     };
+    return leyyoKeyword.add(operation, route.doc?.leyyo ?? {});
   }
 
   /**
@@ -919,7 +925,9 @@ function mergeVersions(
           },
         }),
     responses,
+    // What the latest version writes to `x-leyyo` (a `@RouteDoc`) stays next to the versions.
     [LEYYO_KEYWORD]: {
+      ...leyyoKeyword.of(latest),
       versions: sorted.map(({ version, operation }) => ({
         version,
         operationId: operation['operationId'],
@@ -927,6 +935,15 @@ function mergeVersions(
       })),
     },
   };
+}
+
+/**
+ * The description of a parameter that `@RouteDoc` of `@leyyo/common-http` gives, by the name of
+ * its field (entity-815); nothing without one.
+ */
+function describedBy(route: HttpRoute, field: string): { readonly description?: string } {
+  const text = route.doc?.params?.[field];
+  return text === undefined ? {} : { description: text };
 }
 
 /** The status an error class answers with: its `$status`, 500 without one. */

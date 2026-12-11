@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.45 (2026-12-11)
+
+doc: the fiscal-wide widget (selected, country); doc: -wide widget types
+
 ## 2.0.44 (2026-12-11)
 
 doc: a @ServerSet field is readOnly, so a request schema leaves it out

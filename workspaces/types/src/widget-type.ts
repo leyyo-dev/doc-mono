@@ -52,13 +52,20 @@ const ITEMS = [
   'icon',
   'slider',
   'multi-money',
+  'money-wide',
+  'unit-wide',
+  'date-wide',
+  'fiscal-wide',
 ] as const;
 /**
  * The widget that edits a field in a form (`@Widget({ type })`, `x-leyyo.widget.type`): a front
  * end maps each name to its own box. `combo` is a drop-down choice, `auto-suggest` a text with
  * suggestions, `tags` free values, `ref` and `refs` records of another entity, `currency` the
  * choice of a currency code, `multi-money` an amount in several currencies; the `multi-` boxes
- * take a list. Options of a box (a language of `code`, the types of `file`) go into `options`.
+ * take a list. The `-wide` boxes take one value (`MoneyWide`, `UnitWide`, `DateWide`, `FiscalWide` of `@leyyo/caller-types`)
+ * and show beside it the values the backend filled in other currencies, units, time zones or
+ * countries' fiscal years; the front end
+ * converts nothing. Options of a box (a language of `code`, the types of `file`) go into `options`.
  */
 export type WidgetType = (typeof ITEMS)[number];
 /** Every widget a field may name. */

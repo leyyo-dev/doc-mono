@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.10 (2026-12-11)
+
+doc: the fiscal-wide widget (selected, country); doc: -wide widget types
+
 ## 2.0.9 (2026-12-10)
 
 doc: fileFields of a wrapped file in the UI descriptor (doc-209)

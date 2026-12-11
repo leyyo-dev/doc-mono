@@ -64,6 +64,14 @@ OpenApiProvider.create()
   `@Output`, 200 for the rest. `HttpList<T>` is a DTO of `@leyyo/common-http` like any other:
   `{ items, pagination }`, with `limit`, `offset`, `total` and `more` in `pagination`; never
   in headers (doc-t84).
+  An optional `actions` of the list itself (`['create']`, only when the call asks with
+  `actions=true`) is part of that DTO too.
+- A route made by code that does not depend on `@leyyo/doc` (the routes of `@leyyo/entity-http`)
+  describes itself with `@RouteDoc` of `@leyyo/common-http`: its `summary` and `description`
+  become the operation's (`@Summary` and `@Description` of `@leyyo/doc` win), `params` the
+  `description` of each parameter by its field name, and `leyyo` is merged into the operation's
+  `x-leyyo` (kept next to `versions` of a merged versioned operation). `GET .../lookup-nodes` of
+  an entity carries `x-leyyo.lookupTree` with the entity's FQN this way (entity-815).
 - An `@EventStream` route answers `text/event-stream`; its schema is the data of one event (OpenAPI
   3.1 has no item schema of a stream), and the description names the id field and the event name.
 - Requests and answers have builders of their own (`input` and `output`): a class whose answer

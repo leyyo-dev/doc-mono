@@ -24,6 +24,7 @@ import {
   type TypeInput,
   type TypeNode,
   type VariantValue,
+  logger,
 } from '@leyyo/core';
 import { docOf } from './decorators.ts';
 import { LEYYO_KEYWORD } from '@leyyo/doc-types';
@@ -40,6 +41,12 @@ export type JsonSchema = Readonly<Record<string, unknown>>;
 export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
 
 /** The named property of types, validators and pipes that this package reads. */
+/** The log of the schemas: an unknown type name, said once per name. */
+const log = logger.named('leyyo.doc.Schema');
+
+/** The unknown type names logged already, so a document built again says each once. */
+const UNKNOWN_SEEN = new Set<string>();
+
 const PROPERTY = 'json-schema';
 
 /**
@@ -503,7 +510,16 @@ export class SchemaBuilder {
     try {
       def = resolveType(node.name);
     } catch {
-      // An unknown name (an unbound type parameter) says nothing about its values.
+      // An unknown name (an unbound type parameter) says nothing about its values. A dotted name is
+      // an FQN no loaded module defines (a stale name, a module imported only as a type): said
+      // once per name, never served as an empty schema silently (common-1746).
+      if (node.name.includes('.') && !UNKNOWN_SEEN.has(node.name)) {
+        UNKNOWN_SEEN.add(node.name);
+        log.warn('a type of the document is unknown; its schema is left empty', {
+          type: node.name,
+          fix: 'Import the module that defines it as a value (not `import type`), or correct the FQN.',
+        });
+      }
       return {};
     }
     const ctx = { direction: this._direction };

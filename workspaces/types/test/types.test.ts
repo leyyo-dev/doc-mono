@@ -2,7 +2,12 @@ import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { readdirSync, readFileSync } from 'node:fs';
 import { testMatch } from '@leyyo/core/testing';
-import { FormLayoutItems, LEYYO_KEYWORD, WidgetTypeItems } from '@leyyo/doc-types';
+import {
+  FormLayoutItems,
+  LEYYO_KEYWORD,
+  WIDGET_OPTION_KEYS,
+  WidgetTypeItems,
+} from '@leyyo/doc-types';
 import * as doc from '@leyyo/doc';
 
 describe('doc types', () => {
@@ -20,5 +25,18 @@ describe('doc types', () => {
     assert.equal(doc.WidgetTypeItems, WidgetTypeItems);
     testMatch.same(FormLayoutItems, ['plain', 'tabs', 'accordion', 'stepper', 'anchor']);
     assert.ok(WidgetTypeItems.includes('multi-money'));
+  });
+
+  test('[doc-t221] the -wide widgets are widget types that read selected', () => {
+    for (const type of ['money-wide', 'unit-wide', 'date-wide'] as const) {
+      assert.ok(WidgetTypeItems.includes(type));
+      assert.ok(WIDGET_OPTION_KEYS[type].includes('selected'));
+    }
+    assert.ok(WIDGET_OPTION_KEYS['unit-wide'].includes('lookup'));
+  });
+
+  test('[doc-t223] fiscal-wide reads the selected countries and the country of a new value', () => {
+    assert.ok(WidgetTypeItems.includes('fiscal-wide'));
+    assert.deepEqual(WIDGET_OPTION_KEYS['fiscal-wide'], ['selected', 'country']);
   });
 });

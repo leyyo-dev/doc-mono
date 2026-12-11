@@ -63,6 +63,7 @@ import {
   PageQuery,
   Path,
   Post,
+  RouteDoc,
   Status,
   Throws,
   Upload,
@@ -361,7 +362,8 @@ describe('document', () => {
     const list = (answer?.['content'] as Record<string, Record<string, unknown>>)[
       'application/json'
     ]?.['example'];
-    testMatch.same(Object.keys(list as object), ['items', 'pagination']);
+    // `actions` is the optional list-level field of HttpList, given only when the call asks for it.
+    testMatch.same(Object.keys(list as object), ['items', 'pagination', 'actions']);
     // The paging is in the body only: the answer describes no headers.
     assert.equal(answer?.['headers'], undefined);
     testMatch.like(answer, {
@@ -1450,5 +1452,72 @@ describe('the deprecation of core', () => {
         },
       },
     });
+  });
+});
+
+describe('route doc', () => {
+  test('[doc-t220] @RouteDoc of @leyyo/common-http gives the summary, parameter texts and x-leyyo; @Summary wins, versions keep it', () => {
+    @HttpApi('/trees')
+    class TreeApi {
+      @Get('/nodes')
+      @RouteDoc({
+        summary: 'One level of the tree',
+        description: 'The children of a node',
+        params: { title: 'An empty value asks for the nodes without one' },
+        leyyo: { lookupTree: 'test.Tree' },
+      })
+      @Input(OrderQuery)
+      @Output('leyyo.core.PlainText')
+      nodes(input: OrderQuery): Promise<string> {
+        return contract(input);
+      }
+
+      @Get('/named')
+      @RouteDoc({ summary: 'From the code that made it' })
+      @Output('leyyo.core.PlainText')
+      named(): Promise<string> {
+        return contract();
+      }
+
+      @Get('/kept')
+      @RouteDoc({ leyyo: { lookupTree: 'test.Tree' } })
+      @Output('leyyo.core.PlainText')
+      kept(): Promise<string> {
+        return contract();
+      }
+
+      @Get('/kept')
+      @Version(2)
+      @RouteDoc({ leyyo: { lookupTree: 'test.Tree' } })
+      @Output('leyyo.core.PlainText')
+      keptV2(): Promise<string> {
+        return contract();
+      }
+    }
+    @Controller()
+    class TreeController extends TreeApi {
+      @Summary('From the application')
+      override named(): Promise<string> {
+        return Promise.resolve('x');
+      }
+    }
+    const doc = OpenApiProvider.create().attach().document([TreeController]) as Doc;
+    const get = (path: string): Record<string, unknown> => doc['paths']?.[path]?.['get'] ?? {};
+    const nodes = get('/trees/nodes');
+    testMatch.like(nodes, {
+      summary: 'One level of the tree',
+      description: 'The children of a node',
+    });
+    testMatch.same(leyyoKeyword.of(nodes), { lookupTree: 'test.Tree' });
+    const parameters = nodes['parameters'] as Record<string, unknown>[];
+    assert.equal(
+      parameters.find((p) => p['name'] === 'title')?.['description'],
+      'An empty value asks for the nodes without one',
+    );
+    assert.equal(parameters.find((p) => p['name'] === 'limit')?.['description'], undefined);
+    assert.equal(get('/trees/named')['summary'], 'From the application');
+    const kept = leyyoKeyword.of(get('/trees/kept'));
+    assert.equal(kept['lookupTree'], 'test.Tree');
+    assert.ok(Array.isArray(kept['versions']));
   });
 });

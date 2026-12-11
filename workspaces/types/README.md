@@ -65,7 +65,11 @@ const widget = extension?.widget as FieldWidget | undefined;
   (`editable`, `read-only`, `hidden`), `CardSlot` / `CardSlotItems` (`title`, `subtitle`,
   `body`, `badge`, `media`).
 - `WidgetType` / `WidgetTypeItems`: the widgets a field may name (`text`, `combo`, `multi-money`,
-  ...); `FormLayout` / `FormLayoutItems`: how a form shows its sections (`plain`, `tabs`,
+  ...). The `-wide` widgets (`money-wide`, `unit-wide`, `date-wide`, `fiscal-wide`) take one value,
+  `MoneyWide`, `UnitWide`, `DateWide` or `FiscalWide` of `@leyyo/caller-types`, whose `values` the
+  backend fills on save in the currencies, units, time zones or countries (their fiscal periods)
+  of the widget's `selected` option; `fiscal-wide` takes `country` too, the country of a new value; the front end converts nothing and leaves `values`
+  out when the value changes. `FormLayout` / `FormLayoutItems`: how a form shows its sections (`plain`, `tabs`,
   `accordion`, `stepper`, `anchor`).
 - The package imports only its own files (doc-t183), so it builds for a browser as it is; the
   FQNs of the literals (`leyyo.doc.WidgetType`, `leyyo.doc.FormLayout`) and their texts are set by
