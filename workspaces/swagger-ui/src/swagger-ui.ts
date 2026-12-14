@@ -43,6 +43,7 @@ export interface SwaggerUiOptions {
  * has no inline script or style of its own (its settings are `/infra/openapi/init.js`), so a
  * Content-Security-Policy of `'self'` lets it run. Like the probes, it runs no checks of the
  * application: the rule in front of the service closes all of `/infra`.
+ * @see W3C Content Security Policy
  */
 export interface SwaggerUi {
   /** Where the page is served, below the context path. */

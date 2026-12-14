@@ -599,6 +599,11 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     };
   }
 
+  /**
+   * The answers of a route that succeeds: none (204), one body, or server-sent events for an
+   * `@EventStream` route.
+   * @see HTML Living Standard (Server-Sent Events)
+   */
   private _success(
     route: HttpRoute,
     builder: SchemaBuilder,
