@@ -405,8 +405,8 @@ A documentation package brings its command to the leyyo CLI (the leyyo rule `prd
 declares it in its package.json (`"leyyo": { "cli": { "entry": "./dist/cli.js", "commands": {
 "openapi": { "description", "covers" } } } }`), and the CLI, which finds it among the project's
 dependencies, runs the entry in a process of its own in the project's folder, so the project's
-`@leyyo/core` holds the registry. `apiDocCli` is what such an entry uses: `request()` (from
-`LEYYO_CLI_REQUEST`: the command, its arguments, the definitions the CLI read from the sources
+`@leyyo/core` holds the registry. `apiDocCli` is what such an entry uses: `request()` (from the JSON
+file named by the first argument of the entry: the command, its arguments, the definitions the CLI read from the sources
 and the project's name, version and description), `load(request, kinds)` (imports the built
 files of those definitions), `docOptions(request)`, `flag(request, name)` and `write(request,
 document)`. `@leyyo/doc` itself brings `leyyo ui` (see "UI descriptor").

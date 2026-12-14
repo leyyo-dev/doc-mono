@@ -1021,24 +1021,15 @@ describe('CLI entries', () => {
     definitions: [{ kind: 'controller', name: 'X', dir, file: 'src/x.ts' }],
   });
 
-  test('[doc-t64] the request comes from the leyyo CLI only', () => {
-    // Only this variable goes back: vi.unstubAllEnvs() would also undo the TMPDIR of the file's
-    // temp folder, which vitestKit.useTempRoot stubs through Vitest too.
-    const before = process.env['LEYYO_CLI_REQUEST'];
-    vi.stubEnv('LEYYO_CLI_REQUEST', '');
-    try {
-      assert.throws(
-        () => apiDocCli.request(),
-        testMatch.error({ code: 'leyyo.doc.cli.no-request' }),
-      );
-      const file = vitestKit
-        .tempFolder({ 'request.json': JSON.stringify(requestOf([])) })
-        .pathOf('request.json');
-      vi.stubEnv('LEYYO_CLI_REQUEST', file);
-      assert.equal(apiDocCli.request().project.name, '@acme/orders-service');
-    } finally {
-      vi.stubEnv('LEYYO_CLI_REQUEST', before);
-    }
+  test('[doc-t64] the request comes from the leyyo CLI only, named by the first argument', () => {
+    assert.throws(
+      () => apiDocCli.request([]),
+      testMatch.error({ code: 'leyyo.doc.cli.no-request' }),
+    );
+    const file = vitestKit
+      .tempFolder({ 'request.json': JSON.stringify(requestOf([])) })
+      .pathOf('request.json');
+    assert.equal(apiDocCli.request([file]).project.name, '@acme/orders-service');
   });
 
   test('[doc-t65] flags and the options of .doc(...): the project, each replaced by its flag', () => {

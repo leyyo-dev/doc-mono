@@ -40,15 +40,16 @@ export interface CliRequest {
 /**
  * The CLI entry of a documentation package (`@leyyo/doc-openapi/cli`, `@leyyo/doc-asyncapi/cli`),
  * run by the leyyo CLI in a process of its own in the project's folder, so the project's own
- * `@leyyo/core` holds the registry (the leyyo rule `prd.4.2`). The request comes in
- * `LEYYO_CLI_REQUEST` (a JSON file the CLI wrote).
+ * `@leyyo/core` holds the registry (the leyyo rule `prd.4.2`). The request comes in a JSON file
+ * the CLI wrote, named by the first argument of the entry.
  */
 export interface ApiDocCli {
   /**
-   * The request of the leyyo CLI.
+   * The request of the leyyo CLI: the JSON file named by the first argument of the entry
+   * (`process.argv`), never an environment variable (the leyyo rule env.1.2).
    * @throws {DeveloperError} `leyyo.doc.cli.no-request` when the entry was not started by it.
    */
-  request(): CliRequest;
+  request(argv?: readonly string[]): CliRequest;
   /**
    * Imports the built files of the definitions of the kinds (`dist/` for `src/`), so their
    * decorators fill the registry; nothing starts and no connection opens.
@@ -72,14 +73,14 @@ export interface ApiDocCli {
 }
 
 class ApiDocCliImpl implements ApiDocCli {
-  request(): CliRequest {
-    const file = process.env['LEYYO_CLI_REQUEST'];
+  request(argv: readonly string[] = process.argv.slice(2)): CliRequest {
+    const [file] = argv;
     if (file === undefined || !fs.existsSync(file)) {
       throw new DeveloperError(
         'leyyo.doc.cli.no-request',
         'The CLI entry of a documentation package runs only through the leyyo CLI',
         {
-          hint: 'The leyyo CLI reads the sources of the project and hands the entry what it found in LEYYO_CLI_REQUEST.',
+          hint: 'The leyyo CLI reads the sources of the project and hands the entry what it found in a file named by its first argument.',
           fix: 'Run the command through the CLI in the project: leyyo openapi, leyyo asyncapi.',
         },
       );

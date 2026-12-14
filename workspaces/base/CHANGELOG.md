@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.47 (2026-12-14)
+
+The CLI entry reads its request from its first argument, not process.env (template-3)
+
 ## 2.0.46 (2026-12-11)
 
 doc: @Widget({ isDerived }) for a field the backend computes: shown only in view and the list
