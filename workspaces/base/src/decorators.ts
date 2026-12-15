@@ -1,9 +1,7 @@
 import {
   builtin,
-  Deprecated as CoreDeprecated,
   deprecations,
   DeveloperError,
-  Fqn,
   registry,
   type AnyClass,
   type DecoratorDef,
@@ -49,14 +47,6 @@ const exampleDef = builtin('leyyo.doc.Example', () =>
     repeat: 'multiple',
     // A subclass's examples of a field replace the parent's.
     inherit: 'override',
-    category: DOC_CATEGORY,
-  }),
-);
-
-const deprecatedDef = builtin('leyyo.doc.Deprecated', () =>
-  registry.define<string | undefined>({
-    fqn: 'leyyo.doc.Deprecated',
-    targets: ['class', 'method', 'field', 'accessor'],
     category: DOC_CATEGORY,
   }),
 );
@@ -314,33 +304,6 @@ export const Description = descriptionDef.factory((text: string) => descriptionD
  */
 export const Example = exampleDef.factory((value: unknown) => exampleDef.decorate({ value }));
 
-/**
- * The holder of the deprecated decorators of the package: core's `@Deprecated` needs a class
- * member, and the FQN `leyyo.doc` makes the member `leyyo.doc.Deprecated` in
- * `deprecations.list()` and in the warning, the FQN of the decorator itself (doc-152).
- */
-@Fqn('leyyo.doc')
-class DocDecorators {
-  // The member is named like the decorator it stands for, so the warning names `@Deprecated`.
-  /** @deprecated Since 2.0.17, removed in 3.0: use `@Deprecated` of `@leyyo/core`. */
-  @CoreDeprecated({ since: '2.0.17', removeIn: '3.0', use: '@Deprecated of @leyyo/core' })
-  static Deprecated(reason?: string): ReturnType<typeof deprecatedDef.decorate> {
-    return deprecatedDef.decorate(reason);
-  }
-}
-
-/**
- * Marks a class, an endpoint or a field as deprecated, optionally with what to use instead.
- * Every use is the `DeveloperWarning` `leyyo.core.deprecated.used` (once per process).
- * @deprecated Since 2.0.17, removed in 3.0: use `@Deprecated({ since, removeIn, use })` of
- * `@leyyo/core`, which also warns about every use of what it marks and sends the deprecation
- * headers of a route.
- */
-export const Deprecated = deprecatedDef.factory((reason?: string) =>
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the deprecated export itself delegates to its marked holder
-  DocDecorators.Deprecated(reason),
-);
-
 /** Groups endpoints in the document: on a class for all its endpoints, on a method for one. */
 export const Tag = tagDef.factory((...names: string[]) => tagDef.decorate(names));
 
@@ -380,11 +343,11 @@ export interface DocInfo {
   readonly description?: string;
   readonly examples: readonly unknown[];
   /**
-   * `true`, or the reason given to `@Deprecated` of this package; `true` too for `@Deprecated` of
-   * `@leyyo/core` (on the class itself, or on the member or the parent's member), so the schemas
-   * and documents mark a deprecated DTO, field or handler `deprecated: true`.
+   * `true` for `@Deprecated` of `@leyyo/core` (on the class itself, or on the member or the
+   * parent's member), so the schemas and documents mark a deprecated DTO, field or handler
+   * `deprecated: true`.
    */
-  readonly deprecated?: string | true;
+  readonly deprecated?: true;
   readonly tags: readonly string[];
   /** What `@Widget` says: `FieldWidget` of a member, `FormWidget` of a class. */
   readonly widget?: WidgetOptions;
@@ -409,7 +372,6 @@ export function docOf(cls: AnyClass, member?: string): DocInfo {
   const [summary] = optionsOf(cls, summaryDef, member);
   const [description] = optionsOf(cls, descriptionDef, member);
   const [widget] = optionsOf(cls, widgetDef, member);
-  const deprecated = optionsOf(cls, deprecatedDef, member);
   const core = member === undefined ? deprecations.of(cls) : deprecations.of(cls, member);
   return {
     ...(summary === undefined ? {} : { summary }),
@@ -418,11 +380,7 @@ export function docOf(cls: AnyClass, member?: string): DocInfo {
     examples: optionsOf(cls, exampleDef, member)
       .map((o) => o.value)
       .reverse(),
-    ...(deprecated.length > 0
-      ? { deprecated: deprecated[0] ?? true }
-      : core === undefined
-        ? {}
-        : { deprecated: true }),
+    ...(core === undefined ? {} : { deprecated: true }),
     tags: optionsOf(cls, tagDef, member).flat(),
     ...(widget === undefined ? {} : { widget }),
   };

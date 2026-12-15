@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.48 (2026-12-16)
+
+Remove @leyyo/doc's own Deprecated; core's marks the documents (doc-152)
+
 ## 2.0.47 (2026-12-14)
 
 The CLI entry reads its request from its first argument, not process.env (template-3)

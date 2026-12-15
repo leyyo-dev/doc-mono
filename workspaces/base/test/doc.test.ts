@@ -49,7 +49,6 @@ import {
   ApiDocSetup,
   LEYYO_KEYWORD,
   leyyoKeyword,
-  Deprecated,
   Description,
   docOf,
   Example,
@@ -109,8 +108,7 @@ class CustomerDto {
   @Field('leyyo.core.PlainText')
   @Exclude()
   password!: string;
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- tests the doc decorator, kept until 3.0
-  @Deprecated('use address')
+  @CoreDeprecated({ since: '2.4', removeIn: '3.0', use: 'address' })
   @Field('leyyo.core.PlainText | undefined')
   city?: string;
   @Field('com.test.doc.Customer | undefined')
@@ -150,8 +148,7 @@ class PageDto<T> {
 class Tagged {
   @Summary('Lists the orders')
   @Description('Only the caller’s orders')
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- tests the doc decorator, kept until 3.0
-  @Deprecated()
+  @CoreDeprecated({ since: '2.4', removeIn: '3.0' })
   @Tag('orders', 'reports')
   list(): void {
     // A member to decorate.
@@ -172,7 +169,7 @@ describe('doc decorators', () => {
   test('[doc-t41] docOf of a class, of fields and of something without doc', () => {
     assert.equal(docOf(CustomerDto).description, 'Someone who orders');
     testMatch.same(docOf(AddressDto, 'city').examples, ['Istanbul', 'Ankara']);
-    assert.equal(docOf(CustomerDto, 'city').deprecated, 'use address');
+    assert.equal(docOf(CustomerDto, 'city').deprecated, true);
     testMatch.same(docOf(AddressDto, 'zip'), { examples: [], tags: [] });
   });
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import type { AnyClass, DeveloperError, LogRecord } from '@leyyo/core';
+import type { AnyClass, DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   BaseError,
@@ -30,20 +30,10 @@ import {
   UnauthorizedError,
   defineNamespace,
   Deprecated as CoreDeprecated,
-  deprecations,
   testResets,
   typeRecords,
 } from '@leyyo/core';
-import {
-  apiDocServing,
-  Deprecated,
-  Description,
-  docOf,
-  Example,
-  leyyoKeyword,
-  Summary,
-  Tag,
-} from '@leyyo/doc';
+import { apiDocServing, Description, Example, leyyoKeyword, Summary, Tag } from '@leyyo/doc';
 import {
   ERROR_SCHEMA,
   OPENAPI_DEFAULT_PATH,
@@ -172,8 +162,7 @@ class OrderApi {
   }
 
   @Delete('/:orderId')
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- tests the doc decorator, kept until 3.0
-  @Deprecated('use archive')
+  @CoreDeprecated({ since: '2.4', removeIn: '3.0', use: 'archive' })
   @Input(OrderIdDto)
   @Output('undefined')
   remove(input: OrderIdDto): Promise<void> {
@@ -638,8 +627,7 @@ describe('document', () => {
       @Version(2)
       @Input(NewTicketDto)
       @Output(TicketV2Dto)
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- tests the doc decorator, kept until 3.0
-      @Deprecated()
+      @CoreDeprecated({ since: '2.4', removeIn: '3.0' })
       createV2(input: NewTicketDto): Promise<TicketV2Dto> {
         return contract(input);
       }
@@ -1338,17 +1326,7 @@ describe('the deprecation of core', () => {
     testMatch.same(Object.keys(legacy.responses['200']?.headers ?? {}), ['Deprecation']);
   });
 
-  test('[doc-t156] the @Deprecated of @leyyo/doc still marks but warns; a merged versioned operation shows the deprecation of its deprecated version only', async () => {
-    // The decorator of @leyyo/doc is deprecated by core's: listed, and warned about once.
-    testMatch.like(
-      deprecations.list().find((d) => d.fqn === 'leyyo.doc.Deprecated'),
-      { kind: 'method', since: '2.0.17', removeIn: '3.0', use: '@Deprecated of @leyyo/core' },
-    );
-    await testResets.$testRun();
-    const lines = logger.$testCapture();
-    onTestFinished(() => {
-      logger.$testReset();
-    });
+  test('[doc-t156] a merged versioned operation shows the deprecation of its deprecated version only', () => {
     @HttpApi('/parcels')
     class ParcelApi {
       @Get()
@@ -1382,8 +1360,6 @@ describe('the deprecation of core', () => {
       @Version(2)
       @Output('leyyo.core.PlainText')
       @Description('Every parcel')
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- tests the doc decorator, kept until 3.0
-      @Deprecated()
       @CoreDeprecated({ since: '2.5', removeIn: '3.0', deprecatedAt: '2027-01-01' })
       allV2(): Promise<string> {
         return contract();
@@ -1391,18 +1367,6 @@ describe('the deprecation of core', () => {
     }
     @Controller()
     class ParcelController extends ParcelApi {}
-    const isUse = (l: LogRecord): boolean =>
-      l.level === 'warn' && l.error?.params?.['name'] === 'leyyo.doc.Deprecated';
-    await testTool.until(() => lines.some(isUse) || undefined);
-    await testTool.settle(10);
-    testMatch.same(
-      lines.filter(isUse).map((l) => l.error?.message),
-      [
-        'leyyo.doc.Deprecated is deprecated since 2.0.17 and removed in 3.0; use @Deprecated of @leyyo/core',
-      ],
-    );
-    // It still marks what it decorates.
-    assert.equal(docOf(ParcelController, 'allV2').deprecated, true);
 
     const doc = OpenApiProvider.create().attach().document([ParcelController]) as Doc;
     type Operation = Record<string, unknown> & {

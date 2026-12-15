@@ -66,33 +66,16 @@ class OrderApi {
 }
 ```
 
-`@Deprecated(reason?)` of this package marks a class, an endpoint or a field as deprecated in the
-documents (`deprecated: true` on the operation, the schema of the class or the field). It is itself
-deprecated: since 2.0.17, removed in 3.0, in favour of `@Deprecated({ since, removeIn, use,
-deprecatedAt, sunset })` of `@leyyo/core` (its README, "Deprecating an API"), which also warns on
-a use and makes a route send `Deprecation`, `Sunset` and `Link` (the README of leyyo/server-mono's
-`@leyyo/server`). Until 3.0 it still marks what it decorates, and its first use in a process is
-the `DeveloperWarning` `leyyo.core.deprecated.used`:
+A class, an endpoint or a field is marked deprecated with `@Deprecated({ since, removeIn, use,
+deprecatedAt, sunset })` of `@leyyo/core` (its README, "Deprecating an API"): the documents mark it
+`deprecated: true` (the operation, the schema of the class or the field), a use warns, and a route
+sends `Deprecation`, `Sunset` and `Link` (the README of leyyo/server-mono's `@leyyo/server`). This
+package has no `@Deprecated` of its own any more (removed before 1.0, doc-152).
 
-```text
-leyyo.doc.Deprecated is deprecated since 2.0.17 and removed in 3.0; use @Deprecated of @leyyo/core
-```
-
-`deprecations.list()` of `@leyyo/core` lists it as `leyyo.doc.Deprecated` (kind `method`), and
-TypeScript and the `@typescript-eslint/no-deprecated` rule mark every use of it. To move:
-
-- On a route, replace it with core's: `import { Deprecated } from '@leyyo/core'` instead of
-  `@leyyo/doc`, and give `since` and `removeIn` (`use` for the replacement, `deprecatedAt` and
-  `sunset` for the headers). The operation stays `deprecated: true` and its answers describe the
-  headers (the README of `@leyyo/doc-openapi`).
-- A file that keeps both for a while imports one under another name
-  (`import { Deprecated as CoreDeprecated } from '@leyyo/core'`), since both are named
-  `Deprecated`.
-- On a DTO class or field, replace it with core's too: core's `@Deprecated` on the class itself
-  makes its schema `deprecated: true`, on a field (declared on the class or a parent) the field's
-  schema, and it also warns when an input carries the field. A subclass of a deprecated DTO is
-  not deprecated itself. A deprecated value of a literal or an enum is core's
-  (`defineLiteral(..., { deprecated })`, see "JSON Schema").
+- Core's `@Deprecated` on a DTO class makes its schema `deprecated: true`, on a field (declared on
+  the class or a parent) the field's schema, and it also warns when an input carries the field. A
+  subclass of a deprecated DTO is not deprecated itself. A deprecated value of a literal or an
+  enum is core's (`defineLiteral(..., { deprecated })`, see "JSON Schema").
 
 `@Widget` says how a form shows a field or a DTO; the schema carries it as `x-leyyo.widget` (see
 "JSON Schema"), and nothing that runs reads it (doc-t177):
@@ -184,9 +167,8 @@ keeps what is there and adds or replaces the given properties), never put into `
   (doc-t141, doc-t139).
   Two different machines of one name are `leyyo.core.contract.name-clash` (`machineNames` shares
   their scope between the builders of one document). Information, not validation.
-- A DTO or a field marked `@Deprecated` (core's, or this package's) is `deprecated: true` in its
-  schema; `docOf(cls, member?)` gives `deprecated: true` for core's and the reason (or `true`)
-  for this package's. A field of a DTO that is deprecated as a whole is not marked by that, and a
+- A DTO or a field marked `@Deprecated` of `@leyyo/core` is `deprecated: true` in its schema and in
+  `docOf(cls, member?)`. A field of a DTO that is deprecated as a whole is not marked by that, and a
   DTO with a deprecated field is not deprecated itself.
 - A literal or an enum with deprecated values (`defineLiteral(Items, fqn, { deprecated: { value:
 { since, removeIn, use? } } })` of `@leyyo/core`, `defineEnum` the same) keeps every value in its

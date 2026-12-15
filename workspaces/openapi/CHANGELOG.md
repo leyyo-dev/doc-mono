@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.35 (2026-12-16)
+
+Remove @leyyo/doc's own Deprecated; core's marks the documents (doc-152)
+
 ## 2.0.34 (2026-12-14)
 
 Name the external standards the code follows with @see tags (common-155)

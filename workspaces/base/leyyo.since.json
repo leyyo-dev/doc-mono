@@ -1,11 +1,9 @@
 {
-  "leyyo.doc": "2.0.0",
   "leyyo.doc.ApiDocCalls": "2.0.0",
   "leyyo.doc.ApiDocCalls.answer": "2.0.0",
   "leyyo.doc.ApiDocConfig": "2.0.0",
   "leyyo.doc.ApiDocConfig.isServed": "2.0.0",
   "leyyo.doc.CardSlot": "2.0.0",
-  "leyyo.doc.Deprecated": "2.0.0",
   "leyyo.doc.FormLayout": "2.0.0",
   "leyyo.doc.UiAccess": "2.0.0",
   "leyyo.doc.UiMode": "2.0.0",

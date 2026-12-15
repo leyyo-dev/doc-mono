@@ -3,8 +3,6 @@ import './literals.ts';
 
 export {
   DOC_CATEGORY,
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- kept exported until 3.0 (doc-152)
-  Deprecated,
   Description,
   docOf,
   Example,
