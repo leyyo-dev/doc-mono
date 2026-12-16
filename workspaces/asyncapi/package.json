@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-asyncapi",
-  "version": "2.0.29",
+  "version": "2.0.30",
   "description": "The AsyncAPI 3.0 provider of the Leyyo api-doc area: builds the document of the event contracts (producers and listeners of leyyo/broker-mono) and serves it",
   "keywords": [
     "leyyo",

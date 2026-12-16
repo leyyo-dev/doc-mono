@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.30 (2026-12-16)
+
+AsyncAPI: CloudEvents of MQTT too, user properties without a prefix (mqtt-281)
+
 ## 2.0.29 (2026-12-16)
 
 AsyncAPI: the broker's messages as CloudEvents, binary or structured (broker-10)

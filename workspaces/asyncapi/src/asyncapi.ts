@@ -62,11 +62,12 @@ export interface AsyncApiOptions {
    */
   readonly protocols?: Readonly<Partial<Record<Exclude<AsyncApiArea, 'ws'>, string>>>;
   /**
-   * How the broker writes its messages as CloudEvents 1.0, as its `cloudEvents` option
-   * (`@leyyo/broker`): `binary` adds the attributes to the headers of the broker's messages, with
-   * the prefix of the binding of `protocols.broker` (`ce_` on Kafka, `cloudEvents:` on AMQP, `ce-`
-   * elsewhere); `structured` writes their payload as the event (`application/cloudevents+json`,
-   * the data in `data`). Without it the messages are Leyyo's own.
+   * How the broker and the MQTT connections write their messages as CloudEvents 1.0, as their
+   * `cloudEvents` option (`@leyyo/broker`, `@leyyo/mqtt`): `binary` adds the attributes to the
+   * headers, with the prefix of the binding of `protocols.broker` on the broker (`ce_` on Kafka,
+   * `cloudEvents:` on AMQP, `ce-` elsewhere) and none on MQTT (user properties); `structured`
+   * writes the payload as the event (`application/cloudevents+json`, the data in `data`). Without
+   * it the messages are Leyyo's own.
    */
   readonly cloudEvents?: 'binary' | 'structured';
   /**
@@ -564,11 +565,11 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     message: (channelId: string, name: string, draft: MessageDraft) => { readonly $ref: string },
   ): void {
     const protocol = this._options.protocols?.[spec.area];
-    const mode = spec.area === 'broker' ? this._options.cloudEvents : undefined;
-    const ce =
-      mode === undefined
-        ? {}
-        : { cloudEvents: { mode, prefix: this._cloudEventsPrefix(protocol) } };
+    const mode =
+      spec.area === 'broker' || spec.area === 'mqtt' ? this._options.cloudEvents : undefined;
+    // The MQTT binding names the user properties without a prefix.
+    const prefix = spec.area === 'mqtt' ? '' : this._cloudEventsPrefix(protocol);
+    const ce = mode === undefined ? {} : { cloudEvents: { mode, prefix } };
     const channelOf = (target: string): string => {
       const id = spec.area === 'broker' ? keyOf(target) : `${spec.area}.${keyOf(target)}`;
       if (!channels.has(id)) {

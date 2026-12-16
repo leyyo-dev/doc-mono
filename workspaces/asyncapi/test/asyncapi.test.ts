@@ -542,7 +542,10 @@ describe('other areas', () => {
       },
       payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreated' },
     });
-    // Only the broker writes CloudEvents.
+    testMatch.like(binary?.['mqtt.devices___telemetry'], {
+      headers: { properties: { specversion: { const: '1.0' }, type: {} } },
+    });
+    // Only the broker and MQTT write CloudEvents.
     assert.ok(
       !(
         'ce_type' in
