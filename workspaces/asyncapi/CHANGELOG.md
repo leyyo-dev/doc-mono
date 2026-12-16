@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.32 (2026-12-16)
+
+doc-openapi, doc-asyncapi: peer floor of @leyyo/doc for prepare()
+
 ## 2.0.31 (2026-12-16)
 
 API documents load their lazy classes first: prepare(), the AsyncAPI readers and the hub declaration (doc-146)
