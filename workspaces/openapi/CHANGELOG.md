@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.37 (2026-12-16)
+
+Describe an input typed by an expression: path parameters, body or query, 422 (doc-173)
+
 ## 2.0.36 (2026-12-16)
 
 Class rules of a DTO in its schema; a whole-class body is a $ref (doc-8, doc-132)

@@ -467,24 +467,56 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     const given = (inputClass === undefined ? [] : docOf(inputClass).examples).find(
       (e): e is Record<string, unknown> => typeof e === 'object' && e !== null,
     );
-    const parameters = input
-      .filter((i) => i.source === 'path' || i.source === 'query' || i.source === 'header')
-      .map((i) => ({
-        name: i.key,
-        in: i.source,
-        ...describedBy(route, i.field.name),
-        required: i.source === 'path' || i.field.isRequired,
-        schema: i.field.schema,
-        ...(given !== undefined && i.field.name in given
-          ? { example: given[i.field.name] }
-          : exampleOf(samplers?.input, i.field.schema, `${operationId}.${i.key}`)),
-      }));
+    // An input typed by an expression (`intersectionType(generic('Partial', Dto), toNode(IdDto))`)
+    // is one value: the body or the query as it is, the path parameters added by name (doc-173).
+    const value =
+      inputClass === undefined &&
+      route.input !== undefined &&
+      inputShapes.of(route).kind === 'value'
+        ? builder.of(route.input)
+        : undefined;
+    const valueSource = value === undefined ? undefined : inputShapes.defaultSourceOf(route.method);
+    const valueParameters =
+      value === undefined
+        ? []
+        : [
+            ...route.params.map((name) => ({
+              name,
+              in: 'path',
+              ...describedBy(route, name),
+              required: true,
+              schema: { type: 'string' },
+            })),
+            // An object in the query: each field a parameter of its own (`style: form`).
+            ...(valueSource === 'query'
+              ? [{ name: 'query', in: 'query', style: 'form', explode: true, schema: value }]
+              : []),
+          ];
+    const parameters = [
+      ...valueParameters,
+      ...input
+        .filter((i) => i.source === 'path' || i.source === 'query' || i.source === 'header')
+        .map((i) => ({
+          name: i.key,
+          in: i.source,
+          ...describedBy(route, i.field.name),
+          required: i.source === 'path' || i.field.isRequired,
+          schema: i.field.schema,
+          ...(given !== undefined && i.field.name in given
+            ? { example: given[i.field.name] }
+            : exampleOf(samplers?.input, i.field.schema, `${operationId}.${i.key}`)),
+        })),
+    ];
     const body = input.filter((i) => i.source === 'body' || i.source === 'upload');
+    const bodySchema =
+      valueSource === 'body' && value !== undefined
+        ? { schema: value, rules: {} }
+        : this._wholeBody(route, inputClass, input, builder);
     // `@Deprecated` of core on the method, else on the class, as the server sends its headers.
     const deprecation = deprecations.of(cls, route.member) ?? deprecations.of(cls);
     const responses = {
       ...this._success(route, answers, samplers?.output, `${operationId}.response`),
-      ...this._errors(route, inputClass !== undefined, errors),
+      ...this._errors(route, inputClass !== undefined || value !== undefined, errors),
     };
     // The doc decorators of the application win over what the code that made the route says.
     const summary = doc.summary ?? route.doc?.summary;
@@ -501,12 +533,12 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         : { deprecated: true }),
       ...this._securityOf(cls, route.member),
       ...(parameters.length === 0 ? {} : { parameters }),
-      ...(body.length === 0
+      ...(body.length === 0 && bodySchema?.schema === undefined
         ? {}
         : {
             requestBody: this._body(
               body,
-              this._wholeBody(route, inputClass, input, builder),
+              bodySchema,
               samplers?.input,
               `${operationId}.body`,
               given,
@@ -576,7 +608,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       readonly key: string;
     }[],
     builder: SchemaBuilder,
-  ): { readonly schema: JsonSchema; readonly rules: JsonSchema } | undefined {
+  ): { readonly schema?: JsonSchema; readonly rules: JsonSchema } | undefined {
     if (inputClass === undefined) {
       return undefined;
     }
@@ -586,12 +618,12 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       input.every((i) => i.source === 'body' && i.key === i.field.name);
     return isWhole
       ? { schema: builder.of(inputClass), rules: {} }
-      : { schema: {}, rules: builder.classRules(inputClass) };
+      : { rules: builder.classRules(inputClass) };
   }
 
   private _body(
     fields: readonly { readonly field: FieldSchema; readonly source: HttpSource }[],
-    whole: { readonly schema: JsonSchema; readonly rules: JsonSchema } | undefined,
+    whole: { readonly schema?: JsonSchema; readonly rules: JsonSchema } | undefined,
     sampler: SampleBuilder | undefined,
     place: string,
     given: Readonly<Record<string, unknown>> | undefined,
@@ -606,15 +638,12 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       ]),
     );
     // The class rules of the input class hold on a body written in place too (doc-8).
-    const schema: JsonSchema =
-      whole !== undefined && '$ref' in whole.schema
-        ? whole.schema
-        : {
-            type: 'object',
-            properties,
-            ...(required.length === 0 ? {} : { required }),
-            ...whole?.rules,
-          };
+    const schema: JsonSchema = whole?.schema ?? {
+      type: 'object',
+      properties,
+      ...(required.length === 0 ? {} : { required }),
+      ...whole?.rules,
+    };
     // The body fields the class example names lie over the sample.
     const own = Object.entries(given ?? {}).filter(([name]) => name in properties);
     const sample = exampleOf(sampler, schema, place).example;
@@ -623,7 +652,8 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         ? sample
         : { ...sample, ...Object.fromEntries(own) };
     return {
-      required: required.length > 0,
+      // A value input (no fields of a class) is the body itself.
+      required: required.length > 0 || (fields.length === 0 && whole?.schema !== undefined),
       content: hasUpload
         ? { 'multipart/form-data': { schema } }
         : {

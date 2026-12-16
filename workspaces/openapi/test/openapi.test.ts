@@ -17,7 +17,9 @@ import {
   ErrorDef,
   Field,
   Fqn,
+  generic,
   Input,
+  intersectionType,
   Lazy,
   lazyRecords,
   logger,
@@ -31,6 +33,7 @@ import {
   defineNamespace,
   Deprecated as CoreDeprecated,
   testResets,
+  toNode,
   typeRecords,
 } from '@leyyo/core';
 import { apiDocServing, Description, Example, leyyoKeyword, Summary, Tag } from '@leyyo/doc';
@@ -763,6 +766,55 @@ describe('document', () => {
       'email',
       'phone',
     ]);
+  });
+
+  test('[doc-t228] an input typed by an expression has its path parameters, its body or query and 422 (doc-173)', () => {
+    @Fqn('com.test.openapi.Item')
+    class ItemDto {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.Integer')
+      size!: number;
+    }
+    @Fqn('com.test.openapi.ItemId')
+    class ItemIdDto {
+      @Field('leyyo.core.PlainText')
+      id!: string;
+    }
+    @HttpApi('/items')
+    class ItemApi {
+      @Post('/:id')
+      @Input(intersectionType(generic('Partial', ItemDto), toNode(ItemIdDto)))
+      @Output('undefined')
+      change(input: unknown): Promise<void> {
+        return contract(input);
+      }
+      @Get('/search')
+      @Input(generic('Partial', ItemDto))
+      @Output('undefined')
+      search(input: unknown): Promise<void> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class ItemController extends ItemApi {}
+    const doc = OpenApiProvider.create()
+      .openapi({ samples: false })
+      .attach()
+      .document([ItemController]) as Doc;
+    const change = doc['paths']?.['/items/{id}']?.['post'] ?? {};
+    testMatch.like(change['parameters'], [{ name: 'id', in: 'path', required: true }]);
+    const body = change['requestBody'] as { required: boolean; content: Record<string, unknown> };
+    assert.equal(body.required, true);
+    const schema = (body.content['application/json'] as { schema: JsonSchemaLike }).schema;
+    assert.ok(Array.isArray(schema['allOf']), JSON.stringify(schema));
+    assert.ok('422' in (change['responses'] as object));
+    const search = doc['paths']?.['/items/search']?.['get'] ?? {};
+    testMatch.like(search['parameters'], [
+      { name: 'query', in: 'query', style: 'form', explode: true },
+    ]);
+    assert.equal(search['requestBody'], undefined);
+    assert.ok('422' in (search['responses'] as object));
   });
 
   test('[doc-t93] a format type gives its format and its canonical pipe, its validator alone the format (site validators)', () => {

@@ -64,6 +64,11 @@ OpenApiProvider.create()
   body is a `$ref` to its component (`velo.orders.OrderCreate`); a body made of part of the class
   is written in place, with the class rules of the class (`@RequiresAny`, ...) in its `allOf`
   (doc-t227).
+- An input typed by an expression (`@Input(intersectionType(generic('Partial', ItemDto),
+toNode(ItemIdDto)))`) is one value, as the server reads it: the path parameters by name
+  (`string`), the schema of the type as the body, or for `GET` and `DELETE` as one query object
+  (`style: form`, `explode: true`), and 422 (doc-t228). The body schema is the whole type, so it
+  may name a field the path fills.
 - The answer's status follows the server: `@Status`, otherwise 201 for `POST`, 204 without
   `@Output`, 200 for the rest. `HttpList<T>` is a DTO of `@leyyo/common-http` like any other:
   `{ items, pagination }`, with `limit`, `offset`, `total` and `more` in `pagination`; never
