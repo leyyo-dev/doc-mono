@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-16)
+
+API documents load their lazy classes first: prepare(), the AsyncAPI readers and the hub declaration (doc-146)
+
 ## 2.0.30 (2026-12-16)
 
 AsyncAPI: CloudEvents of MQTT too, user properties without a prefix (mqtt-281)

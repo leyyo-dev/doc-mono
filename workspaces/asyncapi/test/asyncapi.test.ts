@@ -7,6 +7,8 @@ import {
   Field,
   Fqn,
   Input,
+  Lazy,
+  lazyRecords,
   Output,
   packageGuard,
   provider,
@@ -716,6 +718,62 @@ describe('serving', () => {
     const operations = Object.keys((reply.body as Doc)['operations'] ?? {});
     assert.ok(operations.length > 0);
     assert.ok(operations.every((o) => o.startsWith('OrderProducer.')));
+  });
+
+  test('[doc-t230] the served document describes the lazy listeners, loading them first; a failed one comes on the next request', async () => {
+    const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+    AsyncApiProvider.create().attach();
+    let isBroken = true;
+    const record = (name: string, isFlaky: boolean): void => {
+      const fqn = `com.test.asyncapi.${name}`;
+      const data = {};
+      let cls: unknown;
+      lazyRecords.register({
+        fqn,
+        kind: 'listener',
+        file: `src/${name}.listener.ts`,
+        data,
+        hash: lazyRecords.hashOf('listener', data),
+        load: () => {
+          if (isFlaky && isBroken) {
+            isBroken = false;
+            return Promise.reject(new Error('the file is missing'));
+          }
+          if (cls === undefined) {
+            @Fqn(fqn)
+            @Lazy()
+            @Listener()
+            class LazyListener {
+              @OnEvent(`orders.${name.toLowerCase()}-happened`)
+              heard(): Promise<void> {
+                return Promise.resolve();
+              }
+            }
+            cls = LazyListener;
+          }
+          return Promise.resolve();
+        },
+      });
+    };
+    record('LazyShipping', false);
+    record('LazyFlaky', true);
+    await startLifecycle([HttpServerHost, AsyncApiHost]);
+    const channelsOf = async (): Promise<string[]> => {
+      const reply = await memory.inject({ method: 'GET', path: '/orders-api/infra/asyncapi.json' });
+      assert.equal(reply.status, 200);
+      return Object.keys((reply.body as Doc)['channels'] ?? {});
+    };
+    const first = await channelsOf();
+    assert.ok(
+      first.some((c) => c.includes('lazyshipping-happened')),
+      first.join(),
+    );
+    assert.ok(!first.some((c) => c.includes('lazyflaky-happened')), first.join());
+    const second = await channelsOf();
+    assert.ok(
+      second.some((c) => c.includes('lazyflaky-happened')),
+      second.join(),
+    );
   });
 
   test('[doc-t37] a served document needs an HTTP server; path: false needs nothing', () => {

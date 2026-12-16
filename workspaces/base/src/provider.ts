@@ -122,8 +122,24 @@ export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
     }
   }
 
+  /**
+   * Loads what the document describes but the process may not have loaded yet, the lazy classes
+   * (`@Lazy()`), before `document()`: the served route and the hub declaration call it. A class
+   * that fails to load is left out (logged) and `isPartial` says so; the next call tries again.
+   * Nothing to load by default.
+   */
+  prepare(): Promise<ApiDocPreparation> {
+    return Promise.resolve({ isPartial: false });
+  }
+
   /** Builds the document from what is defined now. */
   abstract document(): Readonly<Record<string, unknown>>;
+}
+
+/** What `ApiDocProvider.prepare` loaded. */
+export interface ApiDocPreparation {
+  /** Whether a lazy class the document describes failed to load and is left out. */
+  readonly isPartial: boolean;
 }
 
 provider.defineArea<ApiDocProvider>({ area: 'api-doc', base: ApiDocProvider, multiple: true });

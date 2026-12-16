@@ -135,9 +135,12 @@ AsyncApiProvider.create()
   of `OpenApiProvider` does: `document([OrderProducer])`, `document(container)`.
   `@leyyo/doc-asyncapi-ui` shows it in a page at
   `/infra/asyncapi`, and `apiDocHub` of `@leyyo/doc` sends it upstream. It describes the classes loaded when it is
-  built: a lazy listener, worker or subscriber (`@Lazy()` of `@leyyo/core`) whose file has not
-  loaded yet is not in it, also in the served document (unlike the OpenAPI document, which loads
-  the lazy controllers first). Build it with `LEYYO_LAZY=off` to see every class.
+  built. The served document and the hub's declaration load the lazy listeners, workers and
+  subscribers (`@Lazy()` of `@leyyo/core`) first (`prepare()`, `lazyRecords.load` of the core):
+  the first request pays for their loads; one that fails to load is left out and logged, and the
+  next request loads and builds again (doc-t230). `document()` alone loads nothing: call
+  `await provider.prepare()` before it, or build with `LEYYO_LAZY=off` to see every class. An
+  isolated reader (`@Isolated()`) is never loaded in the main thread, so it is not in it.
 - `.asyncapi(...)` takes the parts Leyyo does not write: more of `info`, `servers`,
   `defaultContentType` (`application/json`), `protocols`, `service` (the start of the consumer groups, `systemInfo.serviceName` by default). `native` is `undefined`.
 - Every message has an example (`examples` of the Message Object): the headers the areas write

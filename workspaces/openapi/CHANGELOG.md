@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.38 (2026-12-16)
+
+API documents load their lazy classes first: prepare(), the AsyncAPI readers and the hub declaration (doc-146)
+
 ## 2.0.37 (2026-12-16)
 
 Describe an input typed by an expression: path parameters, body or query, 422 (doc-173)

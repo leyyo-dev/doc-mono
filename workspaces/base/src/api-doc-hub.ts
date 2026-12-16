@@ -50,17 +50,22 @@ class ApiDocHubImpl implements ApiDocHub {
   area(): HubArea {
     return {
       name: 'api-doc',
-      declare: () => {
-        const documents: DeclaredApiDoc[] = provider
+      // The lazy classes are loaded first, so the declared document describes them too (doc-146).
+      declare: async () => {
+        const providers = provider
           .list()
-          .filter((p): p is ApiDocProvider => p instanceof ApiDocProvider)
-          .map((p) => ({
+          .filter((p): p is ApiDocProvider => p instanceof ApiDocProvider);
+        const documents: DeclaredApiDoc[] = [];
+        for (const p of providers) {
+          await p.prepare();
+          documents.push({
             name: p.name,
             tech: p.tech,
             mediaType: p.mediaType,
             path: p.path,
             document: p.document(),
-          }));
+          });
+        }
         return documents.length === 0
           ? undefined
           : { service: systemInfo.serviceName ?? 'unknown', documents };

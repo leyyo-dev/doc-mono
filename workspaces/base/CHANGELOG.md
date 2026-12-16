@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.51 (2026-12-16)
+
+API documents load their lazy classes first: prepare(), the AsyncAPI readers and the hub declaration (doc-146)
+
 ## 2.0.50 (2026-12-16)
 
 API documents name the pages that show them (doc-150)

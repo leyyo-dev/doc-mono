@@ -7,6 +7,7 @@ import {
   messagingPolicyTool,
   OnReady,
   provider,
+  lazyRecords,
   registry,
   setupError,
   systemInfo,
@@ -25,6 +26,7 @@ import {
   SampleBuilder,
   SchemaBuilder,
   LEYYO_KEYWORD,
+  type ApiDocPreparation,
   type ApiDocSetupOptions,
   type SampleBuilderOptions,
   type JsonSchema,
@@ -163,6 +165,8 @@ interface AreaSpec {
   readonly sendOf: (options: unknown) => SendSpec;
   readonly receiver: string;
   readonly receive: string;
+  /** The kind of the records of the area's lazy readers (`lazyRecords.of(kind)`). */
+  readonly lazyKind: string;
   /** The targets of a reading endpoint, with the group of its class (`host`) in the service. */
   readonly receiveOf: (
     options: unknown,
@@ -195,6 +199,7 @@ const AREAS: readonly AreaSpec[] = [
       return { target: v['topic'] as MessagingTarget, dataVersion: numberOf(v['dataVersion']) };
     },
     receiver: 'leyyo.broker.Listener',
+    lazyKind: 'listener',
     receive: 'leyyo.broker.OnEvent',
     receiveOf: (o, host, hostOptions, service) => {
       const h = optionsOf(hostOptions);
@@ -215,6 +220,7 @@ const AREAS: readonly AreaSpec[] = [
       return { target: v['queue'] as MessagingTarget, dataVersion: numberOf(v['dataVersion']) };
     },
     receiver: 'leyyo.queue.Worker',
+    lazyKind: 'worker',
     receive: 'leyyo.queue.OnJob',
     // The workers of a queue share its jobs: no group of their own.
     receiveOf: (o) => ({ targets: [optionsOf(o)['queue'] as MessagingTarget] }),
@@ -228,6 +234,7 @@ const AREAS: readonly AreaSpec[] = [
       return { target: v['channel'] as MessagingTarget, dataVersion: numberOf(v['dataVersion']) };
     },
     receiver: 'leyyo.pubsub.Subscriber',
+    lazyKind: 'subscriber',
     receive: 'leyyo.pubsub.OnChannel',
     // Every subscriber hears every message of a channel: no group.
     receiveOf: (o) => ({ targets: o as readonly MessagingTarget[] }),
@@ -246,6 +253,7 @@ const AREAS: readonly AreaSpec[] = [
       };
     },
     receiver: 'leyyo.mqtt.MqttSubscriber',
+    lazyKind: 'mqtt-subscriber',
     receive: 'leyyo.mqtt.OnTopic',
     // A shared subscription (`group`) splits the messages among its members.
     receiveOf: (o) => {
@@ -384,6 +392,8 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
   readonly native = undefined;
   readonly mediaType = 'application/json';
   private readonly _options: AsyncApiOptions;
+  /** The lazy readers loaded by the last `prepare`, documented next to those of the container. */
+  private _lazy: readonly AnyClass[] = [];
 
   /** The setup of an AsyncAPI document: `.asyncapi(...)`, `.doc(...)`, `.attach()`. */
   static create(name?: string): AsyncApiSetup {
@@ -395,6 +405,17 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
   protected constructor(name: string | undefined, options: Readonly<AsyncApiSetupOptions>) {
     super('asyncapi', name, options.doc, ASYNCAPI_DEFAULT_PATH);
     this._options = options.asyncapi ?? {};
+  }
+
+  /**
+   * Loads the lazy readers of the areas (`@Lazy()` listeners, workers, subscribers;
+   * `lazyRecords.load`), so `document()` of a container describes them too (doc-146). One that
+   * fails to load is left out (logged) and the document is partial.
+   */
+  override async prepare(): Promise<ApiDocPreparation> {
+    const { classes, failed } = await lazyRecords.load(AREAS.map((a) => a.lazyKind));
+    this._lazy = classes;
+    return { isPartial: failed.length > 0 };
   }
 
   /**
@@ -872,7 +893,10 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     };
   }
 
-  /** The classes of `container` with a host decorator of an area, in the order they were defined. */
+  /**
+   * The classes of `container` with a host decorator of an area, in the order they were defined,
+   * then the lazy readers `prepare` loaded (a lazy class is no class the container was given).
+   */
   private _classes(container: Container): AnyClass[] {
     const out: AnyClass[] = [];
     const fqns = [...AREAS.flatMap((a) => [a.sender, a.receiver]), WS.controller];
@@ -882,6 +906,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
         out.push(...container.classesBy(def).filter((c) => !out.includes(c)));
       }
     }
+    out.push(...this._lazy.filter((c) => !out.includes(c)));
     return out;
   }
 
@@ -899,7 +924,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
 /**
  * Serves every AsyncAPI document that has a path through the attached HTTP server, below its
  * context path; the document is built at the first request, of the classes of the application the
- * host runs in (those of its container). Add it to the container next to
+ * host runs in (those of its container) and the lazy readers, loaded first (`prepare`). Add it to the container next to
  * `HttpServerHost`.
  */
 @Injectable()
@@ -942,7 +967,12 @@ export class AsyncApiHost {
       server.addRoute(
         apiDocServing.document(
           joinPath(server.contextPath, doc.path ?? ''),
-          () => ({ document: doc.document(container) }),
+          async () => {
+            // A lazy reader exists once it is loaded; one that fails is left out (logged) and
+            // the next request tries again.
+            const { isPartial } = await doc.prepare();
+            return { document: doc.document(container), isPartial };
+          },
           withHttpRequest,
         ),
       );

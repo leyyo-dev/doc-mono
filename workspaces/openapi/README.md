@@ -224,13 +224,13 @@ rel="service-desc"; type="application/json"` (RFC 8631, `answerLinks` of `@leyyo
 - The served document describes the lazy controllers too (`@Lazy() @Controller`, mounted by the
   server from their records; the README of `@leyyo/server`, "Lazy controllers"). Their classes
   exist only once loaded, so before it builds, `OpenApiHost` loads every lazy controller not
-  loaded yet (`httpServer.loadLazy()`): the first request of the document pays for their loads,
+  loaded yet (`prepare()`, which calls `httpServer.loadLazy()`): the first request of the document pays for their loads,
   the later ones are answered from the built document (doc-t144). A controller that fails to load is left
   out and logged by the server (`a lazy controller could not be loaded`); that request is still
   answered, with the document without it, but the build is not kept, so the next request loads
-  and builds again until every controller loads. `document()`, the hub (`apiDocHub`) and
-  `leyyo openapi` load nothing: they describe the lazy controllers already loaded (on a first call,
-  or all of them with `LEYYO_LAZY=off`).
+  and builds again until every controller loads. The hub (`apiDocHub`) calls `prepare()` too.
+  `document()` alone and `leyyo openapi` load nothing: they describe the lazy controllers already
+  loaded (on a first call, or all of them with `LEYYO_LAZY=off`).
 - `info` comes from `.doc({ title, version, description })`; each one left out has a default:
   `title` is the application's full package name (`@velo/orders-service`), `version` its package
   version, `description` the `TITLE` of the config, else the `description` of its package.json.

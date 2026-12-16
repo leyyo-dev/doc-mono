@@ -30,6 +30,7 @@ import {
   LEYYO_KEYWORD,
   leyyoKeyword,
   type SampleBuilderOptions,
+  type ApiDocPreparation,
   type ApiDocSetupOptions,
   type FieldSchema,
   type JsonSchema,
@@ -359,9 +360,32 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   }
 
   /**
+   * Loads the lazy controllers (`@Lazy() @Controller`, `httpServer.loadLazy`), so `document()` of
+   * a container describes them too. One that fails to load is left out (logged by `loadLazy`) and
+   * the document is partial.
+   */
+  override async prepare(): Promise<ApiDocPreparation> {
+    const { failed } = await httpServer.loadLazy();
+    return { isPartial: failed.length > 0 };
+  }
+
+  /**
+   * The controllers the document describes: those of the container, then the lazy ones the server
+   * mounted from their records and loaded since (the server mounts every record, and the class of
+   * a lazy one is no class the container was given).
+   */
+  private _controllersOf(container: Container): AnyClass[] {
+    const lazy = httpServer.controllerRoutes
+      .filter((r) => r.fqn !== undefined)
+      .flatMap((r) => (r.owner === undefined ? [] : [r.owner]));
+    return [...new Set([...container.classesBy(registry.get(Controller)), ...lazy])];
+  }
+
+  /**
    * Builds the document of the controllers, their paths below the context path of the attached
    * HTTP server. `controllers` is a list of classes, or a container whose `@Controller` classes
-   * are taken; the global container by default. `OpenApiHost` gives the container of the
+   * are taken, with the lazy ones the server mounted from their records and loaded since
+   * (`prepare`); the global container by default. `OpenApiHost` gives the container of the
    * application it runs in, so an application with its own `classes` documents only its own.
    */
   document(
@@ -395,9 +419,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     // The versions of one method and path are one operation (OpenAPI has one per method).
     const versions = new Map<string, VersionedOperation[]>();
     const classes =
-      controllers instanceof Container
-        ? controllers.classesBy(registry.get(Controller))
-        : controllers;
+      controllers instanceof Container ? this._controllersOf(controllers) : controllers;
     for (const cls of classes) {
       const [host] = registry.decoratorsOf(cls, { def: registry.get(Controller) });
       const given = (host?.options as ControllerOptions | undefined)?.path ?? '';
@@ -1125,27 +1147,12 @@ export class OpenApiHost {
           async () => {
             // A lazy controller's class exists once it is loaded; one that fails is left out
             // (logged by loadLazy) and the next request tries again.
-            const { failed } = await httpServer.loadLazy();
-            return {
-              document: doc.document(this._controllersOf(container)),
-              isPartial: failed.length > 0,
-            };
+            const { isPartial } = await doc.prepare();
+            return { document: doc.document(container), isPartial };
           },
           withHttpRequest,
         ),
       );
     }
-  }
-
-  /**
-   * The controllers the document describes: those of the container, then the lazy ones the server
-   * mounted from their records and loaded since (the server mounts every record, and the class of
-   * a lazy one is no class the container was given).
-   */
-  private _controllersOf(container: Container): AnyClass[] {
-    const lazy = httpServer.controllerRoutes
-      .filter((r) => r.fqn !== undefined)
-      .flatMap((r) => (r.owner === undefined ? [] : [r.owner]));
-    return [...new Set([...container.classesBy(registry.get(Controller)), ...lazy])];
   }
 }

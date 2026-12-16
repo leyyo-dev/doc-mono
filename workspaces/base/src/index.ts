@@ -62,6 +62,7 @@ export {
   ApiDocProvider,
   ApiDocSetup,
   type ApiDocOptions,
+  type ApiDocPreparation,
   type ApiDocSetupOptions,
 } from './provider.ts';
 export {

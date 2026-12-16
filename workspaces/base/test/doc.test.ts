@@ -933,8 +933,16 @@ class TestDocProvider extends ApiDocProvider<undefined> {
     super('test-doc', name, options.doc);
   }
 
+  /** How many times `prepare` ran: the hub declaration prepares before it builds. */
+  prepared = 0;
+
+  override prepare(): Promise<{ readonly isPartial: boolean }> {
+    this.prepared++;
+    return super.prepare();
+  }
+
   document(): Readonly<Record<string, unknown>> {
-    return { title: this.title };
+    return { title: this.title, prepared: this.prepared };
   }
 }
 
@@ -1012,20 +1020,20 @@ describe('api-doc area', () => {
 });
 
 describe('hub', () => {
-  test('[doc-t61] declares every API document of the service upstream, nothing without one', () => {
+  test('[doc-t61] declares every API document of the service upstream, prepared first, nothing without one', async () => {
     const area = apiDocHub.area();
     assert.equal(area.name, 'api-doc');
-    assert.equal(area.declare?.(), undefined);
+    assert.equal(await area.declare?.(), undefined);
     TestDocProvider.create('hub-doc').doc({ path: '/infra/test.json', title: 'Orders' }).attach();
     try {
-      testMatch.like(area.declare?.(), {
+      testMatch.like(await area.declare?.(), {
         documents: [
           {
             name: 'hub-doc',
             tech: 'test-doc',
             mediaType: 'application/json',
             path: '/infra/test.json',
-            document: { title: 'Orders' },
+            document: { title: 'Orders', prepared: 1 },
           },
         ],
       });
