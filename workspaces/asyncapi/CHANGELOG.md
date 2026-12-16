@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.29 (2026-12-16)
+
+AsyncAPI: the broker's messages as CloudEvents, binary or structured (broker-10)
+
 ## 2.0.28 (2026-12-10)
 
 doc-openapi, doc-asyncapi: peer @leyyo/doc ^2.0.28 for x-leyyo

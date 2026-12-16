@@ -529,6 +529,41 @@ describe('other areas', () => {
     });
   });
 
+  test('[doc-t229] CloudEvents of the broker: attributes in the headers by the binding, or the event as payload', async () => {
+    const of = (cloudEvents: 'binary' | 'structured'): Doc =>
+      AsyncApiProvider.named(`asyncapi-${cloudEvents}`)
+        .asyncapi({ protocols: { broker: 'kafka', mqtt: 'mqtt' }, cloudEvents })
+        .attach()
+        .document([...classes, ...others]) as Doc;
+    const binary = of('binary')['components']?.['messages'];
+    testMatch.like(binary?.['orders.order-created'], {
+      headers: {
+        properties: { ce_specversion: { const: '1.0' }, ce_type: {}, ce_dataversion: {} },
+      },
+      payload: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreated' },
+    });
+    // Only the broker writes CloudEvents.
+    assert.ok(
+      !(
+        'ce_type' in
+        (binary?.['queue.emails.send-welcome'] as { headers: { properties: object } }).headers
+          .properties
+      ),
+    );
+    const structured = of('structured');
+    testMatch.like(structured['components']?.['messages']?.['orders.order-created'], {
+      contentType: 'application/cloudevents+json',
+      payload: {
+        required: ['specversion', 'id', 'source', 'type'],
+        properties: { data: { $ref: '#/components/schemas/com.test.asyncapi.OrderCreated' } },
+      },
+    });
+    const { diagnostics } = await new Parser().parse(JSON.stringify(structured));
+    // 0 is an error (DiagnosticSeverity of @stoplight/types).
+    const isError = (d: { readonly severity: number }): boolean => d.severity === 0;
+    testMatch.same(diagnostics.filter(isError), []);
+  });
+
   test('[doc-t32] bindings follow the protocols: Kafka groups, MQTT qos and retain, ws', () => {
     const d = doc();
     testMatch.like(d['operations']?.['OrderBillingListener.created'], {

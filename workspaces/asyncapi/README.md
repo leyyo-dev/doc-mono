@@ -98,6 +98,11 @@ AsyncApiProvider.create()
 - `protocols` turns on the bindings of an area, since the document cannot tell the driver of a
   connection: `kafka` writes the `groupId` of a reader, `mqtt` the `qos` and `retain` of a topic;
   the `ws` channel gets the `ws` binding when its provider is `ws`.
+- `cloudEvents` (`binary` or `structured`) describes the broker's messages as CloudEvents 1.0,
+  as the broker's `cloudEvents` option writes them: `binary` adds the attributes to the headers
+  with the prefix of the binding of `protocols.broker` (`ce_` on Kafka, `cloudEvents:` on AMQP,
+  `ce-` elsewhere); `structured` makes the payload the event (`application/cloudevents+json`,
+  the data in `data`). The other areas stay as they are.
 - The state machines of the payloads' fields (`@IsState` of `@leyyo/flow-fsm`) are written once
   under `components` as `x-leyyo.stateMachines`, as in the OpenAPI document; the document stays
   valid AsyncAPI, and one without machines has no such block.

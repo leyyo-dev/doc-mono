@@ -62,6 +62,14 @@ export interface AsyncApiOptions {
    */
   readonly protocols?: Readonly<Partial<Record<Exclude<AsyncApiArea, 'ws'>, string>>>;
   /**
+   * How the broker writes its messages as CloudEvents 1.0, as its `cloudEvents` option
+   * (`@leyyo/broker`): `binary` adds the attributes to the headers of the broker's messages, with
+   * the prefix of the binding of `protocols.broker` (`ce_` on Kafka, `cloudEvents:` on AMQP, `ce-`
+   * elsewhere); `structured` writes their payload as the event (`application/cloudevents+json`,
+   * the data in `data`). Without it the messages are Leyyo's own.
+   */
+  readonly cloudEvents?: 'binary' | 'structured';
+  /**
    * The service the consumer groups start with (`<service>.<purpose>`); `systemInfo.serviceName`
    * by default. The CLI entry gives the project's, since it runs as a process of its own.
    */
@@ -108,6 +116,24 @@ const HEADERS: JsonSchema = {
     'data-version': { type: 'string', description: "The version of the payload's shape." },
     'content-type': { type: 'string' },
   },
+};
+
+/** The content type of a CloudEvent in structured mode. */
+const STRUCTURED_TYPE = 'application/cloudevents+json';
+
+/**
+ * The attributes of a CloudEvent as `@leyyo/broker` writes them; `dataversion` is an extension
+ * attribute with the version of the data's shape.
+ * @see CloudEvents 1.0
+ */
+const CE_ATTRIBUTES: Readonly<Record<string, JsonSchema>> = {
+  specversion: { type: 'string', const: '1.0' },
+  id: { type: 'string', description: 'The event id of the outbox, else a UUID.' },
+  source: { type: 'string', description: 'The service, `/{service}`.' },
+  type: { type: 'string', description: 'The FQN of the event, else the topic.' },
+  time: { type: 'string', format: 'date-time' },
+  datacontenttype: { type: 'string', const: 'application/json' },
+  dataversion: { type: 'string', description: "The version of the data's shape." },
 };
 
 /** What a sending endpoint names: its target and the version of its payload. */
@@ -325,6 +351,8 @@ interface MessageDraft {
   readonly type: TypeInput | undefined;
   readonly schema?: JsonSchema;
   readonly hasHeaders: boolean;
+  /** How the message is written as a CloudEvent, for the messages of the broker. */
+  readonly cloudEvents?: { readonly mode: 'binary' | 'structured'; readonly prefix: string };
 }
 
 /**
@@ -420,12 +448,17 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
         sampler === undefined
           ? undefined
           : this._example(sampler, name, draft, payload, contentType);
+      const ce = draft.cloudEvents;
       componentMessages[name] = {
         name,
-        ...(draft.hasHeaders ? { headers: HEADERS } : {}),
-        payload,
+        ...(draft.hasHeaders ? { headers: this._headersOf(ce) } : {}),
+        ...(ce?.mode === 'structured' ? { contentType: STRUCTURED_TYPE } : {}),
+        payload: ce?.mode === 'structured' ? this._eventOf(payload) : payload,
         ...(example === undefined ? {} : { examples: [example] }),
-        [LEYYO_KEYWORD]: { dataVersion: draft.dataVersion },
+        [LEYYO_KEYWORD]: {
+          dataVersion: draft.dataVersion,
+          ...(ce === undefined ? {} : { cloudEvents: ce.mode }),
+        },
       };
     }
     return {
@@ -451,6 +484,37 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
           ? {}
           : { [LEYYO_KEYWORD]: { stateMachines: builder.machines } }),
       },
+    };
+  }
+
+  /** The prefix of the CloudEvents attributes as headers, by the binding of the protocol. */
+  private _cloudEventsPrefix(protocol: string | undefined): string {
+    if (protocol === 'kafka') {
+      return 'ce_';
+    }
+    return protocol === 'amqp' || protocol === 'amqp1' ? 'cloudEvents:' : 'ce-';
+  }
+
+  /** The headers of a message: Leyyo's, and the attributes of a binary CloudEvent. */
+  private _headersOf(ce: MessageDraft['cloudEvents']): JsonSchema {
+    if (ce?.mode !== 'binary') {
+      return HEADERS;
+    }
+    const properties = { ...(HEADERS['properties'] as Record<string, JsonSchema>) };
+    for (const [name, schema] of Object.entries(CE_ATTRIBUTES)) {
+      if (name !== 'datacontenttype') {
+        properties[`${ce.prefix}${name}`] = schema;
+      }
+    }
+    return { ...HEADERS, properties };
+  }
+
+  /** The payload of a structured CloudEvent: its attributes, and the data in `data`. */
+  private _eventOf(payload: JsonSchema): JsonSchema {
+    return {
+      type: 'object',
+      required: ['specversion', 'id', 'source', 'type'],
+      properties: { ...CE_ATTRIBUTES, data: payload },
     };
   }
 
@@ -500,6 +564,11 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
     message: (channelId: string, name: string, draft: MessageDraft) => { readonly $ref: string },
   ): void {
     const protocol = this._options.protocols?.[spec.area];
+    const mode = spec.area === 'broker' ? this._options.cloudEvents : undefined;
+    const ce =
+      mode === undefined
+        ? {}
+        : { cloudEvents: { mode, prefix: this._cloudEventsPrefix(protocol) } };
     const channelOf = (target: string): string => {
       const id = spec.area === 'broker' ? keyOf(target) : `${spec.area}.${keyOf(target)}`;
       if (!channels.has(id)) {
@@ -541,7 +610,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
           operations[`${cls.name}.${entry.member}`] = {
             action: 'send',
             channel: { $ref: `#/channels/${id}` },
-            messages: [message(id, name, { dataVersion: version, type, hasHeaders: true })],
+            messages: [message(id, name, { dataVersion: version, type, hasHeaders: true, ...ce })],
             ...(bindings === undefined ? {} : { bindings }),
             ...about,
           };
@@ -564,7 +633,7 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
               action: 'receive',
               channel: { $ref: `#/channels/${id}` },
               // A reader takes every version of its target; it is described by the first.
-              messages: [message(id, id, { dataVersion: 1, type, hasHeaders: true })],
+              messages: [message(id, id, { dataVersion: 1, type, hasHeaders: true, ...ce })],
               ...(receive.group === undefined ? {} : { [LEYYO_KEYWORD]: { group: receive.group } }),
               ...(bindings === undefined ? {} : { bindings }),
               ...about,
