@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.50 (2026-12-16)
+
+API documents name the pages that show them (doc-150)
+
 ## 2.0.49 (2026-12-16)
 
 Class rules of a DTO in its schema; a whole-class body is a $ref (doc-8, doc-132)

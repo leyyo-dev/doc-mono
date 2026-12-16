@@ -57,6 +57,7 @@ export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
   readonly title: string;
   readonly version: string;
   private readonly _description: string | undefined;
+  private readonly _pages: string[] = [];
   /** The media type of the document, e.g. `application/json`. */
   abstract readonly mediaType: string;
 
@@ -100,6 +101,25 @@ export abstract class ApiDocProvider<N = unknown> extends Provider<N> {
   get description(): string | undefined {
     const title = config.isLoaded ? config.get(CommonConfig).title : undefined;
     return this._description ?? title ?? systemInfo.description;
+  }
+
+  /**
+   * The pages that show the document to people (Swagger UI, the AsyncAPI viewer), by their full
+   * paths, context path included; set by a viewer when it serves them. `@leyyo/app-web` names them
+   * in the API catalog (`service-doc`) and in `llms.txt` (doc-150).
+   */
+  get pages(): readonly string[] {
+    return this._pages;
+  }
+
+  /**
+   * Names a page that shows the document. Only the viewers of leyyo/doc-mono call it.
+   * @internal
+   */
+  addPage(path: string): void {
+    if (!this._pages.includes(path)) {
+      this._pages.push(path);
+    }
   }
 
   /** Builds the document from what is defined now. */

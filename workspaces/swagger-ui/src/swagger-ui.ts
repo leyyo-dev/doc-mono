@@ -157,6 +157,10 @@ export class SwaggerUiHost {
     for (const route of routes) {
       server.addRoute(route);
     }
+    // The documents name their page for the API catalog of @leyyo/app-web (doc-150).
+    for (const doc of docs) {
+      doc.addPage(base);
+    }
   }
 
   /** The page: the files of the package by their full paths, no inline script or style. */

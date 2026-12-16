@@ -14,7 +14,7 @@ import {
   type Lifecycle,
 } from '@leyyo/core';
 import { apiDocServing } from '@leyyo/doc';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { OpenApiHost, OpenApiProvider } from '@leyyo/doc-openapi';
 import { SWAGGER_UI_DEFAULT_PATH, swaggerUi, SwaggerUiHost } from '@leyyo/doc-swagger-ui';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
@@ -90,11 +90,14 @@ describe('page', () => {
 
   test('[doc-t105] several documents get a picker; the page may move', async () => {
     const memory = MemoryHttpProvider.create().http({}).attach();
-    OpenApiProvider.create().doc({ title: 'public' }).attach();
+    const shown = OpenApiProvider.create().doc({ title: 'public' }).attach();
     OpenApiProvider.create('admin').doc({ title: 'admin', path: '/infra/admin.json' }).attach();
-    OpenApiProvider.create('built').doc({ path: false }).attach();
+    const built = OpenApiProvider.create('built').doc({ path: false }).attach();
     swaggerUi.configure({ path: '/docs' });
     await start();
+    // Each served document names its page, for the API catalog of @leyyo/app-web (doc-150).
+    testMatch.same(shown.pages, ['/docs']);
+    testMatch.same(built.pages, []);
     const init = String((await memory.inject({ method: 'GET', path: '/docs/init.js' })).body);
     assert.ok(
       init.includes(

@@ -22,9 +22,11 @@ const start = (): Promise<Lifecycle> =>
 describe('page', () => {
   test('[doc-t23] serves the page at /infra/asyncapi, pointing at the document, with its files', async () => {
     const memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
-    AsyncApiProvider.create().attach();
+    const doc = AsyncApiProvider.create().attach();
     await start();
     assert.equal(ASYNCAPI_UI_DEFAULT_PATH, '/infra/asyncapi');
+    // The document names its page, context path included (doc-150).
+    assert.deepEqual(doc.pages, ['/orders-api/infra/asyncapi']);
     const page = await memory.inject({ method: 'GET', path: '/orders-api/infra/asyncapi' });
     assert.equal(page.status, 200);
     assert.ok(page.contentType?.includes('text/html'));

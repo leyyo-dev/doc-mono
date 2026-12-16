@@ -66,6 +66,8 @@ AsyncApiProvider.create().attach(); // served at /infra/asyncapi.json
   files below it (`/infra/asyncapi/asyncapi.js`, `asyncapi.css`);
   `asyncApiUi.configure({ path: '/events' })` moves it before the start.
 - It shows every served AsyncAPI document: one, or several with a picker (by their titles).
+- Each document it shows names the page in its `pages`; `@leyyo/app-web` lists them in the API
+  catalog (`service-doc`) and in `llms.txt` (doc-150).
 - Its settings are a file of their own (`/infra/asyncapi/init.js`), so the page has no inline
   script of its own.
 - Like the documents, it is served only when `API_DOC_IS_SERVED` of `@leyyo/doc` is on (by
