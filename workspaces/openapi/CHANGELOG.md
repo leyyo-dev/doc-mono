@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.40 (2026-12-16)
+
+OpenAPI takes the security schemes and requirements from the application (security-6)
+
 ## 2.0.39 (2026-12-16)
 
 doc-openapi, doc-asyncapi: peer floor of @leyyo/doc for prepare()

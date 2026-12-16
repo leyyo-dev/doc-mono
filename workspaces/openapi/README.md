@@ -57,6 +57,12 @@ OpenApiProvider.create()
   .attach();
 ```
 
+- Without `securitySchemes` and `security` the document takes them from the security of the
+  application (`securityDocs` of `@leyyo/core`, given by `@leyyo/security`): the schemes that
+  describe themselves (`jwt` as a bearer token, `basic`, `api-key` where it reads the key) in
+  `components.securitySchemes`, and on each operation the schemes its `@Authenticate` accepts,
+  any one of them; a scheme it accepts but that has no description is left out (doc-t231).
+  Given options win.
 - Paths are below the context path of the HTTP server: `/orders-api/orders/{orderId}`.
 - Fields of the input are parameters (`path`, `query`, `header`) or the body, as the server reads
   them; an `@Upload` field makes the body a `multipart/form-data` form. When the whole input class

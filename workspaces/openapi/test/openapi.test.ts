@@ -35,6 +35,7 @@ import {
   testResets,
   toNode,
   typeRecords,
+  securityDocs,
 } from '@leyyo/core';
 import { apiDocServing, Description, Example, leyyoKeyword, Summary, Tag } from '@leyyo/doc';
 import {
@@ -448,6 +449,33 @@ describe('document', () => {
     testMatch.like(doc['components']?.['schemas']?.['com.test.openapi.Order'], {
       properties: { title: { description: 'What the order is about' } },
     });
+  });
+
+  test('[doc-t231] without security options the schemes and requirements come from the security of the application', () => {
+    securityDocs.use({
+      schemes: () => ({
+        jwt: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        'api-key': { type: 'apiKey', in: 'header', name: 'Api-Key' },
+      }),
+      // basic is accepted but not described: it is left out.
+      schemesOf: (cls) => (cls === HealthController ? ['jwt', 'basic', 'api-key'] : undefined),
+    });
+    onTestFinished(() => {
+      securityDocs.$testReset();
+    });
+    const doc = OpenApiProvider.create()
+      .openapi({ samples: false })
+      .attach()
+      .document([OrderController, HealthController]) as Doc;
+    testMatch.same(doc['components']?.['securitySchemes'], {
+      jwt: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      'api-key': { type: 'apiKey', in: 'header', name: 'Api-Key' },
+    });
+    testMatch.same(doc['paths']?.['/health']?.['get']?.['security'], [
+      { jwt: [] },
+      { 'api-key': [] },
+    ]);
+    assert.equal(doc['paths']?.['/orders']?.['get']?.['security'], undefined);
   });
 
   test('[doc-t87] paths are below the context path of the HTTP server', () => {

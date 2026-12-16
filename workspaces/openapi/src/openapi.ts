@@ -18,6 +18,7 @@ import {
   type ProviderFactory,
   type TypeNode,
   type HandlerContext,
+  securityDocs,
 } from '@leyyo/core';
 import {
   ApiDocProvider,
@@ -77,7 +78,9 @@ export interface OpenApiOptions {
   readonly securitySchemes?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   /**
    * Security Requirement Objects of the secured operations, e.g. `[{ bearer: [] }]`: written to
-   * each operation, never to the document. An operation `@Public` opens (a decorator tagged
+   * each operation, never to the document. Without it each operation gets the schemes its
+   * `@Authenticate` accepts, as the security of the application describes them (`securityDocs` of
+   * `@leyyo/core`: `@leyyo/security`), and without `securitySchemes` those schemes are written. An operation `@Public` opens (a decorator tagged
    * `opens-security`) gets `[]`, or `[{}, ...security]` when the application still reads an optional
    * caller there (an app middleware tagged `reads-caller`: `@ReadCaller` of `@leyyo/security`).
    */
@@ -463,7 +466,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
           [ERROR_SCHEMA]: ERROR_BODY,
           ...errors.defs,
         },
-        ...(o.securitySchemes === undefined ? {} : { securitySchemes: o.securitySchemes }),
+        ...this._securitySchemes(),
         ...(Object.keys(machines).length === 0
           ? {}
           : { [LEYYO_KEYWORD]: { stateMachines: machines } }),
@@ -576,6 +579,36 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   }
 
   /**
+   * `components.securitySchemes`: those of the options, else the schemes the security of the
+   * application describes (`securityDocs` of `@leyyo/core`, security-6); none without either.
+   */
+  private _securitySchemes(): {
+    readonly securitySchemes?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  } {
+    const given = this._options.securitySchemes ?? securityDocs.source?.schemes();
+    return given === undefined || Object.keys(given).length === 0 ? {} : { securitySchemes: given };
+  }
+
+  /**
+   * The requirements of a handler from the security of the application, without
+   * `OpenApiOptions.security`: one per described scheme its `@Authenticate` accepts (any of them);
+   * `undefined` when none runs on it or none of its schemes is described.
+   */
+  private _acceptedOf(
+    cls: AnyClass,
+    member: string,
+  ): readonly Readonly<Record<string, readonly string[]>>[] | undefined {
+    const source = securityDocs.source;
+    const names = source?.schemesOf(cls, member);
+    if (source === undefined || names === undefined) {
+      return undefined;
+    }
+    const described = this._options.securitySchemes ?? source.schemes();
+    const accepted = names.filter((n) => described[n] !== undefined).map((n) => ({ [n]: [] }));
+    return accepted.length === 0 ? undefined : accepted;
+  }
+
+  /**
    * The `security` of an operation: the document's requirements, `[]` for one `@Public` opens, or
    * `[{}, ...security]` there when the application reads an optional caller (`OpenApiOptions.security`);
    * nothing without requirements.
@@ -584,7 +617,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     cls: AnyClass,
     member: string,
   ): { readonly security?: readonly Readonly<Record<string, readonly string[]>>[] } {
-    const security = this._options.security;
+    const security = this._options.security ?? this._acceptedOf(cls, member);
     if (security === undefined) {
       return {};
     }
