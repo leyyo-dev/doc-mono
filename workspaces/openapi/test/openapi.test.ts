@@ -68,7 +68,7 @@ import {
   HttpServerHost,
   MemoryHttpProvider,
 } from '@leyyo/server';
-import { MaxLength } from '@leyyo/rule-validator';
+import { MaxLength, RequiresAny } from '@leyyo/rule-validator';
 import { startLifecycle } from '../../../test/support.ts';
 
 /** The FQN prefix of the errors of this test file. */
@@ -232,9 +232,19 @@ function bodyPropertiesOf(path: string, dto: AnyClass): unknown {
     .attach()
     .document([BodyController]) as Doc;
   const body = doc['paths']?.[path]?.['post']?.['requestBody'] as {
-    content: Record<string, { schema: { properties: unknown } }>;
+    content: Record<string, { schema: JsonSchemaLike }>;
   };
-  return body.content['application/json']?.schema.properties;
+  return componentOf(doc, body.content['application/json']?.schema)?.['properties'];
+}
+
+/** The component a `$ref` names (a body made of a whole class is one, doc-132). */
+function componentOf(doc: Doc, schema: JsonSchemaLike | undefined): JsonSchemaLike | undefined {
+  const ref = schema?.['$ref'];
+  if (typeof ref !== 'string') {
+    return undefined;
+  }
+  const schemas = doc['components']?.['schemas'] as Record<string, JsonSchemaLike> | undefined;
+  return schemas?.[ref.slice(ref.lastIndexOf('/') + 1)];
 }
 
 afterEach(() => {
@@ -274,7 +284,8 @@ describe('document', () => {
     assert.ok(post !== undefined);
     const request = (post['requestBody'] as { content: Record<string, { schema: JsonSchemaLike }> })
       .content['application/json'];
-    testMatch.like(request?.schema, {
+    // The whole class is the body: its component, the request side (doc-132).
+    testMatch.like(componentOf(doc, request?.schema), {
       properties: { password: { writeOnly: true } },
       required: ['user', 'password'],
     });
@@ -512,29 +523,35 @@ describe('document', () => {
     // The default makes the field optional in the request and always there in the answer.
     testMatch.like(schemas[note], { required: ['text'] });
     testMatch.like(schemas[note + RESPONSE_SUFFIX], { required: ['text', 'language'] });
-    // The same on both sides: one definition; an answer only (the body of a request is written
-    // inline): the plain name.
+    // The same on both sides: one definition; else the request keeps the plain name. The body
+    // is the whole class, so it is a component too (doc-132).
+    const wrap = 'com.test.openapi.Wrap';
     testMatch.same(
       Object.keys(schemas).sort(),
       [
         'com.test.openapi.Label',
         note,
         note + RESPONSE_SUFFIX,
-        'com.test.openapi.Wrap',
+        wrap,
+        wrap + RESPONSE_SUFFIX,
         ERROR_SCHEMA,
         'leyyo.core.ValidationError',
       ].sort(),
     );
-    testMatch.same(schemas['com.test.openapi.Wrap']?.['properties'], {
+    testMatch.same(schemas[wrap + RESPONSE_SUFFIX]?.['properties'], {
       note: ref(note + RESPONSE_SUFFIX),
+      label: ref('com.test.openapi.Label'),
+    });
+    testMatch.same(schemas[wrap]?.['properties'], {
+      note: ref(note),
       label: ref('com.test.openapi.Label'),
     });
     const post = doc['paths']?.['/notes']?.['post'] as Record<string, Record<string, unknown>>;
     testMatch.like(post['responses']?.['201'], {
-      content: { 'application/json': { schema: ref('com.test.openapi.Wrap') } },
+      content: { 'application/json': { schema: ref(wrap + RESPONSE_SUFFIX) } },
     });
     testMatch.like(post['requestBody'], {
-      content: { 'application/json': { schema: { properties: { note: ref(note) } } } },
+      content: { 'application/json': { schema: ref(wrap) } },
     });
   });
 
@@ -681,6 +698,71 @@ describe('document', () => {
     testMatch.same(Object.keys(one.responses['200']?.content ?? {}), ['application/json']);
     assert.ok(!('versions' in leyyoKeyword.of(one)));
     assert.equal(one.responses['406'], undefined);
+  });
+
+  test('[doc-t227] a body made of part of a class is written in place with the class rules (doc-8, doc-132)', () => {
+    @Fqn('com.test.openapi.ContactChange')
+    @RequiresAny(['email', 'phone'])
+    class ContactChangeDto {
+      @Path()
+      @Field('leyyo.core.PlainText')
+      id!: string;
+      @Field('leyyo.core.PlainText | undefined')
+      email?: string;
+      @Field('leyyo.core.PlainText | undefined')
+      phone?: string;
+    }
+    @Fqn('com.test.openapi.ContactCreate')
+    @RequiresAny(['email', 'phone'])
+    class ContactCreateDto {
+      @Field('leyyo.core.PlainText | undefined')
+      email?: string;
+      @Field('leyyo.core.PlainText | undefined')
+      phone?: string;
+    }
+    @HttpApi('/contacts')
+    class ContactApi {
+      @Post()
+      @Input(ContactCreateDto)
+      @Output('undefined')
+      create(input: ContactCreateDto): Promise<void> {
+        return contract(input);
+      }
+      @Post('/:id')
+      @Input(ContactChangeDto)
+      @Output('undefined')
+      change(input: ContactChangeDto): Promise<void> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class ContactController extends ContactApi {}
+    const doc = OpenApiProvider.create()
+      .openapi({ samples: false })
+      .attach()
+      .document([ContactController]) as Doc;
+    const bodyOf = (path: string): JsonSchemaLike | undefined =>
+      (
+        doc['paths']?.[path]?.['post']?.['requestBody'] as {
+          content: Record<string, { schema: JsonSchemaLike }>;
+        }
+      ).content['application/json']?.schema;
+    const anyOf = [{ required: ['email'] }, { required: ['phone'] }];
+    // The whole class: its component, with the rule.
+    testMatch.same(bodyOf('/contacts'), {
+      $ref: '#/components/schemas/com.test.openapi.ContactCreate',
+    });
+    testMatch.like(componentOf(doc, bodyOf('/contacts')), { allOf: [{ anyOf }] });
+    // The id in the path: the body in place, with the rule too.
+    testMatch.like(bodyOf('/contacts/{id}'), {
+      type: 'object',
+      properties: { email: { type: 'string' }, phone: { type: 'string' } },
+      allOf: [{ anyOf }],
+    });
+    testMatch.same(Object.keys(bodyOf('/contacts/{id}')?.['properties'] as object), [
+      'email',
+      'phone',
+    ]);
   });
 
   test('[doc-t93] a format type gives its format and its canonical pipe, its validator alone the format (site validators)', () => {

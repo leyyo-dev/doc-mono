@@ -705,6 +705,59 @@ describe('schema', () => {
     });
   });
 
+  test('[doc-t226] class rules of a DTO go into its allOf; one without keywords is listed (doc-8)', () => {
+    const NeedsOne = defineValidator<readonly string[]>({
+      fqn: 'com.test.doc.NeedsOne',
+      targets: ['class'],
+      message: 'Must have one of {{names}}',
+      check: () => undefined,
+      properties: {
+        'json-schema': (names, ctx) =>
+          ctx.node.kind === 'ref' && ctx.node.name === 'object'
+            ? { anyOf: names.map((n) => ({ required: [n] })) }
+            : undefined,
+      },
+    });
+    const NeedsAll = defineValidator<readonly string[]>({
+      fqn: 'com.test.doc.NeedsAll',
+      targets: ['class'],
+      message: 'Must have {{names}}',
+      check: () => undefined,
+      properties: { 'json-schema': (names) => ({ required: names }) },
+    });
+    const Unwritten = defineValidator<number>({
+      fqn: 'com.test.doc.Unwritten',
+      targets: ['class'],
+      message: 'Never',
+      check: () => undefined,
+    });
+    @Fqn('com.test.doc.Contact')
+    @NeedsOne(['email', 'phone'])
+    @NeedsAll(['email'])
+    @Unwritten(2)
+    class Contact {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.PlainText | undefined')
+      email?: string;
+      @Field('leyyo.core.PlainText | undefined')
+      phone?: string;
+    }
+    const b = new SchemaBuilder();
+    b.of(Contact);
+    testMatch.like(b.defs['com.test.doc.Contact'], {
+      type: 'object',
+      // The fields' own required list stays as it is.
+      required: ['name'],
+      // Decorators apply from the bottom up.
+      allOf: [
+        { required: ['email'] },
+        { anyOf: [{ required: ['email'] }, { required: ['phone'] }] },
+      ],
+      'x-leyyo': { rules: [{ rule: 'com.test.doc.Unwritten', options: 2 }] },
+    });
+  });
+
   test('[doc-t53] pipes speak for their side: a default makes an input field optional', () => {
     const Fallback = definePipe<string>({
       fqn: 'com.test.doc.Fallback',

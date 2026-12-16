@@ -158,6 +158,10 @@ keeps what is there and adds or replaces the given properties), never put into `
   `x-leyyo.pipes: [{ pipe, mode, options }]`, only on its own side (the input modes, or
   `response`; `log` pipes never), so one definition says what the server does to the value
   (doc-t55, doc-t170).
+- The class rules of a DTO (`@RequiresAny(['email', 'phone'])` on the class, the `rules` of its
+  record) go into the `allOf` of its object schema, each a schema of its own, so `required` of
+  `RequiresEvery` never replaces the required fields; one without keywords is listed in
+  `x-leyyo.rules` (doc-t226). `classRules(cls)` gives that part for an object written in place.
 - A field that holds the state of a machine (a validator that gives the named property
   `state-machine`, `{ name, definition }`, as `@IsState` of `@leyyo/flow-fsm` does) keeps its
   `enum` of states and carries only the machine's name, `x-leyyo.stateMachine:

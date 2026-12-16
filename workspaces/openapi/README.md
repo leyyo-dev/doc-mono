@@ -59,7 +59,11 @@ OpenApiProvider.create()
 
 - Paths are below the context path of the HTTP server: `/orders-api/orders/{orderId}`.
 - Fields of the input are parameters (`path`, `query`, `header`) or the body, as the server reads
-  them; an `@Upload` field makes the body a `multipart/form-data` form.
+  them; an `@Upload` field makes the body a `multipart/form-data` form. When the whole input class
+  is the body (no field in the path, the query or the headers; the create body of an entity) the
+  body is a `$ref` to its component (`velo.orders.OrderCreate`); a body made of part of the class
+  is written in place, with the class rules of the class (`@RequiresAny`, ...) in its `allOf`
+  (doc-t227).
 - The answer's status follows the server: `@Status`, otherwise 201 for `POST`, 204 without
   `@Output`, 200 for the rest. `HttpList<T>` is a DTO of `@leyyo/common-http` like any other:
   `{ items, pagination }`, with `limit`, `offset`, `total` and `more` in `pagination`; never
@@ -185,7 +189,7 @@ OpenApiProvider.create()
   When every version sends a header with its own value, the description ends with `; sent by
 versions 1 and 2` and `examples` has one entry per version. An answer only a current version
   gives, and 406 and 415, which no version gives, describe no deprecation header.
-- A DTO class or field marked `@Deprecated` of `@leyyo/core` (or of `@leyyo/doc`) is
+- A DTO class or field marked `@Deprecated` of `@leyyo/core` is
   `deprecated: true` in its schema under `components.schemas` (see "JSON Schema" in
   `@leyyo/doc`).
 - A literal or an enum with deprecated values lists them in `x-leyyo.deprecatedValues` next to its

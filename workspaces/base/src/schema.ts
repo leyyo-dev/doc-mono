@@ -24,7 +24,9 @@ import {
   type TypeInput,
   type TypeNode,
   type VariantValue,
+  classRulesOf,
   logger,
+  refType,
 } from '@leyyo/core';
 import { docOf } from './decorators.ts';
 import { LEYYO_KEYWORD } from '@leyyo/doc-types';
@@ -664,9 +666,53 @@ export class SchemaBuilder {
         ...(doc.deprecated === undefined ? {} : { deprecated: true }),
         properties: Object.fromEntries(fields.map((f) => [f.name, f.schema])),
         ...(required.length === 0 ? {} : { required }),
+        ...this.classRules(cls),
       },
       { widget: doc.widget },
     );
+  }
+
+  /**
+   * The class-level rules of a DTO as a part of its object schema (doc-8): each rule with
+   * keywords is a schema of its own in `allOf`, so `required` of `RequiresEvery` never replaces
+   * the required fields; one without is listed by name (`x-leyyo.rules`). For documents that
+   * write the object of a class in place, such as a request body made of some of its fields.
+   */
+  classRules(cls: AnyClass): JsonSchema {
+    const rules = this._classRulesOf(cls);
+    return leyyoKeyword.add(rules.parts.length === 0 ? {} : { allOf: rules.parts }, {
+      rules: rules.unwritten.length === 0 ? undefined : rules.unwritten,
+    });
+  }
+
+  /**
+   * The `json-schema` parts of the class-level rules of a DTO (`@RequiresAny(['email',
+   * 'phone'])`, the `rules` of its record): they see the DTO as an object. A rule without a part
+   * is listed by name (`x-leyyo.rules`), as a field rule is.
+   */
+  private _classRulesOf(cls: AnyClass): RuleParts {
+    const entry = EMPTY_RULES();
+    const node = refType('object');
+    for (const rule of classRulesOf(cls)) {
+      const part = rule.spec.properties?.[PROPERTY]?.(rule.options, {
+        direction: this._direction,
+        owner: cls,
+        // A class rule belongs to no field.
+        field: '',
+        scope: rule.scope,
+        node,
+      });
+      const { options } = rule;
+      if (part !== undefined) {
+        entry.parts.push(part);
+      } else {
+        entry.unwritten.push({
+          rule: rule.spec.fqn,
+          ...(options !== undefined && isJsonValue(options) ? { options } : {}),
+        });
+      }
+    }
+    return entry;
   }
 
   private _field(cls: AnyClass, spec: FieldSpec, node: TypeNode): JsonSchema {

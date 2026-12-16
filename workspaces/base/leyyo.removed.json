@@ -1,12 +1,13 @@
 {
-  "deprecated": [
+  "deprecated": [],
+  "removed": [
     {
       "fqn": "leyyo.doc.Deprecated",
       "kind": "method",
       "since": "2.0.17",
       "removeIn": "3.0",
-      "use": "@Deprecated of @leyyo/core"
+      "use": "@Deprecated of @leyyo/core",
+      "removedIn": "2.0.48"
     }
-  ],
-  "removed": []
+  ]
 }

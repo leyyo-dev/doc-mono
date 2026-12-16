@@ -506,6 +506,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
         : {
             requestBody: this._body(
               body,
+              this._wholeBody(route, inputClass, input, builder),
               samplers?.input,
               `${operationId}.body`,
               given,
@@ -560,8 +561,37 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     });
   }
 
+  /**
+   * The body of a route as the component of its input class (`$ref`), when the whole class is
+   * the body (doc-132): every field comes from the body under its own name, none is an upload,
+   * and the class takes no type arguments. A body made of some of the fields (the rest in the
+   * path, the query or the headers) is written in place.
+   */
+  private _wholeBody(
+    route: HttpRoute,
+    inputClass: AnyClass | undefined,
+    input: readonly {
+      readonly field: FieldSchema;
+      readonly source: HttpSource;
+      readonly key: string;
+    }[],
+    builder: SchemaBuilder,
+  ): { readonly schema: JsonSchema; readonly rules: JsonSchema } | undefined {
+    if (inputClass === undefined) {
+      return undefined;
+    }
+    const isWhole =
+      (route.input?.kind !== 'ref' || route.input.args.length === 0) &&
+      input.length === builder.fields(inputClass).length &&
+      input.every((i) => i.source === 'body' && i.key === i.field.name);
+    return isWhole
+      ? { schema: builder.of(inputClass), rules: {} }
+      : { schema: {}, rules: builder.classRules(inputClass) };
+  }
+
   private _body(
     fields: readonly { readonly field: FieldSchema; readonly source: HttpSource }[],
+    whole: { readonly schema: JsonSchema; readonly rules: JsonSchema } | undefined,
     sampler: SampleBuilder | undefined,
     place: string,
     given: Readonly<Record<string, unknown>> | undefined,
@@ -569,18 +599,24 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
   ): JsonSchema {
     const hasUpload = fields.some((f) => f.source === 'upload');
     const required = fields.filter((f) => f.field.isRequired).map((f) => f.field.name);
-    const schema = {
-      type: 'object',
-      properties: Object.fromEntries(
-        fields.map((f) => [
-          f.field.name,
-          f.source === 'upload' ? uploadSchema(f.field.node) : f.field.schema,
-        ]),
-      ),
-      ...(required.length === 0 ? {} : { required }),
-    };
+    const properties = Object.fromEntries(
+      fields.map((f) => [
+        f.field.name,
+        f.source === 'upload' ? uploadSchema(f.field.node) : f.field.schema,
+      ]),
+    );
+    // The class rules of the input class hold on a body written in place too (doc-8).
+    const schema: JsonSchema =
+      whole !== undefined && '$ref' in whole.schema
+        ? whole.schema
+        : {
+            type: 'object',
+            properties,
+            ...(required.length === 0 ? {} : { required }),
+            ...whole?.rules,
+          };
     // The body fields the class example names lie over the sample.
-    const own = Object.entries(given ?? {}).filter(([name]) => name in schema.properties);
+    const own = Object.entries(given ?? {}).filter(([name]) => name in properties);
     const sample = exampleOf(sampler, schema, place).example;
     const example =
       own.length === 0 || typeof sample !== 'object' || sample === null
