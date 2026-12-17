@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.33 (2026-12-17)
+
+bodyMediaTypes of RouteDoc (entity-37)
+
 ## 2.0.32 (2026-12-16)
 
 doc-openapi, doc-asyncapi: peer floor of @leyyo/doc for prepare()

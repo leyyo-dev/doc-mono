@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-swagger-ui",
-  "version": "2.0.18",
+  "version": "2.0.19",
   "description": "Swagger UI for the OpenAPI documents of the Leyyo api-doc area: the page and its files, served next to the documents",
   "keywords": [
     "leyyo",
@@ -58,14 +58,14 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/common-http": "^2.0.60",
+    "@leyyo/common-http": "^2.0.79",
     "@leyyo/core": "^2.0.141",
     "@leyyo/doc": "^2.0.0",
     "@leyyo/server": "^2.0.56",
     "@leyyo/doc-openapi": "^2.0.0"
   },
   "devDependencies": {
-    "@leyyo/common-http": "^2.0.60",
+    "@leyyo/common-http": "^2.0.79",
     "@leyyo/core": "^2.0.141",
     "@leyyo/doc": "*",
     "@leyyo/server": "^2.0.56",

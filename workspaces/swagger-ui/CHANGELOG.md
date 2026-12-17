@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.19 (2026-12-17)
+
+bodyMediaTypes of RouteDoc (entity-37)
+
 ## 2.0.18 (2026-12-16)
 
 API documents name the pages that show them (doc-150)

@@ -568,6 +568,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
               `${operationId}.body`,
               given,
               route.version,
+              route.doc?.bodyMediaTypes,
             ),
           }),
       responses:
@@ -683,6 +684,7 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     place: string,
     given: Readonly<Record<string, unknown>> | undefined,
     version: number,
+    mediaTypes: readonly string[] = ['application/json'],
   ): JsonSchema {
     const hasUpload = fields.some((f) => f.source === 'upload');
     const required = fields.filter((f) => f.field.isRequired).map((f) => f.field.name);
@@ -711,12 +713,13 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       required: required.length > 0 || (fields.length === 0 && whole?.schema !== undefined),
       content: hasUpload
         ? { 'multipart/form-data': { schema } }
-        : {
-            [mediaVersion.of('application/json', version)]: {
-              schema,
-              ...(example === undefined ? {} : { example }),
-            },
-          },
+        : Object.fromEntries(
+            // Each media type of `@RouteDoc`'s `bodyMediaTypes` takes the same schema, in order.
+            mediaTypes.map((type) => [
+              mediaVersion.of(type, version),
+              { schema, ...(example === undefined ? {} : { example }) },
+            ]),
+          ),
     };
   }
 

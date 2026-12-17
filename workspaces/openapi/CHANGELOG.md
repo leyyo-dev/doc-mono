@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.41 (2026-12-17)
+
+bodyMediaTypes of RouteDoc (entity-37)
+
 ## 2.0.40 (2026-12-16)
 
 OpenAPI takes the security schemes and requirements from the application (security-6)

@@ -55,6 +55,7 @@ import {
   HttpApi,
   HttpList,
   PageQuery,
+  Patch,
   Path,
   Post,
   RouteDoc,
@@ -1645,5 +1646,53 @@ describe('route doc', () => {
     const kept = leyyoKeyword.of(get('/trees/kept'));
     assert.equal(kept['lookupTree'], 'test.Tree');
     assert.ok(Array.isArray(kept['versions']));
+  });
+
+  test('[doc-t232] the bodyMediaTypes of @RouteDoc list the body in each media type, in order, with one schema; versioned too', () => {
+    @HttpApi('/patched')
+    class PatchedApi {
+      @Patch('/orders')
+      @RouteDoc({ bodyMediaTypes: ['application/merge-patch+json', 'application/json'] })
+      @Input(NewOrderDto)
+      @Output('leyyo.core.PlainText')
+      change(input: NewOrderDto): Promise<string> {
+        return contract(input);
+      }
+
+      @Patch('/orders')
+      @Version(2)
+      @RouteDoc({ bodyMediaTypes: ['application/merge-patch+json'] })
+      @Input(NewOrderDto)
+      @Output('leyyo.core.PlainText')
+      changeV2(input: NewOrderDto): Promise<string> {
+        return contract(input);
+      }
+
+      @Post('/orders')
+      @Input(NewOrderDto)
+      @Output('leyyo.core.PlainText')
+      create(input: NewOrderDto): Promise<string> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class PatchedController extends PatchedApi {}
+    const doc = OpenApiProvider.create().attach().document([PatchedController]) as Doc;
+    const contentOf = (method: string): Record<string, { schema?: unknown }> => {
+      const body = doc['paths']?.['/patched/orders']?.[method]?.['requestBody'] as
+        Record<string, unknown> | undefined;
+      return (body?.['content'] ?? {}) as Record<string, { schema?: unknown }>;
+    };
+    const patched = contentOf('patch');
+    testMatch.same(Object.keys(patched), [
+      'application/merge-patch+json',
+      'application/json',
+      'application/merge-patch+json; version=2',
+    ]);
+    assert.deepEqual(
+      patched['application/json']?.schema,
+      patched['application/merge-patch+json']?.schema,
+    );
+    testMatch.same(Object.keys(contentOf('post')), ['application/json']);
   });
 });
