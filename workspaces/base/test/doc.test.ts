@@ -1373,6 +1373,19 @@ describe('test temp folders', () => {
       apiDocServing.$testReset();
     }
   });
+
+  test('[doc-t245] the fix of a viewer package that is not installed names leyyo.bundleFiles', () => {
+    assert.throws(
+      () => apiDocServing.installedFile('not-there', import.meta.url, 'x.js'),
+      (e: unknown) => {
+        const fix = String((e as { params?: { fix?: unknown } }).params?.fix);
+        assert.ok(fix.includes('npm install not-there'), fix);
+        assert.ok(fix.includes('leyyo.bundleFiles'), fix);
+        assert.ok(fix.includes('"not-there"'), fix);
+        return true;
+      },
+    );
+  });
 });
 
 // leyyo-define:literal

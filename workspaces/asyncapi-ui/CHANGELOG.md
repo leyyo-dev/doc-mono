@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.18 (2026-12-23)
+
+doc: the viewers list their files in leyyo.bundleFiles and the fix of viewer.not-installed names it (common-1550)
+
 ## 2.0.17 (2026-12-17)
 
 bodyMediaTypes of RouteDoc (entity-37)

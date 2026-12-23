@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { afterEach, describe, test, vi } from 'vitest';
+import { apiDocServing } from '@leyyo/doc';
 import { strict as assert } from 'node:assert';
 import { packageGuard, provider, type DeveloperError, type Lifecycle } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
@@ -45,6 +47,30 @@ describe('page', () => {
         path: `/orders-api/infra/asyncapi/${file}`,
       });
       assert.equal(reply.status, 200, file);
+    }
+  });
+
+  test('[doc-t244] leyyo.bundleFiles of the package names the files the page loads, for a bundle', async () => {
+    const json = JSON.parse(
+      fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { leyyo?: { bundleFiles?: Record<string, string[]> } };
+    const listed = json.leyyo?.bundleFiles?.['@asyncapi/react-component'] ?? [];
+    const memory = MemoryHttpProvider.create().http({}).attach();
+    AsyncApiProvider.create().attach();
+    await start();
+    const html = String((await memory.inject({ method: 'GET', path: '/infra/asyncapi' })).body);
+    const loaded = [...html.matchAll(/\b(?:src|href)="\/infra\/asyncapi\/([^"]*)"/g)]
+      .map((m) => m[1] ?? '')
+      .filter((f) => f !== 'init.js');
+    // The page publishes the files under its own names, so only their number is compared.
+    assert.equal(listed.length, loaded.length);
+    for (const file of listed) {
+      const location = apiDocServing.installedFile(
+        '@asyncapi/react-component',
+        new URL('../src/asyncapi-ui.ts', import.meta.url).href,
+        file,
+      );
+      assert.equal(fs.existsSync(location), true, file);
     }
   });
 

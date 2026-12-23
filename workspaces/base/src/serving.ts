@@ -260,7 +260,7 @@ class ApiDocServingImpl implements ApiDocServing {
         {
           package: name,
           hint: 'A viewer serves the files of the package that draws its page; the package is a dependency of the viewer package and is read from where it is installed (on an edge runtime, from the bundle).',
-          fix: `Install it next to the viewer: npm install ${name}; for a bundle, include it in the files of leyyo-build assets.`,
+          fix: `Install it next to the viewer: npm install ${name}; for a bundle (leyyo-build assets --module), list the files the viewer serves in leyyo.bundleFiles of the package.json of the viewer package or of the application: { "leyyo": { "bundleFiles": { "${name}": ["<file>"] } } }.`,
         },
       );
     }

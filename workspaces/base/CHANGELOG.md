@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.52 (2026-12-23)
+
+doc: the viewers list their files in leyyo.bundleFiles and the fix of viewer.not-installed names it (common-1550)
+
 ## 2.0.51 (2026-12-16)
 
 API documents load their lazy classes first: prepare(), the AsyncAPI readers and the hub declaration (doc-146)

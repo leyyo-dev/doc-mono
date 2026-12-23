@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-asyncapi-ui",
-  "version": "2.0.17",
+  "version": "2.0.18",
   "description": "The AsyncAPI viewer for the AsyncAPI documents of the Leyyo api-doc area: the page and its files, served next to the documents",
   "keywords": [
     "leyyo",
@@ -72,5 +72,13 @@
   },
   "dependencies": {
     "@asyncapi/react-component": "^3.2.3"
+  },
+  "leyyo": {
+    "bundleFiles": {
+      "@asyncapi/react-component": [
+        "browser/standalone/index.js",
+        "styles/default.min.css"
+      ]
+    }
   }
 }

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
@@ -69,6 +70,25 @@ describe('page', () => {
     }
     const doc = await memory.inject({ method: 'GET', path: '/orders-api/infra/openapi.json' });
     assert.equal(doc.status, 200);
+  });
+
+  test('[doc-t243] leyyo.bundleFiles of the package names the files the page loads, for a bundle', async () => {
+    const json = JSON.parse(
+      fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { leyyo?: { bundleFiles?: Record<string, string[]> } };
+    const listed = json.leyyo?.bundleFiles?.['swagger-ui-dist'] ?? [];
+    const memory = MemoryHttpProvider.create().http({}).attach();
+    OpenApiProvider.create().attach();
+    await start();
+    const html = String((await memory.inject({ method: 'GET', path: '/infra/openapi' })).body);
+    const loaded = [...html.matchAll(/\b(?:src|href)="\/infra\/openapi\/([^"]*)"/g)]
+      .map((m) => m[1] ?? '')
+      .filter((f) => f !== 'init.js');
+    assert.deepEqual([...listed].sort(), [...loaded].sort());
+    for (const file of listed) {
+      const reply = await memory.inject({ method: 'GET', path: `/infra/openapi/${file}` });
+      assert.equal(reply.status, 200, file);
+    }
   });
 
   test('[doc-t172] the page and its start script load nothing from another host (never a CDN)', async () => {

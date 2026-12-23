@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc-swagger-ui",
-  "version": "2.0.19",
+  "version": "2.0.20",
   "description": "Swagger UI for the OpenAPI documents of the Leyyo api-doc area: the page and its files, served next to the documents",
   "keywords": [
     "leyyo",
@@ -73,5 +73,17 @@
   },
   "dependencies": {
     "swagger-ui-dist": "^5.34.1"
+  },
+  "leyyo": {
+    "bundleFiles": {
+      "swagger-ui-dist": [
+        "swagger-ui.css",
+        "index.css",
+        "swagger-ui-bundle.js",
+        "swagger-ui-standalone-preset.js",
+        "favicon-32x32.png",
+        "favicon-16x16.png"
+      ]
+    }
   }
 }

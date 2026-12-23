@@ -50,6 +50,10 @@ served by the HTTP server next to the documents, from the standalone bundle of t
 `@asyncapi/react-component` (it needs no React of the application; never a CDN, some networks
 block them; doc-t171).
 
+On a runtime without a file system the files come from the bundle: the package names them in
+`leyyo.bundleFiles` of its package.json, so `leyyo-build assets <file> --module` of the application
+includes them (doc-t244).
+
 ```bash
 npm install @leyyo/doc-asyncapi-ui @leyyo/doc-asyncapi @leyyo/doc @leyyo/common-http @leyyo/server @leyyo/core
 ```
