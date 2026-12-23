@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.35 (2026-12-23)
+
+ranges raised
+
 ## 2.0.34 (2026-12-23)
 
 a provider attached after the host mounted joins (ws, grpc) or is refused with a named error (api-doc) (record-39)
