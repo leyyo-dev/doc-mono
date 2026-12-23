@@ -54,6 +54,12 @@ info }`) or a DTO (`{ form: { sections, sectionList } }`); written as `x-leyyo.w
 - The serving parts the providers and the viewers share (the path rule, the route of a document,
   the routes of a viewer) are `apiDocServing` of `@leyyo/doc` (`@internal`); it builds routes and
   never needs `@leyyo/server`, which the caller hands them to.
+- A document attached after its host added the routes (record-39) is refused, not served late:
+  `onAttach` of the area tells `apiDocAttachWatch` of `@leyyo/doc` (`@internal`), which the host
+  of a format watches from its `serve` to its `stop` (`@OnShutdown`) and where it throws
+  `apiDocAttachWatch.late(doc, host)` for a document of its format with a path (`docs/design.md`,
+  2026-12-23). A new host of a format does the same; a viewer needs nothing. A test that calls a
+  host by hand ends the watch (`apiDocAttachWatch.$testReset()`, or `testResets.$testRun()`).
 - The served OpenAPI document is built at its first request after `httpServer.loadLazy()`, so the
   lazy controllers (`@Lazy() @Controller`) are loaded and described (`OpenApiHost._controllersOf`
   adds the loaded ones, whose classes no container was given). A load that fails leaves its

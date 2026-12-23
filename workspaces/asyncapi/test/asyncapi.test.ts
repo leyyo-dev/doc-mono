@@ -16,7 +16,7 @@ import {
   type DecoratorDef,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { Description, LEYYO_KEYWORD, leyyoKeyword, Summary } from '@leyyo/doc';
+import { apiDocAttachWatch, Description, LEYYO_KEYWORD, leyyoKeyword, Summary } from '@leyyo/doc';
 import { Listener, OnEvent, Producer, Publish, published } from '@leyyo/broker';
 import { Dispatcher, Enqueue, enqueued, OnJob, Worker } from '@leyyo/queue';
 import { Emit, emitted, OnChannel, Publisher, Subscriber } from '@leyyo/pubsub';
@@ -259,6 +259,7 @@ type Doc = Record<string, Record<string, Record<string, unknown>>>;
 const classes = [OrderProducer, OrderBillingListener, CacheListener];
 
 afterEach(() => {
+  apiDocAttachWatch.$testReset();
   httpServer.$testReset();
   provider.$testClear('http-server');
   provider.$testClear('api-doc');
@@ -780,6 +781,8 @@ describe('serving', () => {
     const host = new AsyncApiHost();
     AsyncApiProvider.create('built').doc({ path: false }).attach();
     host.serve();
+    // A document with a path attached after the host served is refused (doc-t251).
+    host.stop();
     AsyncApiProvider.create().attach();
     assert.equal(
       testTool.codeOf(() => {

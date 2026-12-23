@@ -283,8 +283,13 @@ guard it with an `if (env !== 'production')` or an Express basic-auth middleware
 - A forgotten setting cannot publish the API map of a production service.
 - When it is served on purpose, it is behind the same checks as the API.
 - A document is still built where it is not served (the CLI, the hub, `document()`).
+- A document that cannot be served says so (2026-12-23, record-39): one with a path attached
+  after its host added the routes (inside a ready hook after the host's, or while the application
+  runs) used to be missing from the server and from the viewer without a word; now that
+  `attach()` throws `leyyo.doc.late-document`, which names the two fixes: attach it before the
+  start or in a bootstrap hook, or give `path: false` to only build it.
 
-**doc-u18**
+**doc-u18** doc-t247 … doc-t252
 
 ## Viewers from the package, with no inline script
 

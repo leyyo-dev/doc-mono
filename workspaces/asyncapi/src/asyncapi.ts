@@ -6,6 +6,7 @@ import {
   Injectable,
   messagingPolicyTool,
   OnReady,
+  OnShutdown,
   provider,
   lazyRecords,
   registry,
@@ -19,6 +20,7 @@ import {
   type HandlerContext,
 } from '@leyyo/core';
 import {
+  apiDocAttachWatch,
   ApiDocProvider,
   apiDocServing,
   ApiDocSetup,
@@ -930,6 +932,17 @@ export class AsyncApiProvider extends ApiDocProvider<undefined> {
 @Injectable()
 export class AsyncApiHost {
   /**
+   * Refuses an AsyncAPI document with a path attached after `serve` added the routes: it would
+   * never be served (record-39). One with `path: false` is only built and is fine at any time.
+   * @throws {DeveloperError} `leyyo.doc.late-document`, to the caller of that `attach()`.
+   */
+  private readonly _refuseLate = (doc: ApiDocProvider): void => {
+    if (doc instanceof AsyncApiProvider && doc.path !== undefined) {
+      throw apiDocAttachWatch.late(doc, 'AsyncApiHost');
+    }
+  };
+
+  /**
    * Adds the routes of the documents when the application gets ready: after the bootstrap
    * hooks, which attach the server and the documents, and before `HttpServerHost` listens.
    * Nothing when `apiDocServing.isServed()` is off (`API_DOC_IS_SERVED`; outside a developer
@@ -947,6 +960,8 @@ export class AsyncApiHost {
       .list()
       .filter((p): p is AsyncApiProvider => p instanceof AsyncApiProvider && p.path !== undefined);
     if (docs.length === 0) {
+      // From here to the shutdown a document with a path cannot be served any more (record-39).
+      apiDocAttachWatch.watch(this._refuseLate);
       return;
     }
     const server = provider.find(HttpServerProvider);
@@ -977,5 +992,12 @@ export class AsyncApiHost {
         ),
       );
     }
+    apiDocAttachWatch.watch(this._refuseLate);
+  }
+
+  /** Ends the refusal of late documents with the application. */
+  @OnShutdown()
+  stop(): void {
+    apiDocAttachWatch.unwatch(this._refuseLate);
   }
 }

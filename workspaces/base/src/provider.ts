@@ -8,6 +8,7 @@ import {
   systemInfo,
 } from '@leyyo/core';
 import { apiDocServing } from './serving.ts';
+import { apiDocAttachWatch } from './attach-watch.ts';
 
 /** Leyyo options of every API document (`.doc(...)`). */
 export interface ApiDocOptions {
@@ -142,4 +143,12 @@ export interface ApiDocPreparation {
   readonly isPartial: boolean;
 }
 
-provider.defineArea<ApiDocProvider>({ area: 'api-doc', base: ApiDocProvider, multiple: true });
+provider.defineArea<ApiDocProvider>({
+  area: 'api-doc',
+  base: ApiDocProvider,
+  multiple: true,
+  // A host refuses a document it would have served, attached after its ready hook (record-39).
+  onAttach: (doc) => {
+    apiDocAttachWatch.added(doc);
+  },
+});

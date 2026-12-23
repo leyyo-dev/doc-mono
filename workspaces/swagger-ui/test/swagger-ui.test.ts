@@ -14,7 +14,7 @@ import {
   provider,
   type Lifecycle,
 } from '@leyyo/core';
-import { apiDocServing } from '@leyyo/doc';
+import { apiDocAttachWatch, apiDocServing } from '@leyyo/doc';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { OpenApiHost, OpenApiProvider } from '@leyyo/doc-openapi';
 import { SWAGGER_UI_DEFAULT_PATH, swaggerUi, SwaggerUiHost } from '@leyyo/doc-swagger-ui';
@@ -22,6 +22,7 @@ import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 import { startLifecycle } from '../../../test/support.ts';
 
 afterEach(() => {
+  apiDocAttachWatch.$testReset();
   httpServer.$testReset();
   provider.$testClear('http-server');
   provider.$testClear('api-doc');

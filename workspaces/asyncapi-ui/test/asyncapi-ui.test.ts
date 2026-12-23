@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { afterEach, describe, test, vi } from 'vitest';
-import { apiDocServing } from '@leyyo/doc';
+import { apiDocAttachWatch, apiDocServing } from '@leyyo/doc';
 import { strict as assert } from 'node:assert';
 import { packageGuard, provider, type DeveloperError, type Lifecycle } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
@@ -10,6 +10,7 @@ import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 import { startLifecycle } from '../../../test/support.ts';
 
 afterEach(() => {
+  apiDocAttachWatch.$testReset();
   httpServer.$testReset();
   provider.$testClear('http-server');
   provider.$testClear('api-doc');

@@ -8,6 +8,7 @@ import {
   deprecations,
   Injectable,
   OnReady,
+  OnShutdown,
   pipeline,
   provider,
   registry,
@@ -21,6 +22,7 @@ import {
   securityDocs,
 } from '@leyyo/core';
 import {
+  apiDocAttachWatch,
   ApiDocProvider,
   apiDocServing,
   ApiDocSetup,
@@ -1135,6 +1137,17 @@ function uploadSchema(node: TypeNode): JsonSchema {
 @Injectable()
 export class OpenApiHost {
   /**
+   * Refuses an OpenAPI document with a path attached after `serve` added the routes: it would
+   * never be served (record-39). One with `path: false` is only built and is fine at any time.
+   * @throws {DeveloperError} `leyyo.doc.late-document`, to the caller of that `attach()`.
+   */
+  private readonly _refuseLate = (doc: ApiDocProvider): void => {
+    if (doc instanceof OpenApiProvider && doc.path !== undefined) {
+      throw apiDocAttachWatch.late(doc, 'OpenApiHost');
+    }
+  };
+
+  /**
    * Adds the routes of the documents when the application gets ready: after the bootstrap
    * hooks, which attach the server and the documents, and before `HttpServerHost` listens. Each
    * served document is linked from every answer of the controllers' routes:
@@ -1157,6 +1170,8 @@ export class OpenApiHost {
       .list()
       .filter((p): p is OpenApiProvider => p instanceof OpenApiProvider && p.path !== undefined);
     if (docs.length === 0) {
+      // From here to the shutdown a document with a path cannot be served any more (record-39).
+      apiDocAttachWatch.watch(this._refuseLate);
       return;
     }
     const server = provider.find(HttpServerProvider);
@@ -1190,5 +1205,12 @@ export class OpenApiHost {
         ),
       );
     }
+    apiDocAttachWatch.watch(this._refuseLate);
+  }
+
+  /** Ends the refusal of late documents with the application. */
+  @OnShutdown()
+  stop(): void {
+    apiDocAttachWatch.unwatch(this._refuseLate);
   }
 }

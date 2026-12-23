@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.34 (2026-12-23)
+
+a provider attached after the host mounted joins (ws, grpc) or is refused with a named error (api-doc) (record-39)
+
 ## 2.0.33 (2026-12-17)
 
 bodyMediaTypes of RouteDoc (entity-37)

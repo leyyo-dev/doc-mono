@@ -82,6 +82,7 @@ export {
 export { apiDocHub, type ApiDocHub, type DeclaredApiDoc } from './api-doc-hub.ts';
 export { apiDocCli, type ApiDocCli, type CliDefinition, type CliRequest } from './api-doc-cli.ts';
 export { ApiDocConfig } from './api-doc.config.ts';
+export { apiDocAttachWatch, type ApiDocAttachWatch } from './attach-watch.ts';
 export {
   apiDocServing,
   type ApiDocBuild,

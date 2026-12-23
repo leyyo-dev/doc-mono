@@ -208,3 +208,42 @@ with JSON Schemas, read from `plugs` of the provider in `provider.list()` of `@l
   by `PickType` and the like. `bind` refuses a field whose `@IsState` names another machine.
 - Information, not validation: the document shows the possible moves, guards and actions by name;
   guards decide at run time.
+
+## A document attached after its host added the routes (2026-12-23, record-39)
+
+Decided by the agent that did the todo item, not by the user yet.
+
+- The hosts of the `api-doc` area (`OpenApiHost`, `AsyncApiHost`, and the viewers) have no
+  bootstrap hook: they add their routes at `ready`, before `HttpServerHost`, so a document
+  attached in any bootstrap hook is served (doc-t107, doc-t247). The trap of record-39 was one
+  stage later: a document with a path attached after the host's ready hook (inside a ready hook
+  that runs after it, or while the application runs) got no route, no `service-desc` link and no
+  place in a viewer, without a word.
+- **It is refused, not served late**, unlike the servers of leyyo/websocket-mono and
+  leyyo/grpc-mono and the MQTT broker, which join: `leyyo.doc.late-document`, a developer error
+  thrown by that `attach()`. Why:
+  - The routes go to the HTTP server provider once, before it mounts and listens
+    (`HttpServerProvider.addRoute`: "called for every route before `listen`"); a framework such
+    as Fastify takes no route after it listens, so serving a late document would work on some
+    providers and at some moments only.
+  - What was built from the documents at `ready` cannot take one more: the list of Swagger UI
+    and of the AsyncAPI viewer (their `init.js`), the `Link: rel="service-desc"` of every answer,
+    the pages named to the API catalog.
+  - A document is a description of the application, known at the start; there is no setup in
+    which it can only be attached later. The fix is one line moved, and the error names it.
+- **Where.** `onAttach` of the area (`provider.defineArea`) tells `apiDocAttachWatch`
+  (`workspaces/base/src/attach-watch.ts`, `@internal`, exported for the hosts). The area is
+  `multiple` and each format has its host, so the watch holds several listeners, unlike the watch
+  of an area with one provider: a host watches from the end of its `serve` (also when it found no
+  document) to its new `@OnShutdown` hook `stop`, and refuses only the documents of its own
+  format that have a path (doc-t249, doc-t251). `testResets` ends every watch.
+- **Not refused:** a document with `path: false` (only built: the CLI, the hub, `document()`); any
+  document where nothing is served (`API_DOC_IS_SERVED` off, doc-t250) or whose host is not in the
+  container, where nothing is lost; a document of a format no host of the application serves.
+- **At the attach, not at `verify`:** the stack of the error is the line to move, and a document
+  attached while the application runs is past every verify hook.
+- The refused document stays in the area (the core keeps a provider whose `onAttach` threw): it
+  can still be built, and is not served.
+- A host called by hand (`new OpenApiHost().serve()`) refuses until its `stop()` or a test reset;
+  two tests that attached a second document after a hand `serve` stop the host first (doc-t97,
+  doc-t37).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.21 (2026-12-23)
+
+a provider attached after the host mounted joins (ws, grpc) or is refused with a named error (api-doc) (record-39)
+
 ## 2.0.20 (2026-12-23)
 
 doc: the viewers list their files in leyyo.bundleFiles and the fix of viewer.not-installed names it (common-1550)

@@ -37,7 +37,15 @@ import {
   typeRecords,
   securityDocs,
 } from '@leyyo/core';
-import { apiDocServing, Description, Example, leyyoKeyword, Summary, Tag } from '@leyyo/doc';
+import {
+  apiDocAttachWatch,
+  apiDocServing,
+  Description,
+  Example,
+  leyyoKeyword,
+  Summary,
+  Tag,
+} from '@leyyo/doc';
 import {
   ERROR_SCHEMA,
   OPENAPI_DEFAULT_PATH,
@@ -253,6 +261,7 @@ function componentOf(doc: Doc, schema: JsonSchemaLike | undefined): JsonSchemaLi
 }
 
 afterEach(() => {
+  apiDocAttachWatch.$testReset();
   answerLinks.$testReset();
   httpServer.$testReset();
   provider.$testClear('http-server');
@@ -1174,6 +1183,8 @@ describe('serving', () => {
     const host = new OpenApiHost();
     OpenApiProvider.create('plain').doc({ path: false }).attach();
     host.serve();
+    // A document with a path attached after the host served is refused (doc-t248).
+    host.stop();
     OpenApiProvider.create().doc({ path: '/openapi.json' }).attach();
     assert.equal(
       testTool.codeOf(() => {
