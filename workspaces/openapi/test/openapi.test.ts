@@ -368,6 +368,17 @@ describe('document', () => {
     );
   });
 
+  test('[doc-t253] limit and offset of a list are optional in the document, with the defaults the route uses (nvl-1031)', () => {
+    const list = document()['paths']?.['/orders']?.['get'] ?? {};
+    const paging = (list['parameters'] as Record<string, unknown>[])
+      .filter((p) => p['name'] === 'limit' || p['name'] === 'offset')
+      .map((p) => [p['name'], p['required'], (p['schema'] as Record<string, unknown>)['default']]);
+    testMatch.same(paging, [
+      ['limit', false, 20],
+      ['offset', false, 0],
+    ]);
+  });
+
   test('[doc-t84] a list answers with items and pagination, without paging headers', () => {
     const doc = document();
     const answer = (
