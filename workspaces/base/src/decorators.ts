@@ -25,7 +25,7 @@ export const DOC_CATEGORY = 'doc';
 registry.defineCategory(DOC_CATEGORY);
 
 const summaryDef = builtin('leyyo.doc.Summary', () =>
-  registry.define<string>({
+  registry.define<string, 'method'>({
     fqn: 'leyyo.doc.Summary',
     targets: ['method'],
     category: DOC_CATEGORY,
@@ -33,7 +33,7 @@ const summaryDef = builtin('leyyo.doc.Summary', () =>
 );
 
 const descriptionDef = builtin('leyyo.doc.Description', () =>
-  registry.define<string>({
+  registry.define<string, 'class' | 'method' | 'field' | 'accessor'>({
     fqn: 'leyyo.doc.Description',
     targets: ['class', 'method', 'field', 'accessor'],
     category: DOC_CATEGORY,
@@ -278,7 +278,7 @@ class WidgetCheck {
 const widgetCheck = new WidgetCheck();
 
 const widgetDef = builtin('leyyo.doc.Widget', () =>
-  registry.define<WidgetOptions>({
+  registry.define<WidgetOptions, 'class' | 'field' | 'accessor'>({
     fqn: 'leyyo.doc.Widget',
     targets: ['class', 'field', 'accessor'],
     category: DOC_CATEGORY,
@@ -318,24 +318,26 @@ export const Tag = tagDef.factory((...names: string[]) => tagDef.decorate(names)
  * class, an unknown key, layout, mode, access or card place, a text given instead of `true`, or
  * a section inside an unknown one or inside itself.
  */
-export const Widget = widgetDef.factory((options: WidgetOptions): UniversalDecorator => {
-  // Made at once, so wrong options fail when the factory is called.
-  const decorate = widgetDef.decorate(options);
-  return (value, context) => {
-    const isForm = 'form' in options;
-    if (isForm !== (context.kind === 'class')) {
-      throw widgetError(
-        isForm
-          ? `@Widget({ form }) describes a DTO class, not the ${context.kind} ${String(context.name)}`
-          : `@Widget on the class ${String(context.name)} takes { form }`,
-        isForm
-          ? 'Put @Widget({ form: { sections } }) on the class, and the field options on its fields.'
-          : "Write @Widget({ form: { sections: 'tabs' } }) on the class.",
-      );
-    }
-    decorate(value, context);
-  };
-});
+export const Widget = widgetDef.factory(
+  (options: WidgetOptions): UniversalDecorator<'class' | 'field' | 'accessor'> => {
+    // Made at once, so wrong options fail when the factory is called.
+    const decorate = widgetDef.decorate(options);
+    return (value, context) => {
+      const isForm = 'form' in options;
+      if (isForm !== (context.kind === 'class')) {
+        throw widgetError(
+          isForm
+            ? `@Widget({ form }) describes a DTO class, not the ${context.kind} ${String(context.name)}`
+            : `@Widget on the class ${String(context.name)} takes { form }`,
+          isForm
+            ? 'Put @Widget({ form: { sections } }) on the class, and the field options on its fields.'
+            : "Write @Widget({ form: { sections: 'tabs' } }) on the class.",
+        );
+      }
+      decorate(value, context);
+    };
+  },
+);
 
 /** What the doc decorators say about a class or one of its members. */
 export interface DocInfo {
