@@ -706,7 +706,7 @@ describe('schema', () => {
   });
 
   test('[doc-t226] class rules of a DTO go into its allOf; one without keywords is listed (doc-8)', () => {
-    const NeedsOne = defineValidator<readonly string[]>({
+    const NeedsOne = defineValidator<readonly string[], 'class'>({
       fqn: 'com.test.doc.NeedsOne',
       targets: ['class'],
       message: 'Must have one of {{names}}',
@@ -718,14 +718,14 @@ describe('schema', () => {
             : undefined,
       },
     });
-    const NeedsAll = defineValidator<readonly string[]>({
+    const NeedsAll = defineValidator<readonly string[], 'class'>({
       fqn: 'com.test.doc.NeedsAll',
       targets: ['class'],
       message: 'Must have {{names}}',
       check: () => undefined,
       properties: { 'json-schema': (names) => ({ required: names }) },
     });
-    const Unwritten = defineValidator<number>({
+    const Unwritten = defineValidator<number, 'class'>({
       fqn: 'com.test.doc.Unwritten',
       targets: ['class'],
       message: 'Never',
