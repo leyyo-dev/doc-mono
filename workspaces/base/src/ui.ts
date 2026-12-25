@@ -7,6 +7,7 @@ import {
   isShape,
   type AnyClass,
   type FieldSpec,
+  type FieldValidator,
   type TypeNode,
 } from '@leyyo/core';
 import {
@@ -39,6 +40,7 @@ import {
 import { docOf, widgetOptions } from './decorators.ts';
 import { leyyoKeyword } from './leyyo-keyword.ts';
 import { SchemaBuilder, type JsonSchema } from './schema.ts';
+import { ruleWidgets } from './rule-widgets.ts';
 import { typeWidgets } from './type-widgets.ts';
 import { uiOverlayTool } from './ui-overlay.tool.ts';
 
@@ -154,6 +156,7 @@ class UiBuilder {
         field.isRequired,
         fieldWidget,
         this._default(cls, field.spec),
+        field.spec.validators,
       );
     }
     this._checkConditions(name, properties);
@@ -274,6 +277,7 @@ class UiBuilder {
     isRequired: boolean,
     widget: FieldWidget | undefined,
     fallback: unknown,
+    validatorsOf: readonly FieldValidator[],
   ): UiProperty {
     const { schema, isNullable } = this._unwrap(owner, field, given);
     const extension = objectOf(given[LEYYO_KEYWORD]) ?? {};
@@ -293,7 +297,7 @@ class UiBuilder {
     const key = `property.${field}`;
     const widgets: readonly [WidgetType, ...WidgetType[]] =
       widget?.type === undefined
-        ? this._widgets(schema, extension, itemNode, item !== undefined)
+        ? this._widgets(schema, extension, itemNode, item !== undefined, validatorsOf)
         : [widget.type];
     if (widget?.type === undefined && widget?.options !== undefined) {
       // The widget came from the field's type: its options are checked against it here (doc-207).
@@ -670,14 +674,15 @@ class UiBuilder {
 
   /**
    * The widgets of a field when the DTO fixes none, the default first: the ones its validators
-   * name (`x-leyyo.widgets`), else the ones of its type (`typeWidgets`), else `WIDGET_CHOICES` by
-   * the kind of its schema.
+   * name (`x-leyyo.widgets`), else the ones of its type (`typeWidgets`), else the ones of
+   * the rule of a text (`ruleWidgets`), else `WIDGET_CHOICES` by the kind of its schema.
    */
   private _widgets(
     schema: JsonSchema,
     extension: Readonly<Record<string, unknown>>,
     node: TypeNode,
     isDto: boolean,
+    validators: readonly FieldValidator[],
   ): readonly [WidgetType, ...WidgetType[]] {
     const named = extension['widgets'];
     if (
@@ -688,7 +693,12 @@ class UiBuilder {
       return named as unknown as readonly [WidgetType, ...WidgetType[]];
     }
     const ofType = node.kind === 'ref' ? typeWidgets.of(node.name) : undefined;
-    return ofType ?? WIDGET_CHOICES[this._kind(schema, extension, isDto)];
+    if (ofType !== undefined) {
+      return ofType;
+    }
+    const kind = this._kind(schema, extension, isDto);
+    const ofRule = kind === 'text' || kind === 'secret' ? ruleWidgets.of(validators) : undefined;
+    return ofRule ?? WIDGET_CHOICES[kind];
   }
 
   /** The kind of the schema of a field, the key of its widgets in `WIDGET_CHOICES`. */

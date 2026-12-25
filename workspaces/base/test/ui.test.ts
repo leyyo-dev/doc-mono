@@ -2,6 +2,15 @@ import fs from 'node:fs';
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  IsCountry,
+  IsCronExpression,
+  IsCurrency,
+  IsHexColor,
+  IsLanguage,
+  IsPassword,
+} from '@leyyo/rule-format';
+import { IsIsoTime, IsPhoneNumber } from '@leyyo/rule-validator';
+import {
   defineLiteral,
   definePipe,
   DeveloperError,
@@ -355,6 +364,45 @@ class Price {
   isOn!: boolean;
 }
 
+@Fqn('com.test.ui.CheckedTexts')
+@Dto()
+class CheckedTexts {
+  @Field('leyyo.core.PlainText')
+  @IsPhoneNumber()
+  phone!: string;
+  @Field('leyyo.core.PlainText')
+  @IsCountry()
+  country!: string;
+  @Field('leyyo.core.PlainText')
+  @IsCountry({ alpha: 3 })
+  country3!: string;
+  @Field('leyyo.core.PlainText')
+  @IsCurrency()
+  currency!: string;
+  @Field('leyyo.core.PlainText')
+  @IsLanguage()
+  language!: string;
+  @Field('leyyo.core.PlainText')
+  @IsHexColor()
+  color!: string;
+  @Field('leyyo.core.PlainText')
+  @IsCronExpression()
+  schedule!: string;
+  @Field('leyyo.core.PlainText | null')
+  @IsIsoTime()
+  opensAt!: string | null;
+  @Field('leyyo.core.PlainText')
+  @IsPassword()
+  password!: string;
+  @Field('leyyo.core.PlainText[]')
+  @IsCountry.items()
+  countries!: string[];
+  @Field('leyyo.core.PlainText')
+  @IsCountry()
+  @Widget({ type: 'textarea' })
+  fixed!: string;
+}
+
 /** The overlay of Account, valid, with what a test adds. */
 const overlayOf = (extra: Record<string, unknown> = {}): UiOverlay => ({
   formatVersion: 1,
@@ -374,6 +422,29 @@ describe('UI descriptor: widgets and overlays', () => {
       }),
       'leyyo.doc.invalid-widget',
     );
+  });
+
+  test('[doc-t259] a text a leyyo rule checks takes the widget of the rule, the others of a text after it; a password only its own', () => {
+    const p = uiOf(CheckedTexts).properties;
+    const widgetOf = (field: string): unknown => p[field]?.widget;
+    testMatch.same(Object.fromEntries(Object.keys(p).map((field) => [field, widgetOf(field)])), {
+      phone: 'phone',
+      country: 'country',
+      country3: 'text',
+      currency: 'currency',
+      language: 'language',
+      color: 'color',
+      schedule: 'cron',
+      opensAt: 'time',
+      password: 'password',
+      countries: 'tags',
+      fixed: 'textarea',
+    });
+    testMatch.same(p['password']?.widgets, ['password']);
+    testMatch.same(p['country']?.widgets, [
+      'country',
+      ...WIDGET_CHOICES.text.filter((w) => w !== 'country'),
+    ]);
   });
 
   test('[doc-t196] an overlay changes how the DTO is shown: widgets, groups, order, texts, list, card, narrower modes', () => {

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc",
-  "version": "2.0.56",
+  "version": "2.0.57",
   "description": "The api-doc area of the Leyyo platform for Node.js: its providers' base, the doc decorators and the JSON Schema of types and DTOs",
   "keywords": [
     "leyyo",
@@ -64,6 +64,8 @@
     "@leyyo/core": "^2.0.297",
     "@leyyo/doc-types": "*",
     "@leyyo/http": "^2.0.52",
+    "@leyyo/rule-format": "^2.0.21",
+    "@leyyo/rule-validator": "^2.0.32",
     "@leyyo/server": "^2.0.93",
     "@leyyo/test": "^2.0.0",
     "vitest": "^5.0.5"
