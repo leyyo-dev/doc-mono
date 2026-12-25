@@ -10,6 +10,7 @@ const WIDGETS: Readonly<Record<string, WidgetType>> = {
   'leyyo.rule.IsHexColor': 'color',
   'leyyo.rule.IsCronExpression': 'cron',
   'leyyo.rule.IsIsoTime': 'time',
+  'leyyo.core.TimeZone': 'time-zone',
   'leyyo.caller.IsTimeZone': 'time-zone',
 };
 const PASSWORD = 'leyyo.rule.IsPassword';

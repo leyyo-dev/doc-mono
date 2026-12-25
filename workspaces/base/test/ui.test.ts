@@ -401,6 +401,15 @@ class CheckedTexts {
   @IsCountry()
   @Widget({ type: 'textarea' })
   fixed!: string;
+  // A rule written as the type of the field.
+  @Field('leyyo.core.TimeZone | null')
+  zone!: string | null;
+  @Field('leyyo.rule.IsCountry')
+  home!: string;
+  @Field('leyyo.rule.IsCountry<{ alpha: 3 }>')
+  home3!: string;
+  @Field('leyyo.rule.IsPassword')
+  pin!: string;
 }
 
 /** The overlay of Account, valid, with what a test adds. */
@@ -439,6 +448,10 @@ describe('UI descriptor: widgets and overlays', () => {
       password: 'password',
       countries: 'tags',
       fixed: 'textarea',
+      zone: 'time-zone',
+      home: 'country',
+      home3: 'text',
+      pin: 'password',
     });
     testMatch.same(p['password']?.widgets, ['password']);
     testMatch.same(p['country']?.widgets, [

@@ -319,7 +319,7 @@ ui.properties['code'];
   of a leyyo rule on a text, before the other widgets of a text (doc-t259): `phone` for
   `@IsPhoneNumber`, `country` for `@IsCountry` (not with `alpha: 3`), `currency` for `@IsCurrency`,
   `language` for `@IsLanguage`, `color` for `@IsHexColor`, `cron` for `@IsCronExpression`, `time` for
-  `@IsIsoTime`, `time-zone` for `@IsTimeZone`, and only `password` for `@IsPassword`; else
+  `@IsIsoTime`, `time-zone` for `@IsTimeZone` and `leyyo.core.TimeZone`, and only `password` for `@IsPassword`; else
   `WIDGET_CHOICES` of `@leyyo/doc-types` by the kind of its schema (`text`, `email`, `values`,
   `number`, `boolean`, `dto-list`, `ref`, ...).
 - An overlay (`UiOverlay`, doc-t196, doc-t197) is how a designer changes the view of a DTO: a
