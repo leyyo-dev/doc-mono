@@ -18,6 +18,7 @@ import {
   Field,
   Fqn,
   generic,
+  literalType,
   Input,
   intersectionType,
   Lazy,
@@ -864,6 +865,53 @@ describe('document', () => {
     ]);
     assert.equal(search['requestBody'], undefined);
     assert.ok('422' in (search['responses'] as object));
+  });
+
+  test('[doc-t257] a utility type in an expression is written with the fields of the class it makes', () => {
+    @Fqn('com.test.openapi.Bike')
+    class BikeDto {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @Field('leyyo.core.Integer')
+      gears!: number;
+    }
+    @HttpApi('/bikes')
+    class BikeApi {
+      @Post('/:id')
+      @Input(generic('Partial', BikeDto))
+      @Output('undefined')
+      change(input: unknown): Promise<void> {
+        return contract(input);
+      }
+      @Post('/picked')
+      @Input(generic('Required', generic('Pick', BikeDto, literalType('gears'))))
+      @Output('undefined')
+      pick(input: unknown): Promise<void> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class BikeController extends BikeApi {}
+    const doc = OpenApiProvider.create()
+      .openapi({ samples: false })
+      .attach()
+      .document([BikeController]) as Doc;
+    const schemaOf = (path: string): Record<string, unknown> => {
+      const body = doc['paths']?.[path]?.['post']?.['requestBody'] as {
+        content: Record<string, { schema: { $ref: string } }>;
+      };
+      const name = body.content['application/json']?.schema.$ref.split('/').at(-1) ?? '';
+      const { schemas } = doc['components'] as unknown as {
+        schemas: Record<string, Record<string, unknown>>;
+      };
+      return schemas[name] ?? {};
+    };
+    const partial = schemaOf('/bikes/{id}');
+    testMatch.same(Object.keys(partial['properties'] as object), ['name', 'gears']);
+    assert.equal(partial['required'], undefined);
+    const picked = schemaOf('/bikes/picked');
+    testMatch.same(Object.keys(picked['properties'] as object), ['gears']);
+    testMatch.same(picked['required'], ['gears']);
   });
 
   test('[doc-t93] a format type gives its format and its canonical pipe, its validator alone the format (site validators)', () => {

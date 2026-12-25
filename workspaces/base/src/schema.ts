@@ -1,4 +1,5 @@
 import {
+  classNode,
   classOfNode,
   contractNames,
   deprecations,
@@ -6,6 +7,13 @@ import {
   fieldsOf,
   formatType,
   genericsOf,
+  IntersectionType,
+  isDto,
+  MergePatchType,
+  OmitType,
+  PartialType,
+  PickType,
+  RequiredType,
   resolveType,
   scopeNodeOf,
   substituteType,
@@ -14,6 +22,7 @@ import {
   type AnyClass,
   type ContractNameScope,
   type Deprecation,
+  type DtoClass,
   type FieldPipe,
   type FieldSpec,
   type FieldValidator,
@@ -160,6 +169,56 @@ const isOtherSide = (schema: JsonSchema, direction: PropertyDirection): boolean 
   schema[direction === 'output' ? 'writeOnly' : 'readOnly'] === true;
 
 const COLLECTIONS = ['Array', 'List', 'Set'];
+
+/** The field names a `Pick` or `Omit` gives: a string literal or a union of them. */
+const keysOf = (node: TypeNode | undefined): never[] => {
+  const items = node?.kind === 'union' ? node.items : node === undefined ? [] : [node];
+  return items.flatMap((i) => (i.kind === 'literal' ? [i.value as never] : []));
+};
+
+/** How a utility type of a type expression makes its class, as the core reads a value of it. */
+const MAPPED: Readonly<Record<string, (base: DtoClass, args: readonly TypeNode[]) => DtoClass>> = {
+  Partial: (base) => PartialType(base),
+  MergePatch: (base) => MergePatchType(base),
+  Required: (base) => RequiredType(base),
+  Pick: (base, args) => PickType(base, keysOf(args[1])),
+  Omit: (base, args) => OmitType(base, keysOf(args[1])),
+};
+
+/** The classes made of utility types, by the type expression: each made once. */
+const MAPPED_CLASSES = new Map<string, DtoClass>();
+
+/**
+ * The DTO class of a type: a class, a utility type over one (`Partial<OrderDto>`,
+ * `Pick<OrderDto, 'id'>`) or an intersection inside one; `undefined` for anything else.
+ */
+function dtoOf(node: TypeNode | undefined): DtoClass | undefined {
+  if (node?.kind === 'intersection') {
+    const classes = node.items.map((i) => dtoOf(i));
+    return classes.every((c) => c !== undefined)
+      ? classes.reduce((a, b) => IntersectionType(a, b))
+      : undefined;
+  }
+  if (node?.kind !== 'ref') {
+    return undefined;
+  }
+  const make = MAPPED[node.name];
+  if (make === undefined || node.args.length === 0) {
+    const cls = node.args.length === 0 ? classOfNode(node) : undefined;
+    return cls !== undefined && isDto(cls) ? (cls as DtoClass) : undefined;
+  }
+  const key = formatType(node);
+  const known = MAPPED_CLASSES.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const base = dtoOf(node.args[0]);
+  const made = base === undefined ? undefined : make(base, node.args);
+  if (made !== undefined) {
+    MAPPED_CLASSES.set(key, made);
+  }
+  return made;
+}
 const KEYED = ['Map', 'Record'];
 
 /** Where the rules of a scope go in the schema of a field. */
@@ -507,6 +566,11 @@ export class SchemaBuilder {
     const cls = classOfNode(node) as AnyClass | undefined;
     if (cls !== undefined) {
       return this._classRef(cls, node);
+    }
+    // `Partial<OrderDto>` and its kin are written as the class they make.
+    const mapped = node.name in MAPPED ? dtoOf(node) : undefined;
+    if (mapped !== undefined) {
+      return this._node(classNode(mapped));
     }
     let def: TypeDef;
     try {

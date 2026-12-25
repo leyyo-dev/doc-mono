@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.45 (2026-12-25)
+
+doc: utility types and inherited fields of the DTOs in the API document
+
 ## 2.0.43 (2026-12-23)
 
 ranges raised

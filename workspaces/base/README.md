@@ -308,7 +308,8 @@ ui.properties['code'];
   `index.json` (`{ formatVersion, items: [{ name, hash, file }] }`), into
   `src/assets/leyyo/ui/` of the types package (`workspaces/types`) of a monorepo, which front
   ends depend on, else of the project (`--out` for another folder); the files of DTOs that are
-  gone are removed (doc-t190, doc-t191). Commit the folder; `leyyo ui --check` fails when it is
+  gone (listed in the `index.json` of the last run) are removed (doc-t190, doc-t191); a file the
+  command did not write stays, and an `index.json` of something else stops it (doc-t254, doc-t255). Commit the folder; `leyyo ui --check` fails when it is
   out of date. The package exports it with `"./ui/*": "./dist/assets/leyyo/ui/*"` (the command
   warns when a published package does not), so a front end imports `@velo/order-types/ui/velo.order.Order.json`.
 - `widgets` of a property (doc-t195): the widgets it may be shown with, `widget` (the default)

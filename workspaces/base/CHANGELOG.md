@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.56 (2026-12-25)
+
+doc: utility types and inherited fields of the DTOs in the API document
+
 ## 2.0.53 (2026-12-23)
 
 a provider attached after the host mounted joins (ws, grpc) or is refused with a named error (api-doc) (record-39)

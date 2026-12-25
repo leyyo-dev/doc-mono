@@ -468,6 +468,10 @@ describe('leyyo ui', () => {
     const folder = vitestKit.tempFolder({
       'dist/line.js': 'export const Line = globalThis.leyyoUiLine;\n',
       'ui/com.test.ui.Gone.json': '{}\n',
+      'ui/index.json': JSON.stringify({
+        formatVersion: 1,
+        items: [{ name: 'com.test.ui.Gone', hash: 'x', file: 'com.test.ui.Gone.json' }],
+      }),
     });
     const out = folder.pathOf('ui');
     const requestOf = (args: readonly string[]): CliRequest => ({
@@ -495,6 +499,47 @@ describe('leyyo ui', () => {
       uiFiles.run(missing),
       testMatch.error({ code: 'leyyo.doc.cli.not-built' }),
     );
+  });
+});
+
+describe('leyyo ui: files of others in the folder', () => {
+  test('[doc-t254] a .json the command did not write stays and is no difference for --check', async () => {
+    (globalThis as Record<string, unknown>)['leyyoUiLine'] = Line;
+    const folder = vitestKit.tempFolder({
+      'dist/line.js': 'export const Line = globalThis.leyyoUiLine;\n',
+      'package.json': '{ "name": "mine" }\n',
+      'odd.json/keep.txt': 'x',
+    });
+    const requestOf = (args: readonly string[]): CliRequest => ({
+      command: 'ui',
+      args: [...args, '--out', folder.path],
+      project: {},
+      definitions: [{ kind: 'dto', name: 'Line', dir: folder.path, file: 'src/line.ts' }],
+    });
+    await uiFiles.run(requestOf([]));
+    await uiFiles.run(requestOf([]));
+    await uiFiles.run(requestOf(['--check']));
+    assert.equal(fs.readFileSync(folder.pathOf('package.json'), 'utf8'), '{ "name": "mine" }\n');
+    assert.ok(fs.existsSync(folder.pathOf('odd.json/keep.txt')));
+    assert.ok(fs.existsSync(folder.pathOf('com.test.ui.Line.json')));
+  });
+
+  test('[doc-t255] an index.json of something else is never replaced', async () => {
+    (globalThis as Record<string, unknown>)['leyyoUiLine'] = Line;
+    const folder = vitestKit.tempFolder({
+      'dist/line.js': 'export const Line = globalThis.leyyoUiLine;\n',
+      'index.json': '{ "mine": true }\n',
+    });
+    await assert.rejects(
+      uiFiles.run({
+        command: 'ui',
+        args: ['--out', folder.path],
+        project: {},
+        definitions: [{ kind: 'dto', name: 'Line', dir: folder.path, file: 'src/line.ts' }],
+      }),
+      testMatch.error({ code: 'leyyo.doc.ui.foreign-index' }),
+    );
+    assert.equal(fs.readFileSync(folder.pathOf('index.json'), 'utf8'), '{ "mine": true }\n');
   });
 });
 

@@ -24,7 +24,8 @@ const log = logger.named('leyyo.doc.UiFiles');
  * Writes the UI descriptors of a project's DTOs (`leyyo ui`): one `<fqn>.json` per DTO and an
  * `index.json`, into `workspaces/types/src/assets/leyyo/ui/` of a monorepo (the `{name}-types`
  * package front ends depend on), else into `src/assets/leyyo/ui/` of the project; `--out` gives
- * another folder. Files of DTOs that are gone are removed. The overlays of a designer
+ * another folder. Files of DTOs that are gone (listed in the index of the last run) are removed;
+ * files the command did not write stay. The overlays of a designer
  * (`src/assets/leyyo/ui-overlay/<fqn>.json` of the package of the DTO) go on top. With `--check` nothing is written and
  * an out-of-date folder is the developer error `leyyo.doc.ui.out-of-date`.
  */
@@ -215,6 +216,40 @@ class UiFilesImpl implements UiFiles {
     return classes;
   }
 
+  /**
+   * The descriptors the command wrote into the folder before: those its index lists. Any other file
+   * there (a `package.json` of `--out .`, a hand-written one) is not its own and stays.
+   * @throws {DeveloperError} `leyyo.doc.ui.foreign-index`: the `index.json` is not one of the command.
+   */
+  private _written(folder: string): ReadonlySet<string> {
+    const where = path.join(folder, INDEX);
+    if (!fs.existsSync(where)) {
+      return new Set();
+    }
+    let index: unknown;
+    try {
+      index = JSON.parse(fs.readFileSync(where, 'utf8'));
+    } catch {
+      // A merge left its marks in it: it is written again, and nothing is removed.
+      return new Set();
+    }
+    const items = (index as { readonly items?: unknown } | null)?.items;
+    if (!Array.isArray(items)) {
+      throw new DeveloperError(
+        'leyyo.doc.ui.foreign-index',
+        'The folder has an index.json of something else',
+        {
+          file: where,
+          hint: 'leyyo ui writes an index.json next to the descriptors and would replace this one.',
+          fix: 'Give a folder of its own: leyyo ui --out src/assets/leyyo/ui.',
+        },
+      );
+    }
+    return new Set(
+      items.map((i: unknown) => String((i as { readonly file?: unknown } | null)?.file)),
+    );
+  }
+
   /** The names of the files that differ from the folder: new, changed or gone. */
   private _stale(folder: string, files: ReadonlyMap<string, string>): readonly string[] {
     const present = fs.existsSync(folder)
@@ -224,7 +259,8 @@ class UiFilesImpl implements UiFiles {
       const file = path.join(folder, name);
       return !fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text;
     });
-    const gone = present.filter((f) => !files.has(f));
+    const own = this._written(folder);
+    const gone = present.filter((f) => own.has(f) && !files.has(f));
     return [...changed.map(([name]) => name), ...gone].sort();
   }
 }
