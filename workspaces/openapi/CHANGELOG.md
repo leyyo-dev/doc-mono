@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.47 (2026-12-26)
+
+doc-openapi: the body example of a filter request is one its route takes (nvl-1031, doc-t261)
+
 ## 2.0.45 (2026-12-25)
 
 doc: utility types and inherited fields of the DTOs in the API document

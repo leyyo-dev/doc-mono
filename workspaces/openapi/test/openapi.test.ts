@@ -63,6 +63,7 @@ import {
   Header,
   HttpApi,
   HttpList,
+  httpListFilter,
   PageQuery,
   Patch,
   Path,
@@ -667,6 +668,49 @@ describe('document', () => {
     assert.equal(typeof body['count'], 'number');
     assert.ok(!('unknown' in body));
     assert.ok(!('token' in body));
+  });
+
+  test('[doc-t261] the body example of a filter request of httpListFilter.requestOf is one its route takes; an @Example of its own wins (nvl-1031)', () => {
+    const CustomerFilter = httpListFilter.requestOf('doctest.CustomerFilter', {
+      points: { type: 'number' },
+      name: { type: 'text' },
+    });
+    @Example({ where: [{ name: 'name', op: 'eq', values: ['Ada'] }] })
+    class OwnFilter extends httpListFilter.requestOf('doctest.OwnFilter', {
+      name: { type: 'text' },
+    }) {}
+    @HttpApi('/customers')
+    class CustomerApi {
+      @Post('/filter')
+      @Input(CustomerFilter)
+      @Output('undefined')
+      filter(input: InstanceType<typeof CustomerFilter>): Promise<void> {
+        return contract(input);
+      }
+      @Post('/own')
+      @Input(OwnFilter)
+      @Output('undefined')
+      own(input: OwnFilter): Promise<void> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class CustomerController extends CustomerApi {}
+    const doc = OpenApiProvider.create().attach().document([CustomerController]) as Doc;
+    const bodyOf = (path: string): Record<string, unknown> | undefined =>
+      (
+        doc['paths']?.[path]?.['post']?.['requestBody'] as {
+          content: Record<string, { example: Record<string, unknown> }>;
+        }
+      ).content['application/json']?.example;
+    // The fields the example leaves out (the free text of `query`) are filled by the samples.
+    testMatch.like(bodyOf('/customers/filter'), {
+      where: [{ name: 'points', op: 'gte', values: [1] }],
+      orderBy: [{ name: 'points', direction: 'asc' }],
+    });
+    assert.deepEqual(bodyOf('/customers/own')?.['where'], [
+      { name: 'name', op: 'eq', values: ['Ada'] },
+    ]);
   });
 
   test('[doc-t92] the versions of one method and path are one operation, a media type per version', () => {

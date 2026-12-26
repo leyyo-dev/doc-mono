@@ -40,6 +40,7 @@ import {
 } from '@leyyo/doc';
 import {
   HttpList,
+  httpListFilter,
   inputShapes,
   joinPath,
   mediaVersion,
@@ -493,10 +494,12 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
     const tags = [...new Set([...classDoc.tags, ...doc.tags])];
     const inputClass = inputClassOf(route);
     const input = inputClass === undefined ? [] : this._inputOf(route, inputClass, builder);
-    // An object `@Example` of the input class gives the values of the fields it names.
-    const given = (inputClass === undefined ? [] : docOf(inputClass).examples).find(
-      (e): e is Record<string, unknown> => typeof e === 'object' && e !== null,
-    );
+    // An object `@Example` of the input class gives the values of the fields it names; a filter
+    // request of `httpListFilter.requestOf` without one gives a body its route takes (nvl-1031).
+    const given =
+      (inputClass === undefined ? [] : docOf(inputClass).examples).find(
+        (e): e is Record<string, unknown> => typeof e === 'object' && e !== null,
+      ) ?? httpListFilter.exampleOf(inputClass);
     // An input typed by an expression (`intersectionType(generic('Partial', Dto), toNode(IdDto))`)
     // is one value: the body or the query as it is, the path parameters added by name (doc-173).
     const value =
