@@ -146,7 +146,10 @@ keeps what is there and adds or replaces the given properties), never put into `
   `leyyo.core.fqn.missing`. Two type expressions that still meet on one name (`Pair<'1', 1>` and
   `Pair<1, '1'>`, or two classes of one name without FQNs) are the developer error
   `leyyo.core.contract.name-clash`; a name is never numbered (doc-t113, doc-t123). `names` shares one scope between
-  the builders of one document.
+  the builders of one document. The error says where each type was met: the field
+  (`at SaleDto.customer`), or the place given to `builder.at(place, build)` for a type met outside
+  a field; the OpenAPI document gives the route (`at POST /invoices (InvoiceController.create)`,
+  doc-t260).
 - A field whose type allows `undefined` is optional; the others are `required`. On the input
   side a field with a `default` (`@Default` of `@leyyo/rule-pipe`) is optional too.
 - Types, validators and pipes describe themselves through their named property `json-schema`:

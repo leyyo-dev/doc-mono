@@ -1766,3 +1766,59 @@ describe('route doc', () => {
     testMatch.same(Object.keys(contentOf('post')), ['application/json']);
   });
 });
+
+describe('a name clash', () => {
+  test('[doc-t260] two classes of one name as bodies of two routes: the clash names both routes and their members (nvl-1025)', () => {
+    const billing = (() => {
+      class Address {
+        @Field('leyyo.core.PlainText')
+        street!: string;
+      }
+      return Address;
+    })();
+    const shipping = (() => {
+      class Address {
+        @Field('leyyo.core.PlainText')
+        city!: string;
+      }
+      return Address;
+    })();
+    @HttpApi('/invoices')
+    class InvoiceApi {
+      @Post()
+      @Input(billing)
+      @Output('undefined')
+      create(input: unknown): Promise<void> {
+        return contract(input);
+      }
+    }
+    @HttpApi('/parcels')
+    class ParcelApi {
+      @Post()
+      @Input(shipping)
+      @Output('undefined')
+      send(input: unknown): Promise<void> {
+        return contract(input);
+      }
+    }
+    @Controller()
+    class InvoiceController extends InvoiceApi {}
+    @Controller()
+    class ParcelController extends ParcelApi {}
+    const e = testTool.errorOf(() =>
+      OpenApiProvider.create()
+        .openapi({ samples: false })
+        .attach()
+        .document([InvoiceController, ParcelController]),
+    );
+    testMatch.like(e, {
+      code: 'leyyo.core.contract.name-clash',
+      params: {
+        contract: 'OpenAPI',
+        name: 'Address',
+        first: 'Address (a class without an FQN) (at POST /invoices (InvoiceController.create))',
+        second: 'Address (a class without an FQN) (at POST /parcels (ParcelController.send))',
+      },
+    });
+  });
+});

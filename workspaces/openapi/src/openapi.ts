@@ -433,7 +433,10 @@ export class OpenApiProvider extends ApiDocProvider<undefined> {
       for (const route of routesOf(cls, basePath)) {
         const path = joinPath(contextPath, route.path).replaceAll(/:([^/]+)/g, '{$1}');
         const method = route.method.toLowerCase();
-        const operation = this._operation(cls, route, builder, answers, samplers, errors);
+        // A clash of a type the route names says the route (nvl-1025).
+        const operation = builder.at(`${route.method} ${path} (${cls.name}.${route.member})`, () =>
+          this._operation(cls, route, builder, answers, samplers, errors),
+        );
         const key = `${method} ${path}`;
         versions.set(key, [...(versions.get(key) ?? []), { version: route.version, operation }]);
         paths[path] = { ...paths[path], [method]: operation };

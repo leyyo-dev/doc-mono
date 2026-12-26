@@ -403,6 +403,21 @@ export class SchemaBuilder {
     return this._samples.get(schema) ?? [];
   }
 
+  /**
+   * Runs `build` with `place` as where the document meets the types it names (`POST /invoices
+   * (InvoicesController.create)`), so a name clash of a type met there, outside a field of
+   * another class, says where (nvl-1025). A field inside keeps its own place (`Invoice.address`).
+   */
+  at<T>(place: string, build: () => T): T {
+    const outer = this._place;
+    this._place = place;
+    try {
+      return build();
+    } finally {
+      this._place = outer;
+    }
+  }
+
   /** The schema of a type: a type expression, a type node or a class. */
   of(type: TypeInput): JsonSchema {
     return this._node(toNode(type));
