@@ -13,7 +13,7 @@ import * as doc from '@leyyo/doc';
 describe('doc types', () => {
   test('[doc-t183] the package imports only its own files, and @leyyo/doc gives the same values', () => {
     const dir = new URL('../src/', import.meta.url);
-    for (const file of readdirSync(dir)) {
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
       const source = readFileSync(new URL(file, dir), 'utf8');
       for (const [, from] of source.matchAll(/from '([^']+)'/g)) {
         assert.ok(from?.startsWith('./'), `${file} imports ${String(from)}`);

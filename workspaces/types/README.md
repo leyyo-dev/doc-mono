@@ -33,6 +33,8 @@
 🟥 x-js-component
 🟥 x-mr-child
 
+Stability: stable — follows semantic versioning from 1.0.
+
 The types of the Leyyo API documents that a front end reads, without Node.js or the core: the
 `x-leyyo` keyword of JSON Schema and OpenAPI, the widgets of form fields and the layouts of forms.
 `@leyyo/doc` re-exports all of them, so a backend imports them from there.
