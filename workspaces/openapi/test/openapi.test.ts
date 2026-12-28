@@ -1046,7 +1046,7 @@ describe('document', () => {
     }
     @Controller()
     class RefundController extends RefundApi {}
-    // The types.json `leyyo gen` writes for the contract, as the application's.
+    // The types.json `leyyo extract` writes for the contract, as the application's.
     const dir = mkdtempSync(join(tmpdir(), 'leyyo-openapi-interface-'));
     onTestFinished(() => {
       packageAssets.$testReset();
@@ -1406,7 +1406,7 @@ describe('lazy controllers', () => {
   let sequence = 0;
 
   /**
-   * Registers the record of a `@Lazy()` controller as `src/leyyo.lazy.gen.ts` does; its class is
+   * Registers the record of a `@Lazy()` controller as `src/leyyo/gen/lazy.ts` does; its class is
    * defined when its file loads, which fails `failures` times first. Every call gives a new FQN.
    */
   const recordedController = (

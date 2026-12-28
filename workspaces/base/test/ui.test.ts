@@ -1,14 +1,8 @@
 import fs from 'node:fs';
 import { describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import {
-  IsCountry,
-  IsCronExpression,
-  IsCurrency,
-  IsHexColor,
-  IsLanguage,
-  IsPassword,
-} from '@leyyo/rule-format';
+import { IsCronExpression, IsHexColor, IsLanguage, IsPassword } from '@leyyo/rule-format';
+import { IsCountry, IsCurrency } from '@leyyo/caller-geo';
 import { IsIsoTime, IsPhoneNumber } from '@leyyo/rule-validator';
 import {
   defineLiteral,
@@ -374,11 +368,14 @@ class CheckedTexts {
   @IsCountry()
   country!: string;
   @Field('leyyo.core.PlainText')
-  @IsCountry({ alpha: 3 })
+  @IsCountry({ code: 'alpha-3' })
   country3!: string;
   @Field('leyyo.core.PlainText')
   @IsCurrency()
   currency!: string;
+  @Field('leyyo.core.PlainText')
+  @IsCurrency({ code: 'numeric' })
+  currencyNumber!: string;
   @Field('leyyo.core.PlainText')
   @IsLanguage()
   language!: string;
@@ -404,9 +401,9 @@ class CheckedTexts {
   // A rule written as the type of the field.
   @Field('leyyo.core.TimeZone | null')
   zone!: string | null;
-  @Field('leyyo.rule.IsCountry')
+  @Field('leyyo.caller.IsCountry')
   home!: string;
-  @Field('leyyo.rule.IsCountry<{ alpha: 3 }>')
+  @Field("leyyo.caller.IsCountry<{ code: 'alpha-3' }>")
   home3!: string;
   @Field('leyyo.rule.IsPassword')
   pin!: string;
@@ -441,6 +438,7 @@ describe('UI descriptor: widgets and overlays', () => {
       country: 'country',
       country3: 'text',
       currency: 'currency',
+      currencyNumber: 'text',
       language: 'language',
       color: 'color',
       schedule: 'cron',

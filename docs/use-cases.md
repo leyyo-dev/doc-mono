@@ -377,7 +377,7 @@ given to another type is the developer error `leyyo.core.contract.name-clash`, n
 ## A body typed by an interface in OpenAPI (2026-11-26)
 
 **Situation.** A contract may take an interface instead of a DTO class
-(`create(input: NewRefund)`); `leyyo gen` records its fields in `types.json` and the server reads
+(`create(input: NewRefund)`); `leyyo extract` records its fields in `types.json` and the server reads
 and validates them from there. The OpenAPI document looked only for a class, so such a route had
 no request body and no 422 answer, while the server refused a wrong body with 422.
 

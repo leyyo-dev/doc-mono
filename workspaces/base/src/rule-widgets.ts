@@ -4,17 +4,21 @@ import { WIDGET_CHOICES, type WidgetType } from '@leyyo/doc-types';
 /** The widget of a text by the rule that checks it. */
 const WIDGETS: Readonly<Record<string, WidgetType>> = {
   'leyyo.rule.IsPhoneNumber': 'phone',
-  'leyyo.rule.IsCountry': 'country',
-  'leyyo.rule.IsCurrency': 'currency',
   'leyyo.rule.IsLanguage': 'language',
   'leyyo.rule.IsHexColor': 'color',
   'leyyo.rule.IsCronExpression': 'cron',
   'leyyo.rule.IsIsoTime': 'time',
   'leyyo.core.TimeZone': 'time-zone',
+  'leyyo.caller.IsCountry': 'country',
+  'leyyo.caller.IsCurrency': 'currency',
   'leyyo.caller.IsTimeZone': 'time-zone',
 };
 const PASSWORD = 'leyyo.rule.IsPassword';
-const COUNTRY = 'leyyo.rule.IsCountry';
+/** The form of a code its box gives, by rule: a field of another form (`TUR`, `949`) stays a text. */
+const CODE_FORMS: Readonly<Record<string, string>> = {
+  'leyyo.caller.IsCountry': 'alpha-2',
+  'leyyo.caller.IsCurrency': 'alpha-3',
+};
 
 /**
  * The widgets of a text whose rule says what it is (`@IsCountry()`: `country`). They stand here and
@@ -37,16 +41,17 @@ class RuleWidgetsImpl implements RuleWidgets {
     }
     for (const { spec, options } of own) {
       const widget = WIDGETS[spec.fqn];
-      // The country box gives two letters; a field of three (`TUR`) stays a text.
-      if (widget !== undefined && !(spec.fqn === COUNTRY && this._isAlpha3(options))) {
+      if (widget !== undefined && this._isBoxForm(spec.fqn, options)) {
         return [widget, ...WIDGET_CHOICES.text.filter((w) => w !== widget)];
       }
     }
     return undefined;
   }
 
-  private _isAlpha3(options: unknown): boolean {
-    return (options as { readonly alpha?: unknown } | undefined)?.alpha === 3;
+  /** Whether the field takes the form of the code its box gives, the default one of the rule. */
+  private _isBoxForm(rule: string, options: unknown): boolean {
+    const form = (options as { readonly code?: unknown } | undefined)?.code;
+    return form === undefined || CODE_FORMS[rule] === undefined || form === CODE_FORMS[rule];
   }
 }
 

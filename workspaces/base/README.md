@@ -320,7 +320,8 @@ ui.properties['code'];
   name in their schema part (`{ 'x-leyyo': { widgets: ['color', 'text'] } }`), else the ones of
   its type (`typeWidgets.define('leyyo.caller.CurrencyCode', ['currency', 'combo'])`), else the one
   of a leyyo rule on a text, before the other widgets of a text (doc-t259): `phone` for
-  `@IsPhoneNumber`, `country` for `@IsCountry` (not with `alpha: 3`), `currency` for `@IsCurrency`,
+  `@IsPhoneNumber`, `country` for `@IsCountry` and `currency` for `@IsCurrency` of `@leyyo/caller-geo` (not with another
+  `code` than their default one),
   `language` for `@IsLanguage`, `color` for `@IsHexColor`, `cron` for `@IsCronExpression`, `time` for
   `@IsIsoTime`, `time-zone` for `@IsTimeZone` and `leyyo.core.TimeZone`, and only `password` for `@IsPassword`; else
   `WIDGET_CHOICES` of `@leyyo/doc-types` by the kind of its schema (`text`, `email`, `values`,
