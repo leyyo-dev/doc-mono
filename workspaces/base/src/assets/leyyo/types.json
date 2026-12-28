@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "package": {
+    "name": "@leyyo/doc"
+  },
+  "packages": {},
+  "versions": {},
+  "types": {
+    "leyyo.doc.ApiDocAttachWatch": {
+      "fields": {}
+    },
+    "leyyo.doc.ApiDocBuild": {
+      "fields": {
+        "document": {
+          "type": "Record<string, unknown>"
+        },
+        "isPartial": {
+          "type": "boolean | undefined"
+        }
+      }
+    },
+    "leyyo.doc.ApiDocCli": {
+      "fields": {}
+    },
+    "leyyo.doc.ApiDocHub": {
+      "fields": {}
+    },
+    "leyyo.doc.ApiDocOptions": {
+      "fields": {
+        "path": {
+          "type": "string | false | undefined"
+        },
+        "title": {
+          "type": "string | undefined"
+        },
+        "version": {
+          "type": "string | undefined"
+        },
+        "description": {
+          "type": "string | undefined"
+        }
+      }
+    },
+    "leyyo.doc.ApiDocPreparation": {
+      "fields": {
+        "isPartial": {
+          "type": "boolean"
+        }
+      }
+    },
+    "leyyo.doc.ApiDocReply": {
+      "fields": {
+        "status": {
+          "type": "number"
+        },
+        "headers": {
+          "type": "Record<string, string>"
+        },
+        "body": {
+          "type": "unknown"
+        },
+        "contentType": {
+          "type": "string | undefined"
+        }
+      }
+    },
+    "leyyo.doc.ApiDocRoute": {
+      "params": [
+        "R"
+      ],
+      "fields": {
+        "method": {
+          "type": "'GET'"
+        },
+        "path": {
+          "type": "string"
+        }
+      }
+    },
+    "leyyo.doc.ApiDocServing": {
+      "fields": {}
+    },
+    "leyyo.doc.ApiDocSetupOptions": {
+      "fields": {
+        "doc": {
+          "type": "leyyo.doc.ApiDocOptions | undefined"
+        }
+      }
+    },
+    "leyyo.doc.ApiDocViewer": {
+      "fields": {
+        "base": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "init": {
+          "type": "string"
+        },
+        "files": {
+          "type": "leyyo.doc.ApiDocViewerFile[]"
+        }
+      }
+    },
+    "leyyo.doc.ApiDocViewerFile": {
+      "fields": {
+        "published": {
+          "type": "string"
+        },
+        "contentType": {
+          "type": "string"
+        }
+      }
+    },
+    "leyyo.doc.CliDefinition": {
+      "fields": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        }
+      }
+    },
+    "leyyo.doc.CliRequest": {
+      "fields": {
+        "command": {
+          "type": "string"
+        },
+        "args": {
+          "type": "string[]"
+        },
+        "definitions": {
+          "type": "leyyo.doc.CliDefinition[]"
+        },
+        "project": {
+          "type": "leyyo.doc.CliRequest.project"
+        }
+      }
+    },
+    "leyyo.doc.CliRequest.project": {
+      "fields": {
+        "name": {
+          "type": "string | undefined"
+        },
+        "version": {
+          "type": "string | undefined"
+        },
+        "description": {
+          "type": "string | undefined"
+        }
+      }
+    },
+    "leyyo.doc.DeclaredApiDoc": {
+      "fields": {
+        "name": {
+          "type": "string"
+        },
+        "tech": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string | undefined"
+        },
+        "document": {
+          "type": "Record<string, unknown>"
+        }
+      }
+    },
+    "leyyo.doc.DocInfo": {
+      "fields": {
+        "summary": {
+          "type": "string | undefined"
+        },
+        "description": {
+          "type": "string | undefined"
+        },
+        "examples": {
+          "type": "unknown[]"
+        },
+        "deprecated": {
+          "type": "true | undefined"
+        },
+        "tags": {
+          "type": "string[]"
+        },
+        "widget": {
+          "type": "leyyo.doc.WidgetOptions | undefined"
+        }
+      }
+    },
+    "leyyo.doc.FieldSchema": {
+      "fields": {
+        "name": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "leyyo.doc.JsonSchema"
+        },
+        "isRequired": {
+          "type": "boolean"
+        }
+      }
+    },
+    "leyyo.doc.JsonSchema": {
+      "alias": "Record<string, unknown>"
+    },
+    "leyyo.doc.LeyyoKeyword": {
+      "fields": {}
+    },
+    "leyyo.doc.RuleWidgets": {
+      "fields": {}
+    },
+    "leyyo.doc.SampleBuilderOptions": {
+      "fields": {
+        "seed": {
+          "type": "string | undefined"
+        }
+      }
+    },
+    "leyyo.doc.SampleOfOptions": {
+      "extends": [
+        "leyyo.doc.SampleBuilderOptions"
+      ],
+      "fields": {
+        "direction": {
+          "type": "'input' | 'output' | undefined"
+        },
+        "place": {
+          "type": "string | undefined"
+        }
+      }
+    },
+    "leyyo.doc.SchemaBuilderOptions": {
+      "fields": {
+        "refPrefix": {
+          "type": "string | undefined"
+        },
+        "direction": {
+          "type": "'input' | 'output' | undefined"
+        },
+        "nameSuffix": {
+          "type": "string | undefined"
+        },
+        "keepOtherSide": {
+          "type": "boolean | undefined"
+        },
+        "hasDiscriminator": {
+          "type": "boolean | undefined"
+        }
+      }
+    },
+    "leyyo.doc.TypeWidgets": {
+      "fields": {}
+    },
+    "leyyo.doc.UiFiles": {
+      "fields": {}
+    },
+    "leyyo.doc.UiOptions": {
+      "fields": {}
+    },
+    "leyyo.doc.UiOverlayTool": {
+      "fields": {}
+    }
+  },
+  "handlers": {
+    "leyyo.doc.ApiDocCalls.answer": {
+      "output": "undefined"
+    }
+  }
+}

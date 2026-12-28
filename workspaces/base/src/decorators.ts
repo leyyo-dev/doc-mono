@@ -18,31 +18,32 @@ import {
   type FieldWidget,
   type FormWidget,
 } from '@leyyo/doc-types';
+import { FQN } from './leyyo/namespace.ts';
 
 /** Category of the doc decorators: they describe, they never change what runs. */
 export const DOC_CATEGORY = 'doc';
 
 registry.defineCategory(DOC_CATEGORY);
 
-const summaryDef = builtin('leyyo.doc.Summary', () =>
+const summaryDef = builtin(FQN.of('Summary'), () =>
   registry.define<string, 'method'>({
-    fqn: 'leyyo.doc.Summary',
+    fqn: FQN.of('Summary'),
     targets: ['method'],
     category: DOC_CATEGORY,
   }),
 );
 
-const descriptionDef = builtin('leyyo.doc.Description', () =>
+const descriptionDef = builtin(FQN.of('Description'), () =>
   registry.define<string, 'class' | 'method' | 'field' | 'accessor'>({
-    fqn: 'leyyo.doc.Description',
+    fqn: FQN.of('Description'),
     targets: ['class', 'method', 'field', 'accessor'],
     category: DOC_CATEGORY,
   }),
 );
 
-const exampleDef = builtin('leyyo.doc.Example', () =>
+const exampleDef = builtin(FQN.of('Example'), () =>
   registry.define<{ readonly value: unknown }>({
-    fqn: 'leyyo.doc.Example',
+    fqn: FQN.of('Example'),
     targets: ['class', 'field', 'accessor'],
     repeat: 'multiple',
     // A subclass's examples of a field replace the parent's.
@@ -51,9 +52,9 @@ const exampleDef = builtin('leyyo.doc.Example', () =>
   }),
 );
 
-const tagDef = builtin('leyyo.doc.Tag', () =>
+const tagDef = builtin(FQN.of('Tag'), () =>
   registry.define<readonly string[]>({
-    fqn: 'leyyo.doc.Tag',
+    fqn: FQN.of('Tag'),
     targets: ['class', 'method'],
     category: DOC_CATEGORY,
   }),
@@ -277,9 +278,9 @@ class WidgetCheck {
 
 const widgetCheck = new WidgetCheck();
 
-const widgetDef = builtin('leyyo.doc.Widget', () =>
+const widgetDef = builtin(FQN.of('Widget'), () =>
   registry.define<WidgetOptions, 'class' | 'field' | 'accessor'>({
-    fqn: 'leyyo.doc.Widget',
+    fqn: FQN.of('Widget'),
     targets: ['class', 'field', 'accessor'],
     category: DOC_CATEGORY,
     validate: (o) => {

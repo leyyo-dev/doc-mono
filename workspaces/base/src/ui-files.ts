@@ -5,6 +5,7 @@ import { DeveloperError, getFqn, logger, type AnyClass } from '@leyyo/core';
 import type { UiOverlay } from '@leyyo/doc-types';
 import { apiDocCli, type CliRequest } from './api-doc-cli.ts';
 import { uiOf } from './ui.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The kinds of definitions that are described: DTOs and entities. */
 const KINDS: readonly string[] = ['dto', 'entity'];
@@ -18,7 +19,7 @@ const OVERLAY_FOLDER = path.join('src', 'assets', 'leyyo', 'ui-overlay');
 /** The index file of the folder. */
 const INDEX = 'index.json';
 
-const log = logger.named('leyyo.doc.UiFiles');
+const log = logger.named(FQN.of('UiFiles'));
 
 /**
  * Writes the UI descriptors of a project's DTOs (`leyyo ui`): one `<fqn>.json` per DTO and an

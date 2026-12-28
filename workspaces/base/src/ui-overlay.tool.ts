@@ -13,6 +13,7 @@ import {
   type UiProperty,
   type UiText,
 } from '@leyyo/doc-types';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The keys an overlay may have, at the top, of a group and of a field. */
 const TOP_KEYS: readonly string[] = [
@@ -40,7 +41,7 @@ const TEXT_KEYS = ['hint', 'info', 'placeholder'] as const;
 /** How far an access keeps a field from being edited: an overlay may only raise it. */
 const ACCESS_RANK: Readonly<Record<UiAccess, number>> = { editable: 0, 'read-only': 1, hidden: 2 };
 
-const log = logger.named('leyyo.doc.UiOverlay');
+const log = logger.named(FQN.of('UiOverlay'));
 
 /**
  * Puts the overlay of a designer on the descriptor of a DTO (`uiOf`), checking that it changes

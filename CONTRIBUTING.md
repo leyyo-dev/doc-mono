@@ -49,7 +49,7 @@ standard TC39 decorators, `@leyyo/core` imported first.
 - `@Widget` (category `doc`) says how a form shows a field (`{ type, options, section, hint,
 info }`) or a DTO (`{ form: { sections, sectionList } }`); written as `x-leyyo.widget`
   (doc-174).
-- Every package registers itself with `packageGuard` in `src/guard.ts`, the first import of its
+- Every package registers itself with `packageGuard` in `src/leyyo/guard.ts`, the first import of its
   `index.ts`.
 - The serving parts the providers and the viewers share (the path rule, the route of a document,
   the routes of a viewer) are `apiDocServing` of `@leyyo/doc` (`@internal`); it builds routes and

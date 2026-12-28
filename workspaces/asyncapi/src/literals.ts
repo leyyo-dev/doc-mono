@@ -2,5 +2,6 @@
 // lists): their texts are under these FQNs, and they are `literal` stereotypes.
 import { defineLiteral } from '@leyyo/core';
 import { AsyncApiAreaItems } from './asyncapi-area.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(AsyncApiAreaItems, 'leyyo.doc.asyncapi.AsyncApiArea');
+defineLiteral(AsyncApiAreaItems, FQN.of('AsyncApiArea'));

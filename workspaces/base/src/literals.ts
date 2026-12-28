@@ -8,9 +8,10 @@ import {
   UiModeItems,
   WidgetTypeItems,
 } from '@leyyo/doc-types';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(FormLayoutItems, 'leyyo.doc.FormLayout');
-defineLiteral(WidgetTypeItems, 'leyyo.doc.WidgetType');
-defineLiteral(UiModeItems, 'leyyo.doc.UiMode');
-defineLiteral(UiAccessItems, 'leyyo.doc.UiAccess');
-defineLiteral(CardSlotItems, 'leyyo.doc.CardSlot');
+defineLiteral(FormLayoutItems, FQN.of('FormLayout'));
+defineLiteral(WidgetTypeItems, FQN.of('WidgetType'));
+defineLiteral(UiModeItems, FQN.of('UiMode'));
+defineLiteral(UiAccessItems, FQN.of('UiAccess'));
+defineLiteral(CardSlotItems, FQN.of('CardSlot'));

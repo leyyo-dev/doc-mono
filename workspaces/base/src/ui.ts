@@ -83,6 +83,7 @@ const FORMAT_KINDS: Readonly<Record<string, WidgetKind>> = {
 
 /** The developer error of a DTO the UI cannot show. */
 function uiError(key: string, message: string, params: Record<string, unknown>): DeveloperError {
+  // eslint-disable-next-line leyyo/developer-error-key -- the callers pass the rest of the key as a literal
   return new DeveloperError(`leyyo.doc.${key}`, message, params);
 }
 

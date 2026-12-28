@@ -1,7 +1,8 @@
 import { Config, Field } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** How the API documents and their viewers are served (`API_DOC_*`); read when the routes are added. */
-@Config('leyyo.doc.ApiDocConfig', { prefix: 'API_DOC' })
+@Config(FQN, { prefix: 'API_DOC' })
 export class ApiDocConfig {
   /**
    * Whether the documents and the viewers (Swagger UI, the AsyncAPI viewer) are served by the HTTP

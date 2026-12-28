@@ -40,6 +40,7 @@ import {
 import { docOf } from './decorators.ts';
 import { LEYYO_KEYWORD } from '@leyyo/doc-types';
 import { leyyoKeyword } from './leyyo-keyword.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** A JSON Schema (2020-12) object, e.g. `{ type: 'integer', minimum: 1 }`. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
@@ -53,7 +54,7 @@ export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema
 
 /** The named property of types, validators and pipes that this package reads. */
 /** The log of the schemas: an unknown type name, said once per name. */
-const log = logger.named('leyyo.doc.Schema');
+const log = logger.named(FQN.of('Schema'));
 
 /** The unknown type names logged already, so a document built again says each once. */
 const UNKNOWN_SEEN = new Set<string>();

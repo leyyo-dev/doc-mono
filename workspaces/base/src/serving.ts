@@ -17,7 +17,8 @@ import {
   RawInput,
   token,
 } from '@leyyo/core';
-import { ApiDocConfig } from './api-doc.config.ts';
+import { ApiDocConfig } from './config/api-doc.config.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** An answer of a served document or viewer file; an `HttpReply` of leyyo/server. */
 export interface ApiDocReply {
@@ -143,21 +144,21 @@ interface ApiDocCall {
   reply?: ApiDocReply;
 }
 
-const CALL = token<ApiDocCall>('leyyo.doc.ApiDocCall');
+const CALL = token<ApiDocCall>(FQN.of('ApiDocCall'));
 
-const hostDef = builtin('leyyo.doc.ApiDocHost', () =>
-  defineHost({ fqn: 'leyyo.doc.ApiDocHost', context: 'http' }),
+const hostDef = builtin(FQN.of('ApiDocHost'), () =>
+  defineHost({ fqn: FQN.of('ApiDocHost'), context: 'http' }),
 );
 
-const endpointDef = builtin('leyyo.doc.ApiDocEndpoint', () =>
-  defineEndpoint({ fqn: 'leyyo.doc.ApiDocEndpoint', context: 'http' }),
+const endpointDef = builtin(FQN.of('ApiDocEndpoint'), () =>
+  defineEndpoint({ fqn: FQN.of('ApiDocEndpoint'), context: 'http' }),
 );
 
 /**
  * The handler of every document and viewer route: an `http` endpoint, so the application's `http`
  * middleware (authentication, caller checks) runs before it, as for a controller's route.
  */
-@Fqn('leyyo.doc.ApiDocCalls')
+@Fqn(FQN)
 @hostDef.decorate()
 class ApiDocCalls {
   @endpointDef.decorate()

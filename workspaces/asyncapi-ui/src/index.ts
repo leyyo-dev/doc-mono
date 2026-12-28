@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export {
   ASYNCAPI_UI_DEFAULT_PATH,

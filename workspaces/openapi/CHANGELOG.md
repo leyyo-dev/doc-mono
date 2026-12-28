@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.48 (2026-12-28)
+
+the leyyo files stand in src/leyyo/ and names are FQN.of (fil.2); the system files are the ones every repository shares (tol.3.1); every lint rule of leyyo is on
+
 ## 2.0.47 (2026-12-26)
 
 doc-openapi: the body example of a filter request is one its route takes (nvl-1031, doc-t261)
