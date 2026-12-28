@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.40 (2026-12-28)
+
+leyyo sync schema replaces leyyo schemas; the CLI entries follow contract 1 of the CLI
+
 ## 2.0.39 (2026-12-28)
 
 leyyo schemas writes the JSON Schemas of the DTOs and entities; schemaOf takes the side

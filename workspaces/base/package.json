@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/doc",
-  "version": "2.0.63",
+  "version": "2.0.64",
   "description": "The api-doc area of the Leyyo platform for Node.js: its providers' base, the doc decorators and the JSON Schema of types and DTOs",
   "keywords": [
     "leyyo",
@@ -75,17 +75,30 @@
     "cli": {
       "entry": "./dist/cli.js",
       "commands": {
-        "schemas": {
-          "description": "Writes the JSON Schemas (2020-12) of the DTOs and entities from the built code as one JSON object by FQN, each with the fields of both sides (readOnly, writeOnly); leyyo sync schemas registers them with a server: [--out <file>]",
-          "covers": [
-            "@leyyo/doc"
-          ]
-        },
         "ui": {
-          "description": "Writes the UI descriptors of the DTOs (uiOf) from the built code, one <fqn>.json per DTO and index.json, into src/assets/leyyo/ui of the types package (workspaces/types) or of the project; --check fails when they are out of date: [--check] [--out <folder>]",
+          "contract": 1,
+          "summary": "writes the UI descriptors of the DTOs for front ends",
+          "description": "Writes the UI descriptors of the DTOs (uiOf) from the built code, one <fqn>.json per DTO and index.json, into src/assets/leyyo/ui of the types package (workspaces/types) or of the project.",
+          "shared": [
+            "check",
+            "out"
+          ],
           "covers": [
             "@leyyo/doc"
           ]
+        }
+      },
+      "kinds": {
+        "schema": {
+          "contract": 1,
+          "summary": "the DTOs and entities as JSON Schema",
+          "description": "The JSON Schemas (2020-12) of the exported DTOs and entities from the built code, by FQN, each with the fields of both sides (readOnly, writeOnly).",
+          "sync": {
+            "reads": [
+              "dto",
+              "entity"
+            ]
+          }
         }
       }
     }

@@ -53,9 +53,9 @@
     "x:extract": "leyyo extract --check"
   },
   "devDependencies": {
-    "@leyyo/build": "^2.0.81",
+    "@leyyo/build": "^2.0.84",
     "@leyyo/cli-eslint": "^2.0.66",
-    "@leyyo/cli-runner": "^2.0.115",
+    "@leyyo/cli-runner": "^2.0.117",
     "@leyyo/cli-ts": "^2.0.54",
     "@types/node": "^26.6.5",
     "@vitest/coverage-v8": "^5.0.5",

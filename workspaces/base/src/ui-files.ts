@@ -53,7 +53,7 @@ class UiFilesImpl implements UiFiles {
   async run(request: CliRequest): Promise<void> {
     const root = process.cwd();
     const folder = this.folderOf(root, apiDocCli.flag(request, 'out'));
-    const isCheck = request.args.includes('--check');
+    const isCheck = request.options['check'] === true;
     const classes = await builtClasses.load(request);
     const overlays = this.overlaysOf([...new Set(request.definitions.map((d) => d.dir))]);
     const described = new Set(

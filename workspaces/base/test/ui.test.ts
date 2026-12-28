@@ -557,25 +557,27 @@ describe('leyyo ui', () => {
       }),
     });
     const out = folder.pathOf('ui');
-    const requestOf = (args: readonly string[]): CliRequest => ({
+    const requestOf = (options: CliRequest['options']): CliRequest => ({
+      contract: 1,
       command: 'ui',
-      args: [...args, '--out', out],
+      words: [],
+      options: { ...options, out },
       project: {},
       definitions: [{ kind: 'dto', name: 'Line', dir: folder.path, file: 'src/line.ts' }],
     });
     await assert.rejects(
-      uiFiles.run(requestOf(['--check'])),
+      uiFiles.run(requestOf({ check: true })),
       testMatch.error({ code: 'leyyo.doc.ui.out-of-date' }),
     );
-    await uiFiles.run(requestOf([]));
+    await uiFiles.run(requestOf({}));
     testMatch.same(fs.readdirSync(out).sort(), ['com.test.ui.Line.json', 'index.json']);
     testMatch.same(
       JSON.parse(fs.readFileSync(folder.pathOf('ui/com.test.ui.Line.json'), 'utf8')),
       JSON.parse(JSON.stringify(uiOf(Line))),
     );
-    await uiFiles.run(requestOf(['--check']));
+    await uiFiles.run(requestOf({ check: true }));
     const missing: CliRequest = {
-      ...requestOf([]),
+      ...requestOf({}),
       definitions: [{ kind: 'dto', name: 'X', dir: folder.path, file: 'src/x.ts' }],
     };
     await assert.rejects(
@@ -593,15 +595,17 @@ describe('leyyo ui: files of others in the folder', () => {
       'package.json': '{ "name": "mine" }\n',
       'odd.json/keep.txt': 'x',
     });
-    const requestOf = (args: readonly string[]): CliRequest => ({
+    const requestOf = (options: CliRequest['options']): CliRequest => ({
+      contract: 1,
       command: 'ui',
-      args: [...args, '--out', folder.path],
+      words: [],
+      options: { ...options, out: folder.path },
       project: {},
       definitions: [{ kind: 'dto', name: 'Line', dir: folder.path, file: 'src/line.ts' }],
     });
-    await uiFiles.run(requestOf([]));
-    await uiFiles.run(requestOf([]));
-    await uiFiles.run(requestOf(['--check']));
+    await uiFiles.run(requestOf({}));
+    await uiFiles.run(requestOf({}));
+    await uiFiles.run(requestOf({ check: true }));
     assert.equal(fs.readFileSync(folder.pathOf('package.json'), 'utf8'), '{ "name": "mine" }\n');
     assert.ok(fs.existsSync(folder.pathOf('odd.json/keep.txt')));
     assert.ok(fs.existsSync(folder.pathOf('com.test.ui.Line.json')));
@@ -615,8 +619,10 @@ describe('leyyo ui: files of others in the folder', () => {
     });
     await assert.rejects(
       uiFiles.run({
+        contract: 1,
         command: 'ui',
-        args: ['--out', folder.path],
+        words: [],
+        options: { out: folder.path },
         project: {},
         definitions: [{ kind: 'dto', name: 'Line', dir: folder.path, file: 'src/line.ts' }],
       }),
@@ -641,8 +647,10 @@ describe('leyyo ui: overlays', () => {
     testMatch.same(Object.keys(overlays), ['com.test.ui.Line']);
     const out = folder.pathOf('ui');
     await uiFiles.run({
+      contract: 1,
       command: 'ui',
-      args: ['--out', out],
+      words: [],
+      options: { out },
       project: {},
       definitions: [{ kind: 'dto', name: 'Line', dir: folder.path, file: 'src/line.ts' }],
     });
@@ -1062,8 +1070,8 @@ describe('file fields', () => {
   });
 });
 
-describe('leyyo schemas', () => {
-  test('[doc-t263] writes one schema by FQN with the fields of both sides, a class without an FQN left out; an unbuilt one is refused', async () => {
+describe('leyyo sync schema', () => {
+  test('[doc-t263] writes one definition by FQN: the kind and the schema with the fields of both sides, a class without an FQN left out; an unbuilt one is refused', async () => {
     @Fqn('com.test.ui.SchemaAccount')
     @Dto()
     class Account {
@@ -1086,9 +1094,13 @@ describe('leyyo schemas', () => {
       'dist/account.js': 'export const { Account, Unnamed } = globalThis.leyyoSchemas;\n',
     });
     const out = folder.pathOf('schemas.json');
-    const requestOf = (file: string): CliRequest => ({
-      command: 'schemas',
-      args: ['--out', out],
+    const requestOf = (file: string): CliRequest & { result: string } => ({
+      contract: 1,
+      command: 'sync',
+      kind: 'schema',
+      words: [],
+      options: {},
+      result: out,
       project: {},
       definitions: ['Account', 'Unnamed'].map((name) => ({
         kind: 'dto',
@@ -1100,11 +1112,15 @@ describe('leyyo schemas', () => {
     await schemaDocument.run(requestOf('src/account.ts'));
     const schemas = JSON.parse(fs.readFileSync(out, 'utf8')) as Record<
       string,
-      { $ref: string; $defs: Record<string, { properties: Record<string, unknown> }> }
+      {
+        kind: string;
+        schema: { $ref: string; $defs: Record<string, { properties: Record<string, unknown> }> };
+      }
     >;
     testMatch.same(Object.keys(schemas), ['com.test.ui.SchemaAccount']);
-    const schema = schemas['com.test.ui.SchemaAccount'];
-    assert.equal(schema?.$ref, '#/$defs/com.test.ui.SchemaAccount');
+    assert.equal(schemas['com.test.ui.SchemaAccount']?.kind, 'dto');
+    const { schema } = schemas['com.test.ui.SchemaAccount'];
+    assert.equal(schema.$ref, '#/$defs/com.test.ui.SchemaAccount');
     testMatch.same(Object.keys(schema.$defs).sort(), [
       'com.test.ui.Line',
       'com.test.ui.SchemaAccount',

@@ -1072,9 +1072,11 @@ describe('hub', () => {
 });
 
 describe('CLI entries', () => {
-  const requestOf = (args: readonly string[], dir = ''): CliRequest => ({
+  const requestOf = (options: CliRequest['options'], dir = ''): CliRequest => ({
+    contract: 1,
     command: 'openapi',
-    args,
+    words: [],
+    options,
     project: { name: '@acme/orders-service', version: '1.4.2', description: 'Orders' },
     definitions: [{ kind: 'controller', name: 'X', dir, file: 'src/x.ts' }],
   });
@@ -1085,15 +1087,16 @@ describe('CLI entries', () => {
       testMatch.error({ code: 'leyyo.doc.cli.no-request' }),
     );
     const file = vitestKit
-      .tempFolder({ 'request.json': JSON.stringify(requestOf([])) })
+      .tempFolder({ 'request.json': JSON.stringify(requestOf({})) })
       .pathOf('request.json');
     assert.equal(apiDocCli.request([file]).project.name, '@acme/orders-service');
   });
 
   test('[doc-t65] flags and the options of .doc(...): the project, each replaced by its flag', () => {
-    const request = requestOf(['--out', 'x.json', '--title=Orders API']);
+    const request = requestOf({ out: 'x.json', title: 'Orders API', check: true });
     assert.equal(apiDocCli.flag(request, 'out'), 'x.json');
     assert.equal(apiDocCli.flag(request, 'missing'), undefined);
+    assert.equal(apiDocCli.flag(request, 'check'), undefined);
     testMatch.same(apiDocCli.docOptions(request), {
       path: false,
       title: 'Orders API',
@@ -1104,7 +1107,7 @@ describe('CLI entries', () => {
 
   test('[doc-t66] loads the built files of the kinds asked for; a file not built is refused', async () => {
     const folder = vitestKit.tempFolder({});
-    const request = requestOf([], folder.path);
+    const request = requestOf({}, folder.path);
     await assert.rejects(
       apiDocCli.load(request, ['controller']),
       testMatch.error({ code: 'leyyo.doc.cli.not-built' }),
@@ -1117,11 +1120,11 @@ describe('CLI entries', () => {
 
   test('[doc-t67] writes the document to --out, else to stdout', () => {
     const out = vitestKit.tempFolder({}).pathOf('doc.json');
-    apiDocCli.write(requestOf(['--out', out]), { a: 1 });
+    apiDocCli.write(requestOf({ out }), { a: 1 });
     testMatch.same(JSON.parse(fs.readFileSync(out, 'utf8')), { a: 1 });
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     try {
-      apiDocCli.write(requestOf([]), { b: 2 });
+      apiDocCli.write(requestOf({}), { b: 2 });
       assert.equal(String(write.mock.calls[0]?.[0]), '{\n  "b": 2\n}\n');
     } finally {
       write.mockRestore();

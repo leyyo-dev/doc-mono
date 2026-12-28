@@ -134,11 +134,23 @@
     },
     "leyyo.doc.CliRequest": {
       "fields": {
+        "contract": {
+          "type": "number"
+        },
         "command": {
           "type": "string"
         },
-        "args": {
+        "kind": {
+          "type": "string | undefined"
+        },
+        "words": {
           "type": "string[]"
+        },
+        "options": {
+          "type": "Record<string, string | true>"
+        },
+        "result": {
+          "type": "string | undefined"
         },
         "definitions": {
           "type": "leyyo.doc.CliDefinition[]"

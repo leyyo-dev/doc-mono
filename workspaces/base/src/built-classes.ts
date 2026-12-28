@@ -7,6 +7,12 @@ import type { CliRequest } from './api-doc-cli.ts';
 /** The kinds of definitions that are described: DTOs and entities. */
 const KINDS: readonly string[] = ['dto', 'entity'];
 
+/** A class with its kind: `dto` or `entity`. */
+interface BuiltClass {
+  readonly kind: string;
+  readonly cls: AnyClass;
+}
+
 /** Loads the DTO and entity classes a command of this package describes. */
 export interface BuiltClasses {
   /**
@@ -15,11 +21,20 @@ export interface BuiltClasses {
    * @throws {DeveloperError} `leyyo.doc.cli.not-built` when a file has no built copy.
    */
   load(request: CliRequest): Promise<readonly AnyClass[]>;
+  /**
+   * The same classes with the kind of each.
+   * @throws {DeveloperError} `leyyo.doc.cli.not-built` when a file has no built copy.
+   */
+  loadKinds(request: CliRequest): Promise<readonly BuiltClass[]>;
 }
 
 class BuiltClassesImpl implements BuiltClasses {
   async load(request: CliRequest): Promise<readonly AnyClass[]> {
-    const classes: AnyClass[] = [];
+    return (await this.loadKinds(request)).map((c) => c.cls);
+  }
+
+  async loadKinds(request: CliRequest): Promise<readonly BuiltClass[]> {
+    const classes: BuiltClass[] = [];
     const missing: string[] = [];
     for (const d of request.definitions.filter((i) => KINDS.includes(i.kind))) {
       const file = path.join(d.dir, d.file.replace(/^src\//, 'dist/').replace(/\.ts$/, '.js'));
@@ -29,15 +44,15 @@ class BuiltClassesImpl implements BuiltClasses {
       }
       const loaded = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
       const cls = loaded[d.name];
-      if (typeof cls === 'function' && !classes.includes(cls as AnyClass)) {
-        classes.push(cls as AnyClass);
+      if (typeof cls === 'function' && !classes.some((c) => c.cls === cls)) {
+        classes.push({ kind: d.kind, cls: cls as AnyClass });
       }
     }
     if (missing.length > 0) {
       throw new DeveloperError('leyyo.doc.cli.not-built', 'Some of the DTOs are not built', {
         files: missing,
         hint: 'The DTOs are described by the same code as at run time, so their built files (dist/) are loaded.',
-        fix: `Build the project first (npm run build), or let the CLI do it: leyyo ${request.command} --build.`,
+        fix: 'Build the project first: leyyo build.',
       });
     }
     return classes;

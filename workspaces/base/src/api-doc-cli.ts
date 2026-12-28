@@ -18,12 +18,23 @@ export interface CliDefinition {
   readonly file: string;
 }
 
-/** What the leyyo CLI gives the CLI entry of a package (`prd.4.2`). */
+/**
+ * What the leyyo CLI gives the CLI entry of a package (`prd.4.2`): the `CliRequest` and `CliSyncRequest`
+ * of the contract in `@leyyo/cli-manifest`, which stays out of the dependencies here.
+ */
 export interface CliRequest {
-  /** The command: `openapi`. */
+  /** The version of the contract between the CLI and the entry: 1. */
+  readonly contract: number;
+  /** The command: `openapi`; `sync` for a kind of it. */
   readonly command: string;
-  /** The words and flags that followed it, as given. */
-  readonly args: readonly string[];
+  /** The kind of `leyyo sync` the entry makes definitions of: `schema`. */
+  readonly kind?: string;
+  /** The words that followed the command. */
+  readonly words: readonly string[];
+  /** The options, checked by the CLI: a text, or `true` for one without a value. */
+  readonly options: Readonly<Record<string, string | true>>;
+  /** The file a kind writes its definitions to. */
+  readonly result?: string;
   /** The definitions of the project's packages, read from their sources. */
   readonly definitions: readonly CliDefinition[];
   /**
@@ -56,7 +67,7 @@ export interface ApiDocCli {
    * @throws {DeveloperError} `leyyo.doc.cli.not-built` when a file has no built copy.
    */
   load(request: CliRequest, kinds: readonly string[]): Promise<number>;
-  /** The value of a flag of the request: `--out x` or `--out=x`; `undefined` without it. */
+  /** The value of an option of the request; `undefined` without it. */
   flag(request: CliRequest, name: string): string | undefined;
   /**
    * The options of `.doc(...)` for the request: the project's name, version and description, each
@@ -115,17 +126,8 @@ class ApiDocCliImpl implements ApiDocCli {
   }
 
   flag(request: CliRequest, name: string): string | undefined {
-    const args = request.args;
-    for (let at = 0; at < args.length; at++) {
-      const arg = args[at] ?? '';
-      if (arg === `--${name}`) {
-        return args[at + 1];
-      }
-      if (arg.startsWith(`--${name}=`)) {
-        return arg.slice(name.length + 3);
-      }
-    }
-    return undefined;
+    const value = request.options[name];
+    return typeof value === 'string' ? value : undefined;
   }
 
   docOptions(request: CliRequest): {

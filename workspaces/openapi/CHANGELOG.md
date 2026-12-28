@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.51 (2026-12-28)
+
+leyyo sync schema replaces leyyo schemas; the CLI entries follow contract 1 of the CLI
+
 ## 2.0.50 (2026-12-28)
 
 leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)
