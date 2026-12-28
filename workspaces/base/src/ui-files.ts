@@ -1,14 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { DeveloperError, getFqn, logger, type AnyClass } from '@leyyo/core';
 import type { UiOverlay } from '@leyyo/doc-types';
 import { apiDocCli, type CliRequest } from './api-doc-cli.ts';
+import { builtClasses } from './built-classes.ts';
 import { uiOf } from './ui.ts';
 import { FQN } from './leyyo/namespace.ts';
-
-/** The kinds of definitions that are described: DTOs and entities. */
-const KINDS: readonly string[] = ['dto', 'entity'];
 
 /** The folder of the descriptors below `src/assets` of their package. */
 const FOLDER = path.join('src', 'assets', 'leyyo', 'ui');
@@ -57,7 +54,7 @@ class UiFilesImpl implements UiFiles {
     const root = process.cwd();
     const folder = this.folderOf(root, apiDocCli.flag(request, 'out'));
     const isCheck = request.args.includes('--check');
-    const classes = await this._load(request);
+    const classes = await builtClasses.load(request);
     const overlays = this.overlaysOf([...new Set(request.definitions.map((d) => d.dir))]);
     const described = new Set(
       classes.map((c) => getFqn(c)).filter((n): n is string => n !== undefined),
@@ -189,32 +186,6 @@ class UiFilesImpl implements UiFiles {
       file: path.relative(root, file),
       fix: 'Add "./ui/*": "./dist/assets/leyyo/ui/*" to its exports.',
     });
-  }
-
-  /** The DTO classes of the request's definitions, from their built files. */
-  private async _load(request: CliRequest): Promise<readonly AnyClass[]> {
-    const classes: AnyClass[] = [];
-    const missing: string[] = [];
-    for (const d of request.definitions.filter((i) => KINDS.includes(i.kind))) {
-      const file = path.join(d.dir, d.file.replace(/^src\//, 'dist/').replace(/\.ts$/, '.js'));
-      if (!fs.existsSync(file)) {
-        missing.push(file);
-        continue;
-      }
-      const loaded = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
-      const cls = loaded[d.name];
-      if (typeof cls === 'function' && !classes.includes(cls as AnyClass)) {
-        classes.push(cls as AnyClass);
-      }
-    }
-    if (missing.length > 0) {
-      throw new DeveloperError('leyyo.doc.cli.not-built', 'Some of the DTOs are not built', {
-        files: missing,
-        hint: 'The descriptors are made by the same code as at run time, so they load the built files (dist/) of the DTOs.',
-        fix: 'Build the project first (npm run build), or let the CLI do it: leyyo ui --build.',
-      });
-    }
-    return classes;
   }
 
   /**

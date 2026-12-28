@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.39 (2026-12-28)
+
+leyyo schemas writes the JSON Schemas of the DTOs and entities; schemaOf takes the side
+
 ## 2.0.38 (2026-12-28)
 
 leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)

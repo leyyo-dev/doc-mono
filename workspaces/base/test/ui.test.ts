@@ -20,6 +20,7 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
+  schemaDocument,
   typeWidgets,
   uiFiles,
   uiOf,
@@ -1058,5 +1059,63 @@ describe('file fields', () => {
     const error = testTool.errorOf(() => uiOf(Broken));
     assert.ok(error instanceof DeveloperError);
     assert.equal(error.code, 'leyyo.doc.ui-file-fields');
+  });
+});
+
+describe('leyyo schemas', () => {
+  test('[doc-t263] writes one schema by FQN with the fields of both sides, a class without an FQN left out; an unbuilt one is refused', async () => {
+    @Fqn('com.test.ui.SchemaAccount')
+    @Dto()
+    class Account {
+      @Field('leyyo.core.PlainText')
+      name!: string;
+      @ServerSet()
+      @Field('leyyo.core.PlainText')
+      createdBy!: string;
+      @Secret()
+      @Field('leyyo.core.PlainText')
+      pin!: string;
+      @Field(Line)
+      line!: Line;
+    }
+    class Unnamed {
+      readonly id = 1;
+    }
+    Object.assign(globalThis, { leyyoSchemas: { Account, Unnamed } });
+    const folder = vitestKit.tempFolder({
+      'dist/account.js': 'export const { Account, Unnamed } = globalThis.leyyoSchemas;\n',
+    });
+    const out = folder.pathOf('schemas.json');
+    const requestOf = (file: string): CliRequest => ({
+      command: 'schemas',
+      args: ['--out', out],
+      project: {},
+      definitions: ['Account', 'Unnamed'].map((name) => ({
+        kind: 'dto',
+        name,
+        dir: folder.path,
+        file,
+      })),
+    });
+    await schemaDocument.run(requestOf('src/account.ts'));
+    const schemas = JSON.parse(fs.readFileSync(out, 'utf8')) as Record<
+      string,
+      { $ref: string; $defs: Record<string, { properties: Record<string, unknown> }> }
+    >;
+    testMatch.same(Object.keys(schemas), ['com.test.ui.SchemaAccount']);
+    const schema = schemas['com.test.ui.SchemaAccount'];
+    assert.equal(schema?.$ref, '#/$defs/com.test.ui.SchemaAccount');
+    testMatch.same(Object.keys(schema.$defs).sort(), [
+      'com.test.ui.Line',
+      'com.test.ui.SchemaAccount',
+    ]);
+    testMatch.like(schema.$defs['com.test.ui.SchemaAccount']?.properties, {
+      createdBy: { readOnly: true },
+      pin: { writeOnly: true, format: 'password' },
+    });
+    await assert.rejects(
+      schemaDocument.run(requestOf('src/gone.ts')),
+      testMatch.error({ code: 'leyyo.doc.cli.not-built' }),
+    );
   });
 });

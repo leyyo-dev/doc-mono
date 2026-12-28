@@ -113,6 +113,9 @@
         }
       }
     },
+    "leyyo.doc.BuiltClasses": {
+      "fields": {}
+    },
     "leyyo.doc.CliDefinition": {
       "fields": {
         "kind": {
@@ -259,6 +262,9 @@
           "type": "boolean | undefined"
         }
       }
+    },
+    "leyyo.doc.SchemaDocument": {
+      "fields": {}
     },
     "leyyo.doc.TypeWidgets": {
       "fields": {}

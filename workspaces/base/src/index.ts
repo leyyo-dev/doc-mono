@@ -15,6 +15,7 @@ export {
 export { leyyoKeyword, type LeyyoKeyword } from './leyyo-keyword.ts';
 export { uiOf, type UiOptions } from './ui.ts';
 export { typeWidgets, type TypeWidgets } from './type-widgets.ts';
+export { schemaDocument, type SchemaDocument } from './schema-document.ts';
 export { uiFiles, type UiFiles } from './ui-files.ts';
 // The types of @leyyo/doc-types, so a backend imports them from one place.
 export {

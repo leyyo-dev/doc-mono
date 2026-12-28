@@ -984,9 +984,13 @@ export class SchemaBuilder {
  * The JSON Schema of a type, with the definitions of the classes it uses:
  * `schemaOf(OrderDto)` → `{ $schema, $ref: '#/$defs/velo.orders.OrderDto', $defs: { ... } }`.
  * The state machines of its fields are written once each at the root, `x-leyyo.stateMachines`.
+ * `options` are those of the `SchemaBuilder`: the side it describes, or both (`keepOtherSide`).
  */
-export function schemaOf(type: TypeInput): JsonSchema {
-  const builder = new SchemaBuilder();
+export function schemaOf(
+  type: TypeInput,
+  options: Pick<SchemaBuilderOptions, 'direction' | 'keepOtherSide'> = {},
+): JsonSchema {
+  const builder = new SchemaBuilder(options);
   const schema = builder.of(type);
   const { defs, machines } = builder;
   return leyyoKeyword.add(

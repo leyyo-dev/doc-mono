@@ -124,7 +124,9 @@ class CustomerDto {
 ## JSON Schema
 
 `schemaOf(type)` gives the JSON Schema (2020-12) of a type expression, a type node or a class,
-with the definitions of the classes it uses in `$defs`. `SchemaBuilder` collects the definitions
+with the definitions of the classes it uses in `$defs`; `schemaOf(type, { direction: 'output' })`
+gives the side of the answers, `{ keepOtherSide: true }` the fields of both sides, marked `readOnly`
+and `writeOnly`. `SchemaBuilder` collects the definitions
 of one document (`refPrefix: '#/components/schemas/'` for OpenAPI) and lists the fields of a DTO.
 
 Leyyo writes one custom keyword only, `x-leyyo` (`LEYYO_KEYWORD`): an open object whose camelCase
@@ -394,6 +396,13 @@ transport that takes its size. Before it builds a document the declaration calls
 subscribers of the AsyncAPI one). One that fails to load is left out and logged. A provider of
 its own overrides `prepare()` (it answers `{ isPartial }`); the served route calls it too.
 
+### `leyyo schemas`
+
+`leyyo schemas [--out <file>]` writes the schemas of the project's exported DTOs and entities from
+the built code (`--build` builds it first): one JSON object, a schema by the FQN of its class, to the
+file or to stdout (doc-t263). Each stands alone, with its `$defs` and the fields of both sides. A class
+without an FQN is left out. `leyyo sync schemas` of the CLI registers them with a server.
+
 ## CLI entries
 
 A documentation package brings its command to the leyyo CLI (the leyyo rule `prd.4.2`): it
@@ -404,7 +413,8 @@ dependencies, runs the entry in a process of its own in the project's folder, so
 file named by the first argument of the entry: the command, its arguments, the definitions the CLI read from the sources
 and the project's name, version and description), `load(request, kinds)` (imports the built
 files of those definitions), `docOptions(request)`, `flag(request, name)` and `write(request,
-document)`. `@leyyo/doc` itself brings `leyyo ui` (see "UI descriptor").
+document)`. `@leyyo/doc` itself brings `leyyo ui` (see "UI descriptor") and
+`leyyo schemas`.
 
 ## Serving
 
