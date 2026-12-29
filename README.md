@@ -18,6 +18,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_Providers that generate API documentation and schemas from types and DTOs._
+
 🟩 leyyo
 🟩 monorepo
 
