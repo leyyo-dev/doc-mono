@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.66 (2026-12-30)
+
+doc: needs doc-types 2.0.17, which has the names of the added widgets
+
 ## 2.0.65 (2026-12-30)
 
 doc: widgetTypes.define, a widget of an application's own, and fallbackWidget in the UI descriptor (doc-t264 to doc-t267)
