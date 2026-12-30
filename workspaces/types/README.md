@@ -66,7 +66,10 @@ const widget = extension?.widget as FieldWidget | undefined;
 - `UiMode` / `UiModeItems` (`create`, `edit`, `view`, `clone`), `UiAccess` / `UiAccessItems`
   (`editable`, `read-only`, `hidden`), `CardSlot` / `CardSlotItems` (`title`, `subtitle`,
   `body`, `badge`, `media`).
-- `WidgetType` / `WidgetTypeItems`: the widgets a field may name (`text`, `combo`, `multi-money`,
+- `WidgetName`: every widget a field may name, one of leyyo (`WidgetType`) or an added one
+  (`CustomWidgetType`, `acme.rating`: `widgetTypes.define` of `@leyyo/doc`). A front end that does
+  not know `UiProperty.widget` shows `fallbackWidget`, always one of leyyo, without the options.
+- `WidgetType` / `WidgetTypeItems`: the widgets of leyyo a field may name (`text`, `combo`, `multi-money`,
   ...). The `-wide` widgets (`money-wide`, `unit-wide`, `date-wide`, `fiscal-wide`) take one value,
   `MoneyWide`, `UnitWide`, `DateWide` or `FiscalWide` of `@leyyo/caller-types`, whose `values` the
   backend fills on save in the currencies, units, time zones or countries (their fiscal periods)

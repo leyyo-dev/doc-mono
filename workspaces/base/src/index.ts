@@ -15,6 +15,7 @@ export {
 export { leyyoKeyword, type LeyyoKeyword } from './leyyo-keyword.ts';
 export { uiOf, type UiOptions } from './ui.ts';
 export { typeWidgets, type TypeWidgets } from './type-widgets.ts';
+export { widgetTypes, type WidgetTypes } from './widget-types.ts';
 export { schemaDocument, type SchemaDocument } from './schema-document.ts';
 export { uiFiles, type UiFiles } from './ui-files.ts';
 // The types of @leyyo/doc-types, so a backend imports them from one place.
@@ -29,6 +30,7 @@ export {
   UiValueTypeItems,
   WidgetTypeItems,
   type CardSlot,
+  type CustomWidgetType,
   type FieldWidget,
   type FormGroup,
   type FormLayout,
@@ -55,6 +57,7 @@ export {
   type UiValues,
   type UiValueType,
   type WidgetKind,
+  type WidgetName,
   type WidgetOptionsMap,
   type WidgetOptionsOf,
   type WidgetType,

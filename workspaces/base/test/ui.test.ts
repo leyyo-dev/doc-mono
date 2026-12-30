@@ -26,6 +26,7 @@ import {
   uiOf,
   WIDGET_CHOICES,
   Widget,
+  widgetTypes,
   type CliRequest,
   type UiOverlay,
 } from '@leyyo/doc';
@@ -945,6 +946,123 @@ describe('widget options', () => {
 });
 
 describe('value types and deprecated values', () => {
+  test('[doc-t264] an added widget goes to the descriptor with its options and the widget of leyyo to fall back to', () => {
+    widgetTypes.define('acme.rating', ['max', 'icon']);
+    widgetTypes.define('acme.rating', ['icon', 'max']);
+    widgetTypes.define('acme.pin-pad');
+    @Fqn('com.test.ui.Review')
+    @Dto()
+    class Review {
+      @Widget({ type: 'acme.rating', options: { max: 5 } })
+      @Field('number')
+      score!: number;
+      @Widget({ type: 'acme.pin-pad' })
+      @IsPassword()
+      @Field('string')
+      pin!: string;
+      @Widget({ type: 'textarea' })
+      @Field('string')
+      note!: string;
+    }
+    const { properties } = uiOf(Review);
+    testMatch.like(properties['score'], {
+      widget: 'acme.rating',
+      widgets: ['acme.rating'],
+      fallbackWidget: 'number',
+      options: { max: 5 },
+    });
+    // A password never falls back to a box that shows it.
+    assert.equal(properties['pin']?.fallbackWidget, 'password');
+    assert.equal('fallbackWidget' in (properties['note'] ?? {}), false);
+    testMatch.same(widgetTypes.optionsOf('acme.rating'), ['icon', 'max']);
+    assert.ok(widgetTypes.has('acme.rating') && widgetTypes.has('text'));
+    assert.equal(widgetTypes.isOwn('acme.rating'), false);
+  });
+
+  test('[doc-t265] a widget not defined, a name without a namespace or of leyyo, another option and a second definition with others are refused', () => {
+    const code = 'leyyo.doc.invalid-widget';
+    widgetTypes.define('acme.dial', ['step']);
+    const wrong: (() => unknown)[] = [
+      () => Widget({ type: 'acme.unknown' }),
+      () => Widget({ type: 'acme.dial', options: { size: 1 } }),
+      () => {
+        widgetTypes.define('acme.dial', ['size']);
+      },
+      ...['dial', 'leyyo.dial', 'Acme.dial', 'acme.', 'acme.my_dial'].map((name) => () => {
+        widgetTypes.define(name as 'acme.dial');
+      }),
+    ];
+    for (const run of wrong) {
+      assert.equal(testTool.codeOf(run), code, String(run));
+    }
+  });
+
+  test('[doc-t266] a type and a rule may name an added widget; a rule that names an unknown one is refused', () => {
+    widgetTypes.define('acme.swatch');
+    typeWidgets.define('com.test.ui.Paint', ['acme.swatch', 'color']);
+    const named = (widget: string) =>
+      defineValidator({
+        fqn: `com.test.ui.Names.${widget}`,
+        message: 'Names a widget',
+        check: () => undefined,
+        properties: { 'json-schema': () => ({ 'x-leyyo': { widgets: [widget] } }) },
+      });
+    const Swatch = named('acme.swatch');
+    const Missing = named('acme.missing');
+    @Fqn('com.test.ui.Wall')
+    @Dto()
+    class Wall {
+      @Swatch()
+      @Field('string')
+      shade!: string;
+    }
+    testMatch.like(uiOf(Wall).properties['shade'], {
+      widget: 'acme.swatch',
+      fallbackWidget: 'text',
+    });
+    testMatch.same(typeWidgets.of('com.test.ui.Paint'), ['acme.swatch', 'color']);
+    @Fqn('com.test.ui.Fence')
+    @Dto()
+    class Fence {
+      @Missing()
+      @Field('string')
+      shade!: string;
+    }
+    assert.equal(
+      testTool.codeOf(() => uiOf(Fence)),
+      'leyyo.doc.invalid-widget',
+    );
+  });
+
+  test('[doc-t267] an overlay may pick an added widget of the field; the fallback is the widget it had', () => {
+    widgetTypes.define('acme.stars');
+    const Stars = defineValidator({
+      fqn: 'com.test.ui.Stars',
+      message: 'Stars',
+      check: () => undefined,
+      properties: { 'json-schema': () => ({ 'x-leyyo': { widgets: ['slider', 'acme.stars'] } }) },
+    });
+    @Fqn('com.test.ui.Hotel')
+    @Dto()
+    class Hotel {
+      @Stars()
+      @Field('number')
+      stars!: number;
+    }
+    const pick = (widget: 'acme.stars' | 'slider') =>
+      uiOf(Hotel, {
+        overlays: {
+          'com.test.ui.Hotel': {
+            formatVersion: 1,
+            name: 'com.test.ui.Hotel',
+            properties: { stars: { widget } },
+          },
+        },
+      }).properties['stars'];
+    testMatch.like(pick('acme.stars'), { widget: 'acme.stars', fallbackWidget: 'slider' });
+    assert.equal(pick('slider')?.fallbackWidget, undefined);
+  });
+
   test('[doc-t216] every property gives its JSON value type, and a literal its deprecated values', () => {
     const items = ['open', 'old-open', 'closed'] as const;
     defineLiteral(items, 'com.test.ui.Stage', {

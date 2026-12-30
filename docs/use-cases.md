@@ -539,6 +539,26 @@ only`) and gives each version's value as an example of its own.
 
 **doc-u159** doc-t156
 
+## A widget of the company's own (2026-12-30)
+
+**Situation.** The reviews of a shop have a score from 1 to 5, and the design system of the company
+has a star box for it. The widgets of Leyyo have no such box.
+
+**In NestJS.** The backend says nothing of the widget; the front end keeps a map from field names to
+its boxes, which a renamed field breaks silently.
+
+**What Leyyo offers.** `widgetTypes.define('acme.rating', ['max', 'icon'])` once in the application's
+code, then `@Widget({ type: 'acme.rating', options: { max: 5 } })` on the field. `uiOf` gives the
+front end the name, the options and `fallbackWidget: 'number'`.
+
+**What it brings.**
+
+- No release of Leyyo is needed for a new box; the dot in the name keeps it apart from later ones.
+- A mistyped name or option fails when the class loads, not in the browser.
+- A front end that does not know the box yet shows a number box instead of nothing.
+
+**doc-u268** doc-t264, doc-t265
+
 ## At parity with NestJS
 
 A served OpenAPI document with Swagger UI, tags, summaries, descriptions and deprecations,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.17 (2026-12-30)
+
+doc: widgetTypes.define, a widget of an application's own, and fallbackWidget in the UI descriptor (doc-t264 to doc-t267)
+
 ## 2.0.16 (2026-12-28)
 
 leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)

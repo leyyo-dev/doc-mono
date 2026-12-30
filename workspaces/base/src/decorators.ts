@@ -10,8 +10,7 @@ import {
 import {
   CardSlotItems,
   FormLayoutItems,
-  WIDGET_OPTION_KEYS,
-  type WidgetType,
+  type WidgetName,
   UiAccessItems,
   UiModeItems,
   WidgetTypeItems,
@@ -19,6 +18,7 @@ import {
   type FormWidget,
 } from '@leyyo/doc-types';
 import { FQN } from './leyyo/namespace.ts';
+import { widgetTypes } from './widget-types.ts';
 
 /** Category of the doc decorators: they describe, they never change what runs. */
 export const DOC_CATEGORY = 'doc';
@@ -82,23 +82,23 @@ const FIELD_WIDGET_KEYS: readonly string[] = [
 /** The keys of `@Widget` on a field that only say the field has a text (`true`). */
 const TEXT_FLAGS: readonly string[] = ['hint', 'info', 'description', 'placeholder'];
 
-/** The option keys of the widgets (`WIDGET_OPTION_KEYS`), checked by `@Widget` and `uiOf` (doc-207). */
+/** The option keys of the widgets (`widgetTypes.optionsOf`), checked by `@Widget` and `uiOf` (doc-207). */
 class WidgetOptionCheck {
   /** The keys of `options` the widget does not read; none without options. */
-  unknownOf(type: WidgetType, options: unknown): string[] {
+  unknownOf(type: WidgetName, options: unknown): string[] {
     if (typeof options !== 'object' || options === null) {
       return [];
     }
-    const known: readonly string[] = WIDGET_OPTION_KEYS[type];
+    const known = widgetTypes.optionsOf(type);
     return Object.keys(options).filter((k) => !known.includes(k));
   }
 
   /** The fix that names what the widget reads. */
-  fixOf(type: WidgetType): string {
-    const known: readonly string[] = WIDGET_OPTION_KEYS[type];
+  fixOf(type: WidgetName): string {
+    const known = widgetTypes.optionsOf(type);
     return known.length === 0
       ? `Leave options out: the ${type} widget reads none.`
-      : `Use only ${known.join(', ')} in the options of the ${type} widget (WidgetOptionsMap of @leyyo/doc-types).`;
+      : `Use only ${known.join(', ')} in the options of the ${type} widget (${widgetTypes.isOwn(type) ? 'WidgetOptionsMap of @leyyo/doc-types' : 'widgetTypes.define'}).`;
   }
 }
 
@@ -108,7 +108,7 @@ export const widgetOptions = new WidgetOptionCheck();
 /** The developer error of wrong `@Widget` options. */
 function widgetError(message: string, fix: string): DeveloperError {
   return new DeveloperError('leyyo.doc.invalid-widget', message, {
-    hint: '@Widget takes { type, options, section, hint, info, placeholder, modes, card, isKept, isDerived, showIf } on a field (type one of WidgetTypeItems; hint, info and placeholder true, their texts in the texts of the DTO) and { form: { sections, sectionList, groups } } on a class.',
+    hint: '@Widget takes { type, options, section, hint, info, placeholder, modes, card, isKept, isDerived, showIf } on a field (type one of WidgetTypeItems or one of widgetTypes.define; hint, info and placeholder true, their texts in the texts of the DTO) and { form: { sections, sectionList, groups } } on a class.',
     fix,
   });
 }
@@ -214,10 +214,10 @@ class WidgetCheck {
         `Use only ${FIELD_WIDGET_KEYS.join(', ')} on a field, or form on a class.`,
       );
     }
-    if (o.type !== undefined && !isOneOf(WidgetTypeItems, o.type)) {
+    if (o.type !== undefined && !widgetTypes.has(o.type)) {
       throw widgetError(
-        `${o.type} is not a widget`,
-        `Set type to one of ${WidgetTypeItems.join(', ')}.`,
+        `${String(o.type)} is not a widget`,
+        `Set type to one of ${WidgetTypeItems.join(', ')}, or define your own before this class loads: widgetTypes.define('acme.rating', []).`,
       );
     }
     if (o.type !== undefined) {

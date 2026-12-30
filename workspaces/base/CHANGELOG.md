@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.65 (2026-12-30)
+
+doc: widgetTypes.define, a widget of an application's own, and fallbackWidget in the UI descriptor (doc-t264 to doc-t267)
+
 ## 2.0.64 (2026-12-28)
 
 leyyo sync schema replaces leyyo schemas; the CLI entries follow contract 1 of the CLI

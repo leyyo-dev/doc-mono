@@ -13,7 +13,6 @@ import {
 import {
   LEYYO_KEYWORD,
   WIDGET_CHOICES,
-  WidgetTypeItems,
   type CardSlot,
   type FieldWidget,
   type FormGroup,
@@ -35,6 +34,7 @@ import {
   type UiRules,
   type UiValues,
   type WidgetKind,
+  type WidgetName,
   type WidgetType,
 } from '@leyyo/doc-types';
 import { docOf, widgetOptions } from './decorators.ts';
@@ -42,6 +42,7 @@ import { leyyoKeyword } from './leyyo-keyword.ts';
 import { SchemaBuilder, type JsonSchema } from './schema.ts';
 import { ruleWidgets } from './rule-widgets.ts';
 import { typeWidgets } from './type-widgets.ts';
+import { widgetTypes } from './widget-types.ts';
 import { uiOverlayTool } from './ui-overlay.tool.ts';
 
 /** The options of `uiOf`. */
@@ -80,6 +81,15 @@ const FORMAT_KINDS: Readonly<Record<string, WidgetKind>> = {
   duration: 'duration',
   password: 'password',
 };
+
+/** What the widgets of a field are found by. */
+interface FieldShape {
+  readonly schema: JsonSchema;
+  readonly extension: Readonly<Record<string, unknown>>;
+  readonly node: TypeNode;
+  readonly isDto: boolean;
+  readonly validatorsOf: readonly FieldValidator[];
+}
 
 /** The developer error of a DTO the UI cannot show. */
 function uiError(key: string, message: string, params: Record<string, unknown>): DeveloperError {
@@ -296,10 +306,12 @@ class UiBuilder {
     const validators = this._named(extension['rules'], 'rule') as UiValidator[] | undefined;
     const pipes = this._named(extension['pipes'], 'pipe') as UiPipe[] | undefined;
     const key = `property.${field}`;
-    const widgets: readonly [WidgetType, ...WidgetType[]] =
-      widget?.type === undefined
-        ? this._widgets(schema, extension, itemNode, item !== undefined, validatorsOf)
-        : [widget.type];
+    const ofField = { schema, extension, node: itemNode, isDto: item !== undefined, validatorsOf };
+    const widgets: readonly [WidgetName, ...WidgetName[]] =
+      widget?.type === undefined ? this._widgets(owner, field, ofField) : [widget.type];
+    const fallbackWidget = widgetTypes.isOwn(widgets[0])
+      ? undefined
+      : this._fallback(owner, field, ofField);
     if (widget?.type === undefined && widget?.options !== undefined) {
       // The widget came from the field's type: its options are checked against it here (doc-207).
       const extra = widgetOptions.unknownOf(widgets[0], widget.options);
@@ -333,6 +345,7 @@ class UiBuilder {
     return {
       widget: widgets[0],
       widgets,
+      ...(fallbackWidget === undefined ? {} : { fallbackWidget }),
       title: { root: owner, key },
       ...(widget?.hint === true ? { hint: { root: owner, key: `${key}#hint` } } : {}),
       ...(widget?.info === true ? { info: { root: owner, key: `${key}#info` } } : {}),
@@ -679,27 +692,45 @@ class UiBuilder {
    * the rule of a text (`ruleWidgets`), else `WIDGET_CHOICES` by the kind of its schema.
    */
   private _widgets(
-    schema: JsonSchema,
-    extension: Readonly<Record<string, unknown>>,
-    node: TypeNode,
-    isDto: boolean,
-    validators: readonly FieldValidator[],
-  ): readonly [WidgetType, ...WidgetType[]] {
-    const named = extension['widgets'];
-    if (
-      Array.isArray(named) &&
-      named.length > 0 &&
-      named.every((w) => (WidgetTypeItems as readonly unknown[]).includes(w))
-    ) {
-      return named as unknown as readonly [WidgetType, ...WidgetType[]];
+    owner: string,
+    field: string,
+    given: FieldShape,
+  ): readonly [WidgetName, ...WidgetName[]] {
+    const named = given.extension['widgets'];
+    if (Array.isArray(named) && named.length > 0) {
+      const wrong = named.filter((w) => !widgetTypes.has(w));
+      if (wrong.length > 0) {
+        throw uiError('invalid-widget', `A rule of ${owner}.${field} names no widgets`, {
+          dto: owner,
+          field,
+          widgets: wrong.map(String),
+          hint: 'The widgets a rule names in its schema part (x-leyyo.widgets) are of WidgetTypeItems or defined with widgetTypes.define.',
+          fix: "Correct the names, or define the widget in a file the DTO imports: widgetTypes.define('acme.rating', []).",
+        });
+      }
+      return named as unknown as readonly [WidgetName, ...WidgetName[]];
     }
-    const ofType = node.kind === 'ref' ? typeWidgets.of(node.name) : undefined;
-    if (ofType !== undefined) {
-      return ofType;
-    }
-    const kind = this._kind(schema, extension, isDto);
-    const ofRule = kind === 'text' || kind === 'secret' ? ruleWidgets.of(validators) : undefined;
+    const ofType = given.node.kind === 'ref' ? typeWidgets.of(given.node.name) : undefined;
+    return ofType ?? this._ownWidgets(given);
+  }
+
+  /** The widgets of leyyo for a field: of the rule of a text, else by the kind of its schema. */
+  private _ownWidgets(given: FieldShape): readonly [WidgetType, ...WidgetType[]] {
+    const kind = this._kind(given.schema, given.extension, given.isDto);
+    const ofRule =
+      kind === 'text' || kind === 'secret' ? ruleWidgets.of(given.validatorsOf) : undefined;
     return ofRule ?? WIDGET_CHOICES[kind];
+  }
+
+  /**
+   * The widget of leyyo shown where an added one is not known: the first one of leyyo the rules or
+   * the type of the field name, else the default of leyyo. A password never falls back to a text.
+   */
+  private _fallback(owner: string, field: string, given: FieldShape): WidgetType {
+    return (
+      this._widgets(owner, field, given).find((w) => widgetTypes.isOwn(w)) ??
+      this._ownWidgets(given)[0]
+    );
   }
 
   /** The kind of the schema of a field, the key of its widgets in `WIDGET_CHOICES`. */

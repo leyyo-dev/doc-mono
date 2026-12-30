@@ -1,3 +1,4 @@
+import type { CustomWidgetType, WidgetName } from './custom-widget.ts';
 import type { WidgetType } from './widget-type.ts';
 
 /**
@@ -202,10 +203,12 @@ export interface WidgetOptionsMap {
   readonly list: { readonly item?: 'accordion' | 'card'; readonly sortable?: boolean };
 }
 
-/** The options of one widget: `WidgetOptionsOf<'textarea'>`; none for a widget that reads none. */
-export type WidgetOptionsOf<T extends WidgetType> = T extends keyof WidgetOptionsMap
+/** The options of one widget: `WidgetOptionsOf<'textarea'>`; none for a widget that reads none, any for an added one. */
+export type WidgetOptionsOf<T extends WidgetName> = T extends keyof WidgetOptionsMap
   ? WidgetOptionsMap[T]
-  : Readonly<Record<string, never>>;
+  : T extends CustomWidgetType
+    ? Readonly<Record<string, unknown>>
+    : Readonly<Record<string, never>>;
 
 /**
  * The option keys each widget reads, for a check at run time (`@Widget` refuses another key);

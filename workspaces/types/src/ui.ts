@@ -4,6 +4,7 @@ import type { FormLayout } from './form-layout.ts';
 import type { UiCondition } from './types.ts';
 import type { UiAccess } from './ui-access.ts';
 import type { UiMode } from './ui-mode.ts';
+import type { WidgetName } from './custom-widget.ts';
 import type { WidgetType } from './widget-type.ts';
 
 /**
@@ -103,12 +104,17 @@ export interface UiRelation {
 /** One field of a DTO as the UI shows it, every default resolved. */
 export interface UiProperty {
   /** The widget that shows and edits it. */
-  readonly widget: WidgetType;
+  readonly widget: WidgetName;
   /**
    * The widgets it may be shown with, the default first: only `widget` when the DTO fixes it
    * (`@Widget({ type })`), else the ones its type names, else `WIDGET_CHOICES` by its kind.
    */
-  readonly widgets: readonly [WidgetType, ...WidgetType[]];
+  readonly widgets: readonly [WidgetName, ...WidgetName[]];
+  /**
+   * There when `widget` is an added one (`widgetTypes.define` of `@leyyo/doc`): the widget of leyyo
+   * a front end that does not know it shows in its place, without `options`, which are of `widget`.
+   */
+  readonly fallbackWidget?: WidgetType;
   /** The label: `{ root: <DTO FQN>, key: 'property.<field>' }`. */
   readonly title: UiText;
   /** A short text with the field (`property.<field>#hint`), when the DTO asks for one. */

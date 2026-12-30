@@ -3,12 +3,12 @@ import type { FormLayout } from './form-layout.ts';
 import type { UiAccess } from './ui-access.ts';
 import type { UiText } from './ui.ts';
 import type { UiMode } from './ui-mode.ts';
-import type { WidgetType } from './widget-type.ts';
+import type { WidgetName } from './custom-widget.ts';
 
 /** What an overlay changes of a field: only how it is shown. */
 export interface UiOverlayProperty {
   /** Another widget, one of the field's `widgets`. */
-  readonly widget?: WidgetType;
+  readonly widget?: WidgetName;
   /** Another group; `null`: the top of the form. */
   readonly group?: string | null;
   /** Another key of its label. */

@@ -117,6 +117,30 @@ class CustomerDto {
 - `form` on a field, field options on a class, an unknown key, widget, layout, mode, access or
   card place, a text instead of `true`, a section inside one the form does not have or inside
   itself is the developer error `leyyo.doc.invalid-widget` (doc-t178, doc-t194). `docOf(cls, member?).widget` reads it.
+- A widget of your own (doc-t264, doc-t265): register it once, with the keys of the options it
+  reads, and name it like any other:
+
+  ```ts
+  // widgets.ts, imported by the files of the DTOs: @Widget checks the name at once
+  import { widgetTypes } from '@leyyo/doc';
+
+  widgetTypes.define('acme.rating', ['max', 'icon']);
+
+  // review.dto.ts
+  import './widgets.ts';
+
+  @Widget({ type: 'acme.rating', options: { max: 5 } })
+  @Field('number')
+  score!: number;
+  ```
+
+  Its name has your namespace, a dot and a kebab-case name, so it never meets a widget leyyo adds
+  later. A name nobody defined, another option key and a second definition with other options are
+  `leyyo.doc.invalid-widget`. `typeWidgets.define`, the `x-leyyo.widgets` of a rule and an overlay
+  take it too (doc-t266, doc-t267). Leyyo carries the name and the options, the front end draws the
+  box; the descriptor gives `fallbackWidget`, the widget of leyyo for a front end that does not
+  know it.
+
 - `FieldWidget`, `FormWidget`, `WidgetType`, `FormLayout`, `LEYYO_KEYWORD` and
   `LeyyoKeywordObject` live in `@leyyo/doc-types`, which imports neither Node.js nor the core, so a
   front end reads the schema with the same types; this package re-exports them.
@@ -250,7 +274,9 @@ ui.properties['code'];
   the leyyo `txt` rule; never a text); `group` (`section`); `isRequired`, `isReadOnly`, `isWriteOnly`, `isNullable`;
   `rules` (`minLength`, `maximum`, `pattern`, `format`, ...); `options` of the widget;
   `values` (`items` and the `literal` whose texts name them); `item`, the FQN of the DTO it
-  holds; `list` and `filter` from `x-leyyo` (absent where the field is not listed or filtered).
+  holds; `list` and `filter` from `x-leyyo` (absent where the field is not listed or filtered);
+  `fallbackWidget`, only when `widget` is an added one: the widget of leyyo to show, without
+  `options`, where the added one is not known (a password falls back to `password`).
 - `modes` of a property gives all four modes, resolved (doc-t192): a `readOnly` field (set by
   the server) is `hidden` in `create` and `clone` and `read-only` in `edit`; a `writeOnly` one
   (a password) is `hidden` in `view`; `view` shows the others `read-only` and the other modes

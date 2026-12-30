@@ -13,6 +13,7 @@ export { UiAccessItems, type UiAccess } from './ui-access.ts';
 export { UiModeItems, type UiMode } from './ui-mode.ts';
 export { UiValueTypeItems, type UiValueType } from './ui-value-type.ts';
 export { WidgetTypeItems, type WidgetType } from './widget-type.ts';
+export type { CustomWidgetType, WidgetName } from './custom-widget.ts';
 export type { UiOverlay, UiOverlayGroup, UiOverlayProperty } from './ui-overlay.ts';
 export { WIDGET_CHOICES, type WidgetKind } from './widget-choices.ts';
 export {

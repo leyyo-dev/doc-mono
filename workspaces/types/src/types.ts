@@ -2,8 +2,9 @@ import type { CardSlot } from './card-slot.ts';
 import type { FormLayout } from './form-layout.ts';
 import type { UiAccess } from './ui-access.ts';
 import type { UiMode } from './ui-mode.ts';
-import type { WidgetOptionsOf } from './widget-options.ts';
 import type { WidgetType } from './widget-type.ts';
+import type { WidgetOptionsOf } from './widget-options.ts';
+import type { CustomWidgetType } from './custom-widget.ts';
 
 /**
  * How a form shows a field: written to the field's schema as `x-leyyo.widget`. Every property is
@@ -27,6 +28,12 @@ export type FieldWidget = FieldWidgetBase &
           readonly options?: WidgetOptionsOf<T>;
         };
       }[WidgetType]
+    | {
+        /** An added widget (`widgetTypes.define` of `@leyyo/doc`). */
+        readonly type: CustomWidgetType;
+        /** Its options, of the keys it was defined with. */
+        readonly options?: Readonly<Record<string, unknown>>;
+      }
   );
 
 /** What `FieldWidget` says besides the widget and its options. */

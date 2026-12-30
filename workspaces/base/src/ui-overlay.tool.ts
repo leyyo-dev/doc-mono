@@ -14,6 +14,7 @@ import {
   type UiText,
 } from '@leyyo/doc-types';
 import { FQN } from './leyyo/namespace.ts';
+import { widgetTypes } from './widget-types.ts';
 
 /** The keys an overlay may have, at the top, of a group and of a field. */
 const TOP_KEYS: readonly string[] = [
@@ -234,6 +235,13 @@ class UiOverlayToolImpl implements UiOverlayTool {
         });
       }
       result['widget'] = given.widget;
+      delete result['fallbackWidget'];
+      if (!widgetTypes.isOwn(given.widget)) {
+        // Where the added widget is not known, the field is shown as without the overlay.
+        result['fallbackWidget'] = widgetTypes.isOwn(property.widget)
+          ? property.widget
+          : property.fallbackWidget;
+      }
     }
     if (given.group !== undefined) {
       this._set(result, 'group', given.group);
